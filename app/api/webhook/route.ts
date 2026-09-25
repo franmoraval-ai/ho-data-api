@@ -1,4 +1,30 @@
-function extractMessageText(message: any) {
+type WhatsAppMessage = {
+  id?: string;
+  from?: string;
+  type?: string;
+  text?: {
+    body?: string;
+  };
+  button?: {
+    text?: string;
+  };
+  interactive?: {
+    button_reply?: {
+      title?: string;
+    };
+    list_reply?: {
+      title?: string;
+    };
+  };
+  image?: {
+    caption?: string;
+  };
+  document?: {
+    caption?: string;
+  };
+};
+
+function extractMessageText(message: WhatsAppMessage) {
   switch (message?.type) {
     case "text":
       return message.text?.body ?? null;
@@ -36,8 +62,6 @@ export async function GET(request: Request) {
     token === process.env.WEBHOOK_VERIFY_TOKEN &&
     challenge
   ) {
-    console.log("Webhook verificado correctamente");
-
     return new Response(challenge, {
       status: 200,
       headers: {
@@ -62,11 +86,10 @@ export async function POST(request: Request) {
 
     const change = body?.entry?.[0]?.changes?.[0];
     const value = change?.value;
-    const message = value?.messages?.[0];
+    const message: WhatsAppMessage | undefined = value?.messages?.[0];
 
-    // Algunos webhooks son estados, verificaciones u otros eventos.
-    // Por ahora solo guardamos mensajes entrantes.
-    if (!message) {
+    // Meta también manda estados y otros eventos.
+    if (!message?.id) {
       return Response.json(
         { received: true, ignored: true },
         { status: 200 }
@@ -98,7 +121,7 @@ export async function POST(request: Request) {
       raw_payload: body,
     };
 
-    const response = await fetch(
+    const databaseResponse = await fetch(
       `${supabaseUrl}/rest/v1/messages?on_conflict=whatsapp_message_id`,
       {
         method: "POST",
@@ -106,14 +129,14 @@ export async function POST(request: Request) {
           apikey: supabaseSecretKey,
           Authorization: `Bearer ${supabaseSecretKey}`,
           "Content-Type": "application/json",
-          Prefer: "resolution=ignore-duplicates,return=minimal",
+          Prefer: "resolution=ignore-duplicates,return=representation",
         },
         body: JSON.stringify(record),
       }
     );
 
-    if (!response.ok) {
-      const errorText = await response.text();
+    if (!databaseResponse.ok) {
+      const errorText = await databaseResponse.text();
 
       console.error("Error guardando en Supabase:", errorText);
 
@@ -123,10 +146,87 @@ export async function POST(request: Request) {
       );
     }
 
+    const insertedRows = await databaseResponse.json();
+
+    // Si Meta reenvía el mismo webhook, no respondemos dos veces.
+    if (Array.isArray(insertedRows) && insertedRows.length === 0) {
+      console.log("Mensaje duplicado ignorado:", message.id);
+
+      return Response.json(
+        { received: true, duplicate: true },
+        { status: 200 }
+      );
+    }
+
     console.log("Mensaje guardado en Supabase:", message.id);
 
+    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const whatsappToken = process.env.WHATSAPP_ACCESS_TOKEN;
+    const apiVersion = process.env.WHATSAPP_API_VERSION ?? "v26.0";
+
+    if (!phoneNumberId || !whatsappToken || !message.from) {
+      console.error("Faltan variables de WhatsApp");
+
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+        },
+        { status: 200 }
+      );
+    }
+
+    const sendResponse = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${whatsappToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: message.from,
+          type: "text",
+          text: {
+            preview_url: false,
+            body: "Hola 👋 Soy el asistente de HO Data. Recibí tu mensaje correctamente.",
+          },
+        }),
+      }
+    );
+
+    const sendResult = await sendResponse.json();
+
+    if (!sendResponse.ok) {
+      console.error(
+        "Error respondiendo por WhatsApp:",
+        JSON.stringify(sendResult, null, 2)
+      );
+
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+        },
+        { status: 200 }
+      );
+    }
+
+    console.log(
+      "Respuesta enviada por WhatsApp:",
+      JSON.stringify(sendResult, null, 2)
+    );
+
     return Response.json(
-      { received: true, saved: true },
+      {
+        received: true,
+        saved: true,
+        reply_sent: true,
+      },
       { status: 200 }
     );
   } catch (error) {
