@@ -25,7 +25,7 @@ type WhatsAppMessage = {
 };
 
 function extractMessageText(message: WhatsAppMessage) {
-  switch (message?.type) {
+  switch (message.type) {
     case "text":
       return message.text?.body ?? null;
 
@@ -86,12 +86,11 @@ export async function POST(request: Request) {
 
     const change = body?.entry?.[0]?.changes?.[0];
     const value = change?.value;
-
     const message: WhatsAppMessage | undefined =
       value?.messages?.[0];
 
-    // Meta también envía estados de entrega, lectura y otros eventos.
-    if (!message?.id) {
+    // Meta también envía estados de entrega, lectura, etc.
+    if (!message?.id || !message.from) {
       return Response.json(
         {
           received: true,
@@ -102,8 +101,10 @@ export async function POST(request: Request) {
     }
 
     const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
-    const whatsappToken = process.env.WHATSAPP_ACCESS_TOKEN;
+    const supabaseSecretKey =
+      process.env.SUPABASE_SECRET_KEY;
+    const whatsappToken =
+      process.env.WHATSAPP_ACCESS_TOKEN;
     const apiVersion =
       process.env.WHATSAPP_API_VERSION ?? "v26.0";
 
@@ -125,16 +126,12 @@ export async function POST(request: Request) {
       "Content-Type": "application/json",
     };
 
-    /*
-     * Este dato viene dentro del webhook de Meta.
-     * Nos dice a cuál número empresarial llegó el mensaje.
-     */
     const incomingPhoneNumberId =
       value?.metadata?.phone_number_id;
 
     if (!incomingPhoneNumberId) {
       console.error(
-        "El webhook no contiene metadata.phone_number_id"
+        "No llegó metadata.phone_number_id"
       );
 
       return Response.json(
@@ -147,16 +144,17 @@ export async function POST(request: Request) {
       );
     }
 
-    /*
-     * Buscamos qué empresa es propietaria de ese número.
-     */
-    const companyResponse = await fetch(
+    // ---------------------------------------------------
+    // 1. IDENTIFICAR EMPRESA Y NÚMERO DE WHATSAPP
+    // ---------------------------------------------------
+
+    const whatsappNumberResponse = await fetch(
       `${supabaseUrl}/rest/v1/whatsapp_numbers` +
         `?phone_number_id=eq.${encodeURIComponent(
           incomingPhoneNumberId
         )}` +
         `&active=eq.true` +
-        `&select=company_id` +
+        `&select=id,company_id` +
         `&limit=1`,
       {
         method: "GET",
@@ -164,36 +162,36 @@ export async function POST(request: Request) {
       }
     );
 
-    if (!companyResponse.ok) {
-      const errorText = await companyResponse.text();
+    if (!whatsappNumberResponse.ok) {
+      const errorText =
+        await whatsappNumberResponse.text();
 
       console.error(
-        "Error buscando empresa:",
+        "Error buscando número empresarial:",
         errorText
       );
 
       return Response.json(
         {
           received: false,
-          error: "Company lookup failed",
+          error: "WhatsApp number lookup failed",
         },
         { status: 500 }
       );
     }
 
-    const companies = await companyResponse.json();
+    const whatsappNumbers =
+      await whatsappNumberResponse.json();
 
-    if (!Array.isArray(companies) || companies.length === 0) {
+    if (
+      !Array.isArray(whatsappNumbers) ||
+      whatsappNumbers.length === 0
+    ) {
       console.error(
-        "Número de WhatsApp sin empresa asignada:",
+        "Número sin empresa asignada:",
         incomingPhoneNumberId
       );
 
-      /*
-       * Importante:
-       * NO asignamos el mensaje a otra empresa por defecto.
-       * Esto evita mezclar información entre clientes.
-       */
       return Response.json(
         {
           received: true,
@@ -204,31 +202,158 @@ export async function POST(request: Request) {
       );
     }
 
-    const companyId = companies[0].company_id;
+    const companyId =
+      whatsappNumbers[0].company_id;
 
-    console.log(
-      "Empresa identificada:",
-      companyId
+    const whatsappNumberDatabaseId =
+      whatsappNumbers[0].id;
+
+    const contactName =
+      value?.contacts?.[0]?.profile?.name ?? null;
+
+    // ---------------------------------------------------
+    // 2. CREAR O ACTUALIZAR CONTACTO
+    // ---------------------------------------------------
+
+    const contactResponse = await fetch(
+      `${supabaseUrl}/rest/v1/contacts` +
+        `?on_conflict=company_id,phone_number`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders,
+          Prefer:
+            "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          company_id: companyId,
+          phone_number: message.from,
+          name: contactName,
+          updated_at: new Date().toISOString(),
+        }),
+      }
     );
 
-    const contact = value?.contacts?.[0];
+    if (!contactResponse.ok) {
+      const errorText =
+        await contactResponse.text();
+
+      console.error(
+        "Error creando/actualizando contacto:",
+        errorText
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Contact upsert failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const contacts = await contactResponse.json();
+    const contactId = contacts?.[0]?.id;
+
+    if (!contactId) {
+      console.error(
+        "No se obtuvo contact_id"
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Contact ID missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    // ---------------------------------------------------
+    // 3. CREAR O ACTUALIZAR CONVERSACIÓN
+    // ---------------------------------------------------
+
+    const conversationResponse = await fetch(
+      `${supabaseUrl}/rest/v1/conversations` +
+        `?on_conflict=company_id,contact_id,whatsapp_number_id`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders,
+          Prefer:
+            "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          company_id: companyId,
+          contact_id: contactId,
+          whatsapp_number_id:
+            whatsappNumberDatabaseId,
+          status: "open",
+          last_message_at:
+            new Date().toISOString(),
+          updated_at:
+            new Date().toISOString(),
+        }),
+      }
+    );
+
+    if (!conversationResponse.ok) {
+      const errorText =
+        await conversationResponse.text();
+
+      console.error(
+        "Error creando/actualizando conversación:",
+        errorText
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Conversation upsert failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const conversations =
+      await conversationResponse.json();
+
+    const conversationId =
+      conversations?.[0]?.id;
+
+    if (!conversationId) {
+      console.error(
+        "No se obtuvo conversation_id"
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Conversation ID missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    // ---------------------------------------------------
+    // 4. GUARDAR MENSAJE ENTRANTE
+    // ---------------------------------------------------
 
     const incomingRecord = {
       company_id: companyId,
+      contact_id: contactId,
+      conversation_id: conversationId,
       whatsapp_message_id: message.id,
-      phone_number: message.from ?? null,
-      contact_name:
-        contact?.profile?.name ?? null,
+      phone_number: message.from,
+      contact_name: contactName,
       message_type: message.type ?? null,
-      message_text: extractMessageText(message),
+      message_text:
+        extractMessageText(message),
       direction: "inbound",
       status: "received",
       raw_payload: body,
     };
 
-    /*
-     * Guardamos el mensaje recibido.
-     */
     const databaseResponse = await fetch(
       `${supabaseUrl}/rest/v1/messages` +
         `?on_conflict=whatsapp_message_id`,
@@ -244,7 +369,8 @@ export async function POST(request: Request) {
     );
 
     if (!databaseResponse.ok) {
-      const errorText = await databaseResponse.text();
+      const errorText =
+        await databaseResponse.text();
 
       console.error(
         "Error guardando mensaje entrante:",
@@ -254,7 +380,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           received: false,
-          error: "Database insert failed",
+          error: "Message insert failed",
         },
         { status: 500 }
       );
@@ -263,10 +389,8 @@ export async function POST(request: Request) {
     const insertedRows =
       await databaseResponse.json();
 
-    /*
-     * Meta puede reenviar un webhook.
-     * Si el mensaje ya existe no respondemos dos veces.
-     */
+    // Evita responder dos veces si Meta reenvía
+    // exactamente el mismo mensaje.
     if (
       Array.isArray(insertedRows) &&
       insertedRows.length === 0
@@ -286,13 +410,23 @@ export async function POST(request: Request) {
     }
 
     console.log(
-      "Mensaje guardado en Supabase:",
-      message.id
+      "Mensaje guardado:",
+      message.id,
+      "Empresa:",
+      companyId,
+      "Contacto:",
+      contactId,
+      "Conversación:",
+      conversationId
     );
 
-    if (!whatsappToken || !message.from) {
+    // ---------------------------------------------------
+    // 5. RESPUESTA AUTOMÁTICA
+    // ---------------------------------------------------
+
+    if (!whatsappToken) {
       console.error(
-        "Falta configuración para responder por WhatsApp"
+        "Falta WHATSAPP_ACCESS_TOKEN"
       );
 
       return Response.json(
@@ -308,12 +442,6 @@ export async function POST(request: Request) {
     const replyText =
       "Hola 👋 Soy el asistente de HO Data. Recibí tu mensaje correctamente.";
 
-    /*
-     * Respondemos usando EL MISMO número al que
-     * escribió el cliente.
-     *
-     * Ya no usamos un Phone Number ID fijo.
-     */
     const sendResponse = await fetch(
       `https://graph.facebook.com/${apiVersion}/${incomingPhoneNumberId}/messages`,
       {
@@ -343,7 +471,11 @@ export async function POST(request: Request) {
     if (!sendResponse.ok) {
       console.error(
         "Error respondiendo por WhatsApp:",
-        JSON.stringify(sendResult, null, 2)
+        JSON.stringify(
+          sendResult,
+          null,
+          2
+        )
       );
 
       return Response.json(
@@ -356,26 +488,22 @@ export async function POST(request: Request) {
       );
     }
 
-    console.log(
-      "Respuesta enviada por WhatsApp:",
-      JSON.stringify(sendResult, null, 2)
-    );
+    // ---------------------------------------------------
+    // 6. GUARDAR MENSAJE SALIENTE
+    // ---------------------------------------------------
 
-    /*
-     * Guardamos también la respuesta saliente
-     * dentro de la MISMA empresa.
-     */
     const outboundMessageId =
       sendResult?.messages?.[0]?.id;
 
     if (outboundMessageId) {
       const outboundRecord = {
         company_id: companyId,
+        contact_id: contactId,
+        conversation_id: conversationId,
         whatsapp_message_id:
           outboundMessageId,
         phone_number: message.from,
-        contact_name:
-          contact?.profile?.name ?? null,
+        contact_name: contactName,
         message_type: "text",
         message_text: replyText,
         direction: "outbound",
@@ -405,7 +533,7 @@ export async function POST(request: Request) {
           await outboundDatabaseResponse.text();
 
         console.error(
-          "Error guardando mensaje saliente:",
+          "Error guardando respuesta:",
           errorText
         );
       }
@@ -417,6 +545,8 @@ export async function POST(request: Request) {
         saved: true,
         reply_sent: true,
         company_id: companyId,
+        contact_id: contactId,
+        conversation_id: conversationId,
       },
       { status: 200 }
     );
