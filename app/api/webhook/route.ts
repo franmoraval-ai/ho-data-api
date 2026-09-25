@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     const value = change?.value;
     const message: WhatsAppMessage | undefined = value?.messages?.[0];
 
-    // Meta también manda estados y otros eventos.
+    // Meta también manda estados de mensajes.
     if (!message?.id) {
       return Response.json(
         { received: true, ignored: true },
@@ -110,7 +110,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const record = {
+    // -------------------------
+    // GUARDAR MENSAJE ENTRANTE
+    // -------------------------
+
+    const inboundRecord = {
       whatsapp_message_id: message.id,
       phone_number: message.from ?? null,
       contact_name: contact?.profile?.name ?? null,
@@ -131,14 +135,14 @@ export async function POST(request: Request) {
           "Content-Type": "application/json",
           Prefer: "resolution=ignore-duplicates,return=representation",
         },
-        body: JSON.stringify(record),
+        body: JSON.stringify(inboundRecord),
       }
     );
 
     if (!databaseResponse.ok) {
       const errorText = await databaseResponse.text();
 
-      console.error("Error guardando en Supabase:", errorText);
+      console.error("Error guardando mensaje entrante:", errorText);
 
       return Response.json(
         { received: false, error: "Database insert failed" },
@@ -148,7 +152,7 @@ export async function POST(request: Request) {
 
     const insertedRows = await databaseResponse.json();
 
-    // Si Meta reenvía el mismo webhook, no respondemos dos veces.
+    // Evita responder dos veces si Meta reenvía el mismo webhook.
     if (Array.isArray(insertedRows) && insertedRows.length === 0) {
       console.log("Mensaje duplicado ignorado:", message.id);
 
@@ -158,7 +162,11 @@ export async function POST(request: Request) {
       );
     }
 
-    console.log("Mensaje guardado en Supabase:", message.id);
+    console.log("Mensaje entrante guardado:", message.id);
+
+    // -------------------------
+    // RESPUESTA AUTOMÁTICA
+    // -------------------------
 
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
     const whatsappToken = process.env.WHATSAPP_ACCESS_TOKEN;
@@ -177,6 +185,9 @@ export async function POST(request: Request) {
       );
     }
 
+    const replyText =
+      "Hola 👋 Soy el asistente de HO Data. Recibí tu mensaje correctamente.";
+
     const sendResponse = await fetch(
       `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`,
       {
@@ -192,7 +203,7 @@ export async function POST(request: Request) {
           type: "text",
           text: {
             preview_url: false,
-            body: "Hola 👋 Soy el asistente de HO Data. Recibí tu mensaje correctamente.",
+            body: replyText,
           },
         }),
       }
@@ -220,6 +231,53 @@ export async function POST(request: Request) {
       "Respuesta enviada por WhatsApp:",
       JSON.stringify(sendResult, null, 2)
     );
+
+    // -------------------------
+    // GUARDAR RESPUESTA SALIENTE
+    // -------------------------
+
+    const outboundMessageId = sendResult?.messages?.[0]?.id;
+
+    if (outboundMessageId) {
+      const outboundRecord = {
+        whatsapp_message_id: outboundMessageId,
+        phone_number: message.from,
+        contact_name: contact?.profile?.name ?? null,
+        message_type: "text",
+        message_text: replyText,
+        direction: "outbound",
+        status: "sent",
+        raw_payload: sendResult,
+      };
+
+      const outboundDatabaseResponse = await fetch(
+        `${supabaseUrl}/rest/v1/messages?on_conflict=whatsapp_message_id`,
+        {
+          method: "POST",
+          headers: {
+            apikey: supabaseSecretKey,
+            Authorization: `Bearer ${supabaseSecretKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=ignore-duplicates,return=minimal",
+          },
+          body: JSON.stringify(outboundRecord),
+        }
+      );
+
+      if (!outboundDatabaseResponse.ok) {
+        const errorText = await outboundDatabaseResponse.text();
+
+        console.error(
+          "Error guardando mensaje saliente:",
+          errorText
+        );
+      } else {
+        console.log(
+          "Mensaje saliente guardado:",
+          outboundMessageId
+        );
+      }
+    }
 
     return Response.json(
       {
