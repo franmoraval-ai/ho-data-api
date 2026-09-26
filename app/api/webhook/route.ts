@@ -619,29 +619,72 @@ if (
 
           instructions: `
 Decide si el nuevo mensaje continúa la oportunidad comercial actual
-o si claramente inicia un negocio, problema o proyecto diferente.
+o si claramente inicia un negocio, empresa, problema o proyecto diferente.
 
-Sé conservador.
+Sé conservador, pero aplica obligatoriamente estas reglas:
 
-Marca new_conversation = true únicamente cuando exista un cambio claro,
-por ejemplo:
+1. Si el usuario identifica explícitamente un tipo de negocio diferente
+al de la conversación actual, new_conversation debe ser true.
 
+Esto aplica aunque ambos negocios tengan necesidades similares.
+
+Ejemplos obligatorios:
+- restaurante -> hotel = true
+- hotel -> restaurante = true
+- empresa de seguridad -> restaurante = true
+- clínica -> gimnasio = true
+- tienda -> hotel = true
+- empresa A -> empresa B = true
+
+2. Expresiones como:
+- "tengo un hotel"
+- "tengo un restaurante"
+- "mi clínica"
+- "mi empresa de seguridad"
+- "tengo otra empresa"
+- "otro negocio"
+- "otro proyecto"
+
+deben considerarse una nueva oportunidad si no corresponden
+al negocio de la conversación actual.
+
+3. No mezcles información de negocios diferentes aunque compartan
+necesidades como:
+- reservaciones
+- atención por WhatsApp
+- automatización
+- ventas
+- recursos humanos
+- analítica de datos
+
+Marca también new_conversation = true cuando:
 - pasa de una empresa o negocio a otro;
 - cambia a un problema empresarial claramente independiente;
-- el usuario dice que quiere consultar otro caso, otro negocio o un tema nuevo;
+- el usuario dice que quiere consultar otro caso, negocio o proyecto;
 - los datos nuevos son incompatibles con la oportunidad anterior.
 
 NO abras una conversación nueva solamente porque:
-- haga otra pregunta;
+- haga otra pregunta sobre el mismo negocio;
 - agregue un requisito;
 - pregunte por otra función relacionada;
 - pase de demo a cotización;
+- solicite una propuesta;
+- solicite una reunión;
 - cambie detalles del mismo proyecto.
 
-Cuando sea un nuevo tema, topic debe ser una descripción corta
-del nuevo proyecto o necesidad.
+Cuando sea una nueva conversación:
+- new_conversation debe ser true;
+- topic debe describir brevemente el nuevo negocio o necesidad;
+- no reutilices datos del lead anterior;
+- no reutilices cantidad de empleados, sistemas, empresa,
+  necesidades, interés ni notas del proyecto anterior.
 
-No mezcles información de la oportunidad anterior con el nuevo tema.
+Cuando sea el mismo proyecto:
+- new_conversation debe ser false;
+- topic puede ser null.
+
+Prioriza la identidad del negocio sobre la similitud del problema.
+`,
 `,
 
           input: JSON.stringify({
