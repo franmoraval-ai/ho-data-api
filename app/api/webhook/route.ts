@@ -1,3 +1,9 @@
+import { after } from "next/server";
+
+import { hasValidWebhookSignature } from "@/lib/webhook/signature";
+
+export const maxDuration = 60;
+
 type WhatsAppMessage = {
   id?: string;
   from?: string;
@@ -10,6 +16,22 @@ type WhatsAppMessage = {
   };
   image?: { caption?: string };
   document?: { caption?: string };
+};
+
+type WhatsAppWebhookBody = {
+  entry?: Array<{
+    changes?: Array<{
+      value?: {
+        messages?: WhatsAppMessage[];
+        metadata?: {
+          phone_number_id?: string;
+        };
+        contacts?: Array<{
+          profile?: { name?: string };
+        }>;
+      };
+    }>;
+  }>;
 };
 
 type AssistantConfig = {
@@ -247,12 +269,77 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const appSecret =
+      process.env.b399eec096a9381837d20e479fc35f40;
 
-    console.log(
-      "Evento recibido de WhatsApp:",
-      JSON.stringify(body, null, 2)
+    if (!appSecret) {
+      console.error(
+        "Falta WHATSAPP_APP_SECRET"
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error:
+            "Webhook signature config missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    const rawBody = await request.text();
+    const signature = request.headers.get(
+      "x-hub-signature-256"
     );
+
+    if (
+      !hasValidWebhookSignature(
+        rawBody,
+        signature,
+        appSecret
+      )
+    ) {
+      return new Response("Unauthorized", {
+        status: 401,
+      });
+    }
+
+    const body = JSON.parse(
+      rawBody
+    ) as WhatsAppWebhookBody;
+
+    after(async () => {
+      const result = await processWebhook(body);
+
+      if (!result.ok) {
+        console.error(
+          "Procesamiento de webhook fallido:",
+          result.status
+        );
+      }
+    });
+
+    return Response.json(
+      { received: true },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error(
+      "Webhook inválido:",
+      error
+    );
+
+    return Response.json(
+      { received: false },
+      { status: 400 }
+    );
+  }
+}
+
+async function processWebhook(
+  body: WhatsAppWebhookBody
+) {
+  try {
 
     const change =
       body?.entry?.[0]?.changes?.[0];
@@ -271,6 +358,11 @@ export async function POST(request: Request) {
         { status: 200 }
       );
     }
+
+    console.log("Evento recibido de WhatsApp", {
+      messageId: message.id,
+      type: message.type ?? "unknown",
+    });
 
     const supabaseUrl =
       process.env.SUPABASE_URL;
@@ -322,6 +414,48 @@ export async function POST(request: Request) {
           received: true,
           ignored: true,
           reason: "phone_number_id missing",
+        },
+        { status: 200 }
+      );
+    }
+
+    const duplicateResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages` +
+        `?whatsapp_message_id=eq.${encodeURIComponent(
+          message.id
+        )}` +
+        `&select=id&limit=1`,
+      {
+        headers: supabaseHeaders,
+      }
+    );
+
+    if (!duplicateResponse.ok) {
+      console.error(
+        "Error comprobando mensaje duplicado:",
+        await duplicateResponse.text()
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Duplicate lookup failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const duplicateRows =
+      await duplicateResponse.json();
+
+    if (
+      Array.isArray(duplicateRows) &&
+      duplicateRows.length > 0
+    ) {
+      return Response.json(
+        {
+          received: true,
+          duplicate: true,
         },
         { status: 200 }
       );
@@ -685,7 +819,6 @@ Cuando sea el mismo proyecto:
 
 Prioriza la identidad del negocio sobre la similitud del problema.
 `,
-`,
 
           input: JSON.stringify({
             current_topic: currentTopic,
@@ -893,7 +1026,8 @@ if (!conversationId) {
 // --------------------------------------------------
 
 else {
-  await fetch(
+  const updateConversationResponse =
+    await fetch(
     `${supabaseUrl}/rest/v1/conversations` +
       `?id=eq.${encodeURIComponent(
         conversationId
@@ -912,6 +1046,21 @@ else {
       }),
     }
   );
+
+  if (!updateConversationResponse.ok) {
+    console.error(
+      "Error actualizando conversación:",
+      await updateConversationResponse.text()
+    );
+
+    return Response.json(
+      {
+        received: false,
+        error: "Conversation update failed",
+      },
+      { status: 500 }
+    );
+  }
 }
 
 if (!conversationId) {
@@ -927,8 +1076,6 @@ if (!conversationId) {
     // ==================================================
     // 5. GUARDAR MENSAJE ENTRANTE
     // ==================================================
- const incomingText =
-  extractMessageText(message);
     const incomingRecord = {
       company_id: companyId,
       contact_id: contactId,
@@ -1399,6 +1546,14 @@ if (!leadResponse.ok) {
     "Error guardando lead:",
     await leadResponse.text()
   );
+
+  return Response.json(
+    {
+      received: false,
+      error: "Lead save failed",
+    },
+    { status: 500 }
+  );
 } else {
   const savedLeads =
     await leadResponse.json();
@@ -1535,12 +1690,12 @@ Revisar este lead en HO Data.`;
           );
         } else {
           console.log(
-            "Alerta enviada por correo:",
-            destination
+            "Alerta enviada por correo"
           );
         }
 
-        await fetch(
+        const notificationResponse =
+          await fetch(
           `${supabaseUrl}/rest/v1/notifications`,
           {
             method: "POST",
@@ -1565,6 +1720,13 @@ Revisar este lead en HO Data.`;
             }),
           }
         );
+
+        if (!notificationResponse.ok) {
+          console.error(
+            "Error guardando notificación:",
+            await notificationResponse.text()
+          );
+        }
       }
     } else {
       console.error(
@@ -1648,7 +1810,8 @@ Revisar este lead en HO Data.`;
       sendResult?.messages?.[0]?.id;
 
     if (outboundMessageId) {
-      await fetch(
+      const outboundDatabaseResponse =
+        await fetch(
         `${supabaseUrl}/rest/v1/messages` +
           `?on_conflict=whatsapp_message_id`,
         {
@@ -1688,6 +1851,13 @@ Revisar este lead en HO Data.`;
           }),
         }
       );
+
+      if (!outboundDatabaseResponse.ok) {
+        console.error(
+          "Error guardando mensaje saliente:",
+          await outboundDatabaseResponse.text()
+        );
+      }
     }
 
     console.log(
