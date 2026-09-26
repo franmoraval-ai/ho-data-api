@@ -492,66 +492,394 @@ No inventes información.`;
     }
 
     // ==================================================
-    // 4. CONVERSACIÓN
     // ==================================================
+// 4. CONVERSACIÓN / DETECCIÓN DE NUEVO TEMA
+// ==================================================
 
-    const now = new Date().toISOString();
+const now = new Date().toISOString();
 
-    const conversationResponse =
-      await fetch(
-        `${supabaseUrl}/rest/v1/conversations` +
-          `?on_conflict=company_id,contact_id,whatsapp_number_id`,
-        {
-          method: "POST",
-          headers: {
-            ...supabaseHeaders,
-            Prefer:
-              "resolution=merge-duplicates,return=representation",
-          },
-          body: JSON.stringify({
-            company_id: companyId,
-            contact_id: contactId,
-            whatsapp_number_id:
-              whatsappNumberDatabaseId,
-            status: "open",
-            last_message_at: now,
-            updated_at: now,
+const incomingText =
+  extractMessageText(message);
+
+// Buscar conversación activa actual
+const activeConversationResponse =
+  await fetch(
+    `${supabaseUrl}/rest/v1/conversations` +
+      `?company_id=eq.${encodeURIComponent(companyId)}` +
+      `&contact_id=eq.${encodeURIComponent(contactId)}` +
+      `&whatsapp_number_id=eq.${encodeURIComponent(
+        whatsappNumberDatabaseId
+      )}` +
+      `&is_active=eq.true` +
+      `&select=id,topic,status,created_at` +
+      `&order=created_at.desc` +
+      `&limit=1`,
+    {
+      headers: supabaseHeaders,
+    }
+  );
+
+if (!activeConversationResponse.ok) {
+  console.error(
+    "Error buscando conversación activa:",
+    await activeConversationResponse.text()
+  );
+
+  return Response.json(
+    {
+      received: false,
+      error: "Active conversation lookup failed",
+    },
+    { status: 500 }
+  );
+}
+
+const activeConversations =
+  await activeConversationResponse.json();
+
+let conversationId: string | null =
+  activeConversations?.[0]?.id ?? null;
+
+const currentTopic =
+  activeConversations?.[0]?.topic ?? null;
+
+let startNewConversation = false;
+let detectedTopic: string | null = null;
+
+// --------------------------------------------------
+// Si ya existe conversación, evaluamos si el usuario
+// cambió claramente de negocio/problema.
+// --------------------------------------------------
+
+if (
+  conversationId &&
+  incomingText &&
+  openAiApiKey
+) {
+  let activeLeadSummary = null;
+
+  const activeLeadResponse = await fetch(
+    `${supabaseUrl}/rest/v1/leads` +
+      `?conversation_id=eq.${encodeURIComponent(
+        conversationId
+      )}` +
+      `&select=business_name,need_summary,current_system,company_size,interest,stage` +
+      `&limit=1`,
+    {
+      headers: supabaseHeaders,
+    }
+  );
+
+  if (activeLeadResponse.ok) {
+    const activeLeads =
+      await activeLeadResponse.json();
+
+    activeLeadSummary =
+      activeLeads?.[0] ?? null;
+  }
+
+  const recentMessagesResponse =
+    await fetch(
+      `${supabaseUrl}/rest/v1/messages` +
+        `?conversation_id=eq.${encodeURIComponent(
+          conversationId
+        )}` +
+        `&select=direction,message_text,created_at` +
+        `&order=created_at.desc` +
+        `&limit=6`,
+      {
+        headers: supabaseHeaders,
+      }
+    );
+
+  let recentMessages = [];
+
+  if (recentMessagesResponse.ok) {
+    const rows =
+      await recentMessagesResponse.json();
+
+    if (Array.isArray(rows)) {
+      recentMessages = rows.reverse();
+    }
+  }
+
+  try {
+    const topicResponse = await fetch(
+      "https://api.openai.com/v1/responses",
+      {
+        method: "POST",
+        headers: {
+          Authorization:
+            `Bearer ${openAiApiKey}`,
+          "Content-Type":
+            "application/json",
+        },
+        body: JSON.stringify({
+          model: openAiModel,
+
+          instructions: `
+Decide si el nuevo mensaje continúa la oportunidad comercial actual
+o si claramente inicia un negocio, problema o proyecto diferente.
+
+Sé conservador.
+
+Marca new_conversation = true únicamente cuando exista un cambio claro,
+por ejemplo:
+
+- pasa de una empresa o negocio a otro;
+- cambia a un problema empresarial claramente independiente;
+- el usuario dice que quiere consultar otro caso, otro negocio o un tema nuevo;
+- los datos nuevos son incompatibles con la oportunidad anterior.
+
+NO abras una conversación nueva solamente porque:
+- haga otra pregunta;
+- agregue un requisito;
+- pregunte por otra función relacionada;
+- pase de demo a cotización;
+- cambie detalles del mismo proyecto.
+
+Cuando sea un nuevo tema, topic debe ser una descripción corta
+del nuevo proyecto o necesidad.
+
+No mezcles información de la oportunidad anterior con el nuevo tema.
+`,
+
+          input: JSON.stringify({
+            current_topic: currentTopic,
+            current_lead:
+              activeLeadSummary,
+            recent_messages:
+              recentMessages,
+            new_message:
+              incomingText,
           }),
-        }
-      );
 
-    if (!conversationResponse.ok) {
+          reasoning: {
+            effort: "none",
+          },
+
+          text: {
+            format: {
+              type: "json_schema",
+              name:
+                "conversation_topic_decision",
+              strict: true,
+
+              schema: {
+                type: "object",
+                additionalProperties: false,
+
+                properties: {
+                  new_conversation: {
+                    type: "boolean",
+                  },
+
+                  topic: {
+                    type: [
+                      "string",
+                      "null",
+                    ],
+                  },
+                },
+
+                required: [
+                  "new_conversation",
+                  "topic",
+                ],
+              },
+            },
+          },
+
+          max_output_tokens: 150,
+          store: false,
+        }),
+      }
+    );
+
+    const topicData: OpenAIResponse =
+      await topicResponse.json();
+
+    if (topicResponse.ok) {
+      const topicText =
+        extractOpenAIText(topicData);
+
+      if (topicText) {
+        const decision =
+          JSON.parse(topicText);
+
+        startNewConversation =
+          decision.new_conversation === true;
+
+        detectedTopic =
+          decision.topic ?? null;
+      }
+    } else {
       console.error(
-        "Error conversación:",
-        await conversationResponse.text()
-      );
-
-      return Response.json(
-        {
-          received: false,
-          error:
-            "Conversation upsert failed",
-        },
-        { status: 500 }
+        "Error detectando cambio de tema:",
+        JSON.stringify(
+          topicData,
+          null,
+          2
+        )
       );
     }
+  } catch (error) {
+    console.error(
+      "Error evaluando conversación:",
+      error
+    );
+  }
+}
 
-    const conversations =
-      await conversationResponse.json();
+// --------------------------------------------------
+// Si cambió de tema, cerramos la conversación anterior
+// --------------------------------------------------
 
-    const conversationId =
-      conversations?.[0]?.id;
+if (
+  conversationId &&
+  startNewConversation
+) {
+  const closeConversationResponse =
+    await fetch(
+      `${supabaseUrl}/rest/v1/conversations` +
+        `?id=eq.${encodeURIComponent(
+          conversationId
+        )}`,
+      {
+        method: "PATCH",
 
-    if (!conversationId) {
-      return Response.json(
-        {
-          received: false,
-          error:
-            "Conversation ID missing",
+        headers: {
+          ...supabaseHeaders,
+          Prefer: "return=minimal",
         },
-        { status: 500 }
-      );
+
+        body: JSON.stringify({
+          status: "closed",
+          is_active: false,
+          closed_at: now,
+          updated_at: now,
+        }),
+      }
+    );
+
+  if (!closeConversationResponse.ok) {
+    console.error(
+      "Error cerrando conversación anterior:",
+      await closeConversationResponse.text()
+    );
+
+    return Response.json(
+      {
+        received: false,
+        error:
+          "Previous conversation close failed",
+      },
+      { status: 500 }
+    );
+  }
+
+  conversationId = null;
+
+  console.log(
+    "Nuevo tema detectado. Conversación anterior cerrada."
+  );
+}
+
+// --------------------------------------------------
+// Crear conversación nueva si no hay una activa
+// --------------------------------------------------
+
+if (!conversationId) {
+  const createConversationResponse =
+    await fetch(
+      `${supabaseUrl}/rest/v1/conversations`,
+      {
+        method: "POST",
+
+        headers: {
+          ...supabaseHeaders,
+          Prefer: "return=representation",
+        },
+
+        body: JSON.stringify({
+          company_id: companyId,
+          contact_id: contactId,
+
+          whatsapp_number_id:
+            whatsappNumberDatabaseId,
+
+          status: "open",
+          is_active: true,
+
+          topic:
+            detectedTopic ??
+            null,
+
+          last_message_at: now,
+          updated_at: now,
+        }),
+      }
+    );
+
+  if (!createConversationResponse.ok) {
+    console.error(
+      "Error creando conversación:",
+      await createConversationResponse.text()
+    );
+
+    return Response.json(
+      {
+        received: false,
+        error:
+          "Conversation create failed",
+      },
+      { status: 500 }
+    );
+  }
+
+  const newConversations =
+    await createConversationResponse.json();
+
+  conversationId =
+    newConversations?.[0]?.id ?? null;
+}
+
+// --------------------------------------------------
+// Si continuamos la conversación actual,
+// actualizamos la actividad.
+// --------------------------------------------------
+
+else {
+  await fetch(
+    `${supabaseUrl}/rest/v1/conversations` +
+      `?id=eq.${encodeURIComponent(
+        conversationId
+      )}`,
+    {
+      method: "PATCH",
+
+      headers: {
+        ...supabaseHeaders,
+        Prefer: "return=minimal",
+      },
+
+      body: JSON.stringify({
+        last_message_at: now,
+        updated_at: now,
+      }),
     }
+  );
+}
+
+if (!conversationId) {
+  return Response.json(
+    {
+      received: false,
+      error: "Conversation ID missing",
+    },
+    { status: 500 }
+  );
+}
 
     // ==================================================
     // 5. GUARDAR MENSAJE ENTRANTE
