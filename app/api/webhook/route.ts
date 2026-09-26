@@ -884,7 +884,8 @@ if (!conversationId) {
     // ==================================================
     // 5. GUARDAR MENSAJE ENTRANTE
     // ==================================================
-
+const incomingText =
+  extractMessageText(message);
     const incomingRecord = {
       company_id: companyId,
       contact_id: contactId,
