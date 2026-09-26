@@ -24,6 +24,34 @@ type WhatsAppMessage = {
   };
 };
 
+type AssistantConfig = {
+  id?: string;
+  name?: string;
+  system_prompt?: string;
+  welcome_message?: string;
+  fallback_message?: string;
+};
+
+type HistoryMessage = {
+  direction?: string;
+  message_text?: string | null;
+  created_at?: string;
+};
+
+type OpenAIResponse = {
+  output_text?: string;
+  output?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      text?: string;
+    }>;
+  }>;
+  error?: {
+    message?: string;
+  };
+};
+
 function extractMessageText(message: WhatsAppMessage) {
   switch (message.type) {
     case "text":
@@ -48,6 +76,29 @@ function extractMessageText(message: WhatsAppMessage) {
     default:
       return null;
   }
+}
+
+function extractOpenAIText(data: OpenAIResponse) {
+  if (
+    typeof data.output_text === "string" &&
+    data.output_text.trim()
+  ) {
+    return data.output_text.trim();
+  }
+
+  for (const item of data.output ?? []) {
+    for (const content of item.content ?? []) {
+      if (
+        content.type === "output_text" &&
+        typeof content.text === "string" &&
+        content.text.trim()
+      ) {
+        return content.text.trim();
+      }
+    }
+  }
+
+  return null;
 }
 
 export async function GET(request: Request) {
@@ -86,10 +137,12 @@ export async function POST(request: Request) {
 
     const change = body?.entry?.[0]?.changes?.[0];
     const value = change?.value;
+
     const message: WhatsAppMessage | undefined =
       value?.messages?.[0];
 
-    // Meta también envía estados de entrega, lectura, etc.
+    // Meta también manda estados de entrega,
+    // lectura y otros eventos.
     if (!message?.id || !message.from) {
       return Response.json(
         {
@@ -103,10 +156,18 @@ export async function POST(request: Request) {
     const supabaseUrl = process.env.SUPABASE_URL;
     const supabaseSecretKey =
       process.env.SUPABASE_SECRET_KEY;
+
     const whatsappToken =
       process.env.WHATSAPP_ACCESS_TOKEN;
+
     const apiVersion =
       process.env.WHATSAPP_API_VERSION ?? "v26.0";
+
+    const openAiApiKey =
+      process.env.OPENAI_API_KEY;
+
+    const openAiModel =
+      process.env.OPENAI_MODEL ?? "gpt-5.6-luna";
 
     if (!supabaseUrl || !supabaseSecretKey) {
       console.error("Faltan variables de Supabase");
@@ -144,9 +205,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // ---------------------------------------------------
-    // 1. IDENTIFICAR EMPRESA Y NÚMERO DE WHATSAPP
-    // ---------------------------------------------------
+    // ===================================================
+    // 1. IDENTIFICAR EMPRESA, NÚMERO Y ASISTENTE
+    // ===================================================
 
     const whatsappNumberResponse = await fetch(
       `${supabaseUrl}/rest/v1/whatsapp_numbers` +
@@ -154,7 +215,7 @@ export async function POST(request: Request) {
           incomingPhoneNumberId
         )}` +
         `&active=eq.true` +
-        `&select=id,company_id` +
+        `&select=id,company_id,assistant_id` +
         `&limit=1`,
       {
         method: "GET",
@@ -208,12 +269,63 @@ export async function POST(request: Request) {
     const whatsappNumberDatabaseId =
       whatsappNumbers[0].id;
 
+    const assistantId =
+      whatsappNumbers[0].assistant_id;
+
+    // ===================================================
+    // 2. CARGAR CONFIGURACIÓN DEL ASISTENTE
+    // ===================================================
+
+    let assistant: AssistantConfig | null = null;
+
+    if (assistantId) {
+      const assistantResponse = await fetch(
+        `${supabaseUrl}/rest/v1/assistants` +
+          `?id=eq.${encodeURIComponent(assistantId)}` +
+          `&active=eq.true` +
+          `&select=id,name,system_prompt,welcome_message,fallback_message` +
+          `&limit=1`,
+        {
+          method: "GET",
+          headers: supabaseHeaders,
+        }
+      );
+
+      if (assistantResponse.ok) {
+        const assistants =
+          await assistantResponse.json();
+
+        if (
+          Array.isArray(assistants) &&
+          assistants.length > 0
+        ) {
+          assistant = assistants[0];
+        }
+      } else {
+        console.error(
+          "No se pudo cargar el asistente:",
+          await assistantResponse.text()
+        );
+      }
+    }
+
+    const fallbackMessage =
+      assistant?.fallback_message ??
+      "Gracias por escribirnos. Tu consulta quedó registrada y el equipo de HO Data podrá darle seguimiento.";
+
+    const systemPrompt =
+      assistant?.system_prompt ??
+      `Eres el asistente virtual de HO Data.
+Responde de forma profesional, breve y clara.
+No inventes información.
+Si no tienes suficiente información, indica que un miembro del equipo dará seguimiento.`;
+
+    // ===================================================
+    // 3. CREAR / ACTUALIZAR CONTACTO
+    // ===================================================
+
     const contactName =
       value?.contacts?.[0]?.profile?.name ?? null;
-
-    // ---------------------------------------------------
-    // 2. CREAR O ACTUALIZAR CONTACTO
-    // ---------------------------------------------------
 
     const contactResponse = await fetch(
       `${supabaseUrl}/rest/v1/contacts` +
@@ -235,12 +347,9 @@ export async function POST(request: Request) {
     );
 
     if (!contactResponse.ok) {
-      const errorText =
-        await contactResponse.text();
-
       console.error(
-        "Error creando/actualizando contacto:",
-        errorText
+        "Error creando contacto:",
+        await contactResponse.text()
       );
 
       return Response.json(
@@ -252,14 +361,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const contacts = await contactResponse.json();
-    const contactId = contacts?.[0]?.id;
+    const contacts =
+      await contactResponse.json();
+
+    const contactId =
+      contacts?.[0]?.id;
 
     if (!contactId) {
-      console.error(
-        "No se obtuvo contact_id"
-      );
-
       return Response.json(
         {
           received: false,
@@ -269,9 +377,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // ---------------------------------------------------
-    // 3. CREAR O ACTUALIZAR CONVERSACIÓN
-    // ---------------------------------------------------
+    // ===================================================
+    // 4. CREAR / ACTUALIZAR CONVERSACIÓN
+    // ===================================================
+
+    const now =
+      new Date().toISOString();
 
     const conversationResponse = await fetch(
       `${supabaseUrl}/rest/v1/conversations` +
@@ -289,21 +400,16 @@ export async function POST(request: Request) {
           whatsapp_number_id:
             whatsappNumberDatabaseId,
           status: "open",
-          last_message_at:
-            new Date().toISOString(),
-          updated_at:
-            new Date().toISOString(),
+          last_message_at: now,
+          updated_at: now,
         }),
       }
     );
 
     if (!conversationResponse.ok) {
-      const errorText =
-        await conversationResponse.text();
-
       console.error(
-        "Error creando/actualizando conversación:",
-        errorText
+        "Error creando conversación:",
+        await conversationResponse.text()
       );
 
       return Response.json(
@@ -322,10 +428,6 @@ export async function POST(request: Request) {
       conversations?.[0]?.id;
 
     if (!conversationId) {
-      console.error(
-        "No se obtuvo conversation_id"
-      );
-
       return Response.json(
         {
           received: false,
@@ -335,9 +437,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // ---------------------------------------------------
-    // 4. GUARDAR MENSAJE ENTRANTE
-    // ---------------------------------------------------
+    // ===================================================
+    // 5. GUARDAR MENSAJE ENTRANTE
+    // ===================================================
+
+    const incomingText =
+      extractMessageText(message);
 
     const incomingRecord = {
       company_id: companyId,
@@ -347,8 +452,7 @@ export async function POST(request: Request) {
       phone_number: message.from,
       contact_name: contactName,
       message_type: message.type ?? null,
-      message_text:
-        extractMessageText(message),
+      message_text: incomingText,
       direction: "inbound",
       status: "received",
       raw_payload: body,
@@ -369,12 +473,9 @@ export async function POST(request: Request) {
     );
 
     if (!databaseResponse.ok) {
-      const errorText =
-        await databaseResponse.text();
-
       console.error(
-        "Error guardando mensaje entrante:",
-        errorText
+        "Error guardando mensaje:",
+        await databaseResponse.text()
       );
 
       return Response.json(
@@ -390,7 +491,7 @@ export async function POST(request: Request) {
       await databaseResponse.json();
 
     // Evita responder dos veces si Meta reenvía
-    // exactamente el mismo mensaje.
+    // exactamente el mismo webhook.
     if (
       Array.isArray(insertedRows) &&
       insertedRows.length === 0
@@ -409,20 +510,120 @@ export async function POST(request: Request) {
       );
     }
 
-    console.log(
-      "Mensaje guardado:",
-      message.id,
-      "Empresa:",
-      companyId,
-      "Contacto:",
-      contactId,
-      "Conversación:",
-      conversationId
+    // ===================================================
+    // 6. RECUPERAR HISTORIAL DE LA CONVERSACIÓN
+    // ===================================================
+
+    const historyResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages` +
+        `?conversation_id=eq.${encodeURIComponent(
+          conversationId
+        )}` +
+        `&select=direction,message_text,created_at` +
+        `&order=created_at.desc` +
+        `&limit=12`,
+      {
+        method: "GET",
+        headers: supabaseHeaders,
+      }
     );
 
-    // ---------------------------------------------------
-    // 5. RESPUESTA AUTOMÁTICA
-    // ---------------------------------------------------
+    let history: HistoryMessage[] = [];
+
+    if (historyResponse.ok) {
+      const historyData =
+        await historyResponse.json();
+
+      if (Array.isArray(historyData)) {
+        history = historyData.reverse();
+      }
+    } else {
+      console.error(
+        "Error cargando historial:",
+        await historyResponse.text()
+      );
+    }
+
+    // ===================================================
+    // 7. GENERAR RESPUESTA CON OPENAI
+    // ===================================================
+
+    let replyText = fallbackMessage;
+
+    if (
+      openAiApiKey &&
+      incomingText &&
+      assistant
+    ) {
+      const aiInput = history
+        .filter(
+          (item) =>
+            typeof item.message_text === "string" &&
+            item.message_text.trim().length > 0
+        )
+        .map((item) => ({
+          role:
+            item.direction === "outbound"
+              ? "assistant"
+              : "user",
+          content: item.message_text as string,
+        }));
+
+      try {
+        const openAiResponse = await fetch(
+          "https://api.openai.com/v1/responses",
+          {
+            method: "POST",
+            headers: {
+              Authorization:
+                `Bearer ${openAiApiKey}`,
+              "Content-Type":
+                "application/json",
+            },
+            body: JSON.stringify({
+              model: openAiModel,
+              instructions: systemPrompt,
+              input: aiInput,
+              reasoning: {
+                effort: "none",
+              },
+              max_output_tokens: 300,
+              store: false,
+            }),
+          }
+        );
+
+        const aiResult: OpenAIResponse =
+          await openAiResponse.json();
+
+        if (!openAiResponse.ok) {
+          console.error(
+            "Error de OpenAI:",
+            JSON.stringify(aiResult, null, 2)
+          );
+        } else {
+          const generatedText =
+            extractOpenAIText(aiResult);
+
+          if (generatedText) {
+            replyText = generatedText;
+          }
+        }
+      } catch (error) {
+        console.error(
+          "Error conectando con OpenAI:",
+          error
+        );
+      }
+    } else {
+      console.log(
+        "IA no disponible; usando fallback."
+      );
+    }
+
+    // ===================================================
+    // 8. ENVIAR RESPUESTA POR WHATSAPP
+    // ===================================================
 
     if (!whatsappToken) {
       console.error(
@@ -438,9 +639,6 @@ export async function POST(request: Request) {
         { status: 200 }
       );
     }
-
-    const replyText =
-      "Hola 👋 Soy el asistente de HO Data. Recibí tu mensaje correctamente.";
 
     const sendResponse = await fetch(
       `https://graph.facebook.com/${apiVersion}/${incomingPhoneNumberId}/messages`,
@@ -470,12 +668,8 @@ export async function POST(request: Request) {
 
     if (!sendResponse.ok) {
       console.error(
-        "Error respondiendo por WhatsApp:",
-        JSON.stringify(
-          sendResult,
-          null,
-          2
-        )
+        "Error enviando WhatsApp:",
+        JSON.stringify(sendResult, null, 2)
       );
 
       return Response.json(
@@ -488,9 +682,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // ---------------------------------------------------
-    // 6. GUARDAR MENSAJE SALIENTE
-    // ---------------------------------------------------
+    // ===================================================
+    // 9. GUARDAR RESPUESTA DE LA IA
+    // ===================================================
 
     const outboundMessageId =
       sendResult?.messages?.[0]?.id;
@@ -511,33 +705,41 @@ export async function POST(request: Request) {
         raw_payload: sendResult,
       };
 
-      const outboundDatabaseResponse =
-        await fetch(
-          `${supabaseUrl}/rest/v1/messages` +
-            `?on_conflict=whatsapp_message_id`,
-          {
-            method: "POST",
-            headers: {
-              ...supabaseHeaders,
-              Prefer:
-                "resolution=ignore-duplicates,return=minimal",
-            },
-            body: JSON.stringify(
-              outboundRecord
-            ),
-          }
-        );
+      const outboundResponse = await fetch(
+        `${supabaseUrl}/rest/v1/messages` +
+          `?on_conflict=whatsapp_message_id`,
+        {
+          method: "POST",
+          headers: {
+            ...supabaseHeaders,
+            Prefer:
+              "resolution=ignore-duplicates,return=minimal",
+          },
+          body: JSON.stringify(
+            outboundRecord
+          ),
+        }
+      );
 
-      if (!outboundDatabaseResponse.ok) {
-        const errorText =
-          await outboundDatabaseResponse.text();
-
+      if (!outboundResponse.ok) {
         console.error(
           "Error guardando respuesta:",
-          errorText
+          await outboundResponse.text()
         );
       }
     }
+
+    console.log(
+      "Respuesta procesada correctamente.",
+      {
+        companyId,
+        contactId,
+        conversationId,
+        assistant:
+          assistant?.name ?? "fallback",
+        model: openAiModel,
+      }
+    );
 
     return Response.json(
       {
