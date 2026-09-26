@@ -1,6 +1,1132 @@
-need_summary: Automatizar consultas de RRHH por WhatsApp
-company_size: 80 empleados
-current_system: null
-stage: qualified
-qualified: true
-human_followup: false
+type WhatsAppMessage = {
+  id?: string;
+  from?: string;
+  type?: string;
+  text?: { body?: string };
+  button?: { text?: string };
+  interactive?: {
+    button_reply?: { title?: string };
+    list_reply?: { title?: string };
+  };
+  image?: { caption?: string };
+  document?: { caption?: string };
+};
+
+type AssistantConfig = {
+  id?: string;
+  name?: string;
+  system_prompt?: string;
+  welcome_message?: string;
+  fallback_message?: string;
+};
+
+type HistoryMessage = {
+  direction?: string;
+  message_text?: string | null;
+  created_at?: string;
+};
+
+type LeadRecord = {
+  id?: string;
+  business_name?: string | null;
+  contact_person?: string | null;
+  need_summary?: string | null;
+  current_system?: string | null;
+  company_size?: string | null;
+  interest?: string | null;
+  stage?: string;
+  qualified?: boolean;
+  human_followup?: boolean;
+  notes?: string | null;
+};
+
+type SalesAIResult = {
+  reply_text: string;
+  business_name: string | null;
+  contact_person: string | null;
+  need_summary: string | null;
+  current_system: string | null;
+  company_size: string | null;
+  interest: string | null;
+  stage:
+    | "new"
+    | "qualified"
+    | "follow_up"
+    | "demo"
+    | "proposal"
+    | "won"
+    | "lost";
+  qualified: boolean;
+  human_followup: boolean;
+  notes: string | null;
+};
+
+type OpenAIResponse = {
+  output_text?: string;
+  output?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      text?: string;
+    }>;
+  }>;
+  error?: {
+    message?: string;
+  };
+};
+
+function extractMessageText(message: WhatsAppMessage) {
+  switch (message.type) {
+    case "text":
+      return message.text?.body ?? null;
+
+    case "button":
+      return message.button?.text ?? null;
+
+    case "interactive":
+      return (
+        message.interactive?.button_reply?.title ??
+        message.interactive?.list_reply?.title ??
+        null
+      );
+
+    case "image":
+      return message.image?.caption ?? null;
+
+    case "document":
+      return message.document?.caption ?? null;
+
+    default:
+      return null;
+  }
+}
+
+function extractOpenAIText(data: OpenAIResponse) {
+  if (
+    typeof data.output_text === "string" &&
+    data.output_text.trim()
+  ) {
+    return data.output_text.trim();
+  }
+
+  for (const item of data.output ?? []) {
+    for (const content of item.content ?? []) {
+      if (
+        content.type === "output_text" &&
+        typeof content.text === "string" &&
+        content.text.trim()
+      ) {
+        return content.text.trim();
+      }
+    }
+  }
+
+  return null;
+}
+
+function chooseStage(
+  currentStage?: string,
+  proposedStage?: string
+) {
+  const stages = [
+    "new",
+    "qualified",
+    "follow_up",
+    "demo",
+    "proposal",
+    "won",
+  ];
+
+  if (!currentStage) {
+    return proposedStage ?? "new";
+  }
+
+  if (
+    currentStage === "won" ||
+    currentStage === "lost"
+  ) {
+    return currentStage;
+  }
+
+  if (proposedStage === "lost") {
+    return "lost";
+  }
+
+  if (proposedStage === "won") {
+    return "won";
+  }
+
+  const currentIndex =
+    stages.indexOf(currentStage);
+
+  const proposedIndex =
+    stages.indexOf(proposedStage ?? "new");
+
+  if (proposedIndex > currentIndex) {
+    return proposedStage;
+  }
+
+  return currentStage;
+}
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+
+  const mode = searchParams.get("hub.mode");
+  const token = searchParams.get("hub.verify_token");
+  const challenge = searchParams.get("hub.challenge");
+
+  if (
+    mode === "subscribe" &&
+    token === process.env.WEBHOOK_VERIFY_TOKEN &&
+    challenge
+  ) {
+    return new Response(challenge, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain",
+      },
+    });
+  }
+
+  return new Response("Forbidden", {
+    status: 403,
+  });
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+
+    console.log(
+      "Evento recibido de WhatsApp:",
+      JSON.stringify(body, null, 2)
+    );
+
+    const change =
+      body?.entry?.[0]?.changes?.[0];
+
+    const value = change?.value;
+
+    const message: WhatsAppMessage | undefined =
+      value?.messages?.[0];
+
+    // Meta también envía estados de entrega,
+    // lectura y otros eventos.
+    if (!message?.id || !message.from) {
+      return Response.json(
+        {
+          received: true,
+          ignored: true,
+        },
+        { status: 200 }
+      );
+    }
+
+    const supabaseUrl =
+      process.env.SUPABASE_URL;
+
+    const supabaseSecretKey =
+      process.env.SUPABASE_SECRET_KEY;
+
+    const whatsappToken =
+      process.env.WHATSAPP_ACCESS_TOKEN;
+
+    const apiVersion =
+      process.env.WHATSAPP_API_VERSION ??
+      "v26.0";
+
+    const openAiApiKey =
+      process.env.OPENAI_API_KEY;
+
+    const openAiModel =
+      process.env.OPENAI_MODEL ??
+      "gpt-5.6-luna";
+
+    if (!supabaseUrl || !supabaseSecretKey) {
+      console.error(
+        "Faltan variables de Supabase"
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Supabase config missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    const supabaseHeaders = {
+      apikey: supabaseSecretKey,
+      Authorization:
+        `Bearer ${supabaseSecretKey}`,
+      "Content-Type": "application/json",
+    };
+
+    const incomingPhoneNumberId =
+      value?.metadata?.phone_number_id;
+
+    if (!incomingPhoneNumberId) {
+      return Response.json(
+        {
+          received: true,
+          ignored: true,
+          reason: "phone_number_id missing",
+        },
+        { status: 200 }
+      );
+    }
+
+    // ==================================================
+    // 1. IDENTIFICAR EMPRESA, NÚMERO Y ASISTENTE
+    // ==================================================
+
+    const whatsappNumberResponse =
+      await fetch(
+        `${supabaseUrl}/rest/v1/whatsapp_numbers` +
+          `?phone_number_id=eq.${encodeURIComponent(
+            incomingPhoneNumberId
+          )}` +
+          `&active=eq.true` +
+          `&select=id,company_id,assistant_id` +
+          `&limit=1`,
+        {
+          headers: supabaseHeaders,
+        }
+      );
+
+    if (!whatsappNumberResponse.ok) {
+      console.error(
+        "Error buscando número:",
+        await whatsappNumberResponse.text()
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error:
+            "WhatsApp number lookup failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const whatsappNumbers =
+      await whatsappNumberResponse.json();
+
+    if (
+      !Array.isArray(whatsappNumbers) ||
+      whatsappNumbers.length === 0
+    ) {
+      return Response.json(
+        {
+          received: true,
+          ignored: true,
+          reason: "company not found",
+        },
+        { status: 200 }
+      );
+    }
+
+    const companyId =
+      whatsappNumbers[0].company_id;
+
+    const whatsappNumberDatabaseId =
+      whatsappNumbers[0].id;
+
+    const assistantId =
+      whatsappNumbers[0].assistant_id;
+
+    // ==================================================
+    // 2. CARGAR ASISTENTE
+    // ==================================================
+
+    let assistant: AssistantConfig | null =
+      null;
+
+    if (assistantId) {
+      const assistantResponse =
+        await fetch(
+          `${supabaseUrl}/rest/v1/assistants` +
+            `?id=eq.${encodeURIComponent(
+              assistantId
+            )}` +
+            `&active=eq.true` +
+            `&select=id,name,system_prompt,welcome_message,fallback_message` +
+            `&limit=1`,
+          {
+            headers: supabaseHeaders,
+          }
+        );
+
+      if (assistantResponse.ok) {
+        const assistants =
+          await assistantResponse.json();
+
+        if (
+          Array.isArray(assistants) &&
+          assistants.length > 0
+        ) {
+          assistant = assistants[0];
+        }
+      }
+    }
+
+    const fallbackMessage =
+      assistant?.fallback_message ??
+      "Gracias por escribirnos. Tu consulta quedó registrada para seguimiento.";
+
+    const systemPrompt =
+      assistant?.system_prompt ??
+      `Eres el asistente comercial de HO Data.
+Responde de forma profesional, breve y clara.
+No inventes información.`;
+
+    // ==================================================
+    // 3. CONTACTO
+    // ==================================================
+
+    const contactName =
+      value?.contacts?.[0]?.profile?.name ??
+      null;
+
+    const contactResponse = await fetch(
+      `${supabaseUrl}/rest/v1/contacts` +
+        `?on_conflict=company_id,phone_number`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders,
+          Prefer:
+            "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          company_id: companyId,
+          phone_number: message.from,
+          name: contactName,
+          updated_at:
+            new Date().toISOString(),
+        }),
+      }
+    );
+
+    if (!contactResponse.ok) {
+      console.error(
+        "Error contacto:",
+        await contactResponse.text()
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Contact upsert failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const contacts =
+      await contactResponse.json();
+
+    const contactId =
+      contacts?.[0]?.id;
+
+    if (!contactId) {
+      return Response.json(
+        {
+          received: false,
+          error: "Contact ID missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    // ==================================================
+    // 4. CONVERSACIÓN
+    // ==================================================
+
+    const now = new Date().toISOString();
+
+    const conversationResponse =
+      await fetch(
+        `${supabaseUrl}/rest/v1/conversations` +
+          `?on_conflict=company_id,contact_id,whatsapp_number_id`,
+        {
+          method: "POST",
+          headers: {
+            ...supabaseHeaders,
+            Prefer:
+              "resolution=merge-duplicates,return=representation",
+          },
+          body: JSON.stringify({
+            company_id: companyId,
+            contact_id: contactId,
+            whatsapp_number_id:
+              whatsappNumberDatabaseId,
+            status: "open",
+            last_message_at: now,
+            updated_at: now,
+          }),
+        }
+      );
+
+    if (!conversationResponse.ok) {
+      console.error(
+        "Error conversación:",
+        await conversationResponse.text()
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error:
+            "Conversation upsert failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const conversations =
+      await conversationResponse.json();
+
+    const conversationId =
+      conversations?.[0]?.id;
+
+    if (!conversationId) {
+      return Response.json(
+        {
+          received: false,
+          error:
+            "Conversation ID missing",
+        },
+        { status: 500 }
+      );
+    }
+
+    // ==================================================
+    // 5. GUARDAR MENSAJE ENTRANTE
+    // ==================================================
+
+    const incomingText =
+      extractMessageText(message);
+
+    const incomingRecord = {
+      company_id: companyId,
+      contact_id: contactId,
+      conversation_id: conversationId,
+      whatsapp_message_id: message.id,
+      phone_number: message.from,
+      contact_name: contactName,
+      message_type: message.type ?? null,
+      message_text: incomingText,
+      direction: "inbound",
+      status: "received",
+      raw_payload: body,
+    };
+
+    const databaseResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages` +
+        `?on_conflict=whatsapp_message_id`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders,
+          Prefer:
+            "resolution=ignore-duplicates,return=representation",
+        },
+        body: JSON.stringify(
+          incomingRecord
+        ),
+      }
+    );
+
+    if (!databaseResponse.ok) {
+      console.error(
+        "Error mensaje:",
+        await databaseResponse.text()
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Message insert failed",
+        },
+        { status: 500 }
+      );
+    }
+
+    const insertedRows =
+      await databaseResponse.json();
+
+    if (
+      Array.isArray(insertedRows) &&
+      insertedRows.length === 0
+    ) {
+      return Response.json(
+        {
+          received: true,
+          duplicate: true,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ==================================================
+    // 6. HISTORIAL
+    // ==================================================
+
+    const historyResponse = await fetch(
+      `${supabaseUrl}/rest/v1/messages` +
+        `?conversation_id=eq.${encodeURIComponent(
+          conversationId
+        )}` +
+        `&select=direction,message_text,created_at` +
+        `&order=created_at.desc` +
+        `&limit=16`,
+      {
+        headers: supabaseHeaders,
+      }
+    );
+
+    let history: HistoryMessage[] = [];
+
+    if (historyResponse.ok) {
+      const historyData =
+        await historyResponse.json();
+
+      if (Array.isArray(historyData)) {
+        history = historyData.reverse();
+      }
+    }
+
+    // ==================================================
+    // 7. LEAD EXISTENTE
+    // ==================================================
+
+    const currentLeadResponse =
+      await fetch(
+        `${supabaseUrl}/rest/v1/leads` +
+          `?company_id=eq.${encodeURIComponent(
+            companyId
+          )}` +
+          `&conversation_id=eq.${encodeURIComponent(
+            conversationId
+          )}` +
+          `&select=id,business_name,contact_person,need_summary,current_system,company_size,interest,stage,qualified,human_followup,notes` +
+          `&limit=1`,
+        {
+          headers: supabaseHeaders,
+        }
+      );
+
+    let currentLead: LeadRecord | null =
+      null;
+
+    if (currentLeadResponse.ok) {
+      const leadRows =
+        await currentLeadResponse.json();
+
+      if (
+        Array.isArray(leadRows) &&
+        leadRows.length > 0
+      ) {
+        currentLead = leadRows[0];
+      }
+    }
+
+    // ==================================================
+    // 8. IA + CALIFICACIÓN DEL LEAD
+    // ==================================================
+
+    let replyText = fallbackMessage;
+
+    let salesResult:
+      | SalesAIResult
+      | null = null;
+
+    if (
+      openAiApiKey &&
+      incomingText &&
+      assistant
+    ) {
+      const aiInput = history
+        .filter(
+          (item) =>
+            typeof item.message_text ===
+              "string" &&
+            item.message_text.trim().length >
+              0
+        )
+        .map((item) => ({
+          role:
+            item.direction === "outbound"
+              ? "assistant"
+              : "user",
+          content:
+            item.message_text as string,
+        }));
+
+      const crmInstructions = `
+${systemPrompt}
+
+Además de responder al prospecto, debes analizar la conversación como asesor comercial de HO Data.
+
+Información existente del lead:
+${JSON.stringify(currentLead ?? {})}
+
+Reglas comerciales:
+
+- reply_text es únicamente el mensaje que verá el cliente.
+- Mantén reply_text natural, profesional y relativamente breve.
+- Haz una sola pregunta a la vez cuando necesites más información.
+- No inventes datos que el prospecto no haya dado.
+- Si desconoces un dato comercial, devuelve null.
+- need_summary resume el problema o necesidad principal.
+- current_system indica qué sistema usa actualmente: Excel, ERP, software de RRHH, procesos manuales, etc.
+- company_size conserva información como "80 empleados" cuando el prospecto la indique.
+- business_name es el nombre de la empresa si fue indicado.
+- contact_person es el nombre de la persona si se conoce.
+- interest resume qué servicio o solución le interesa.
+
+Pipeline:
+- new: todavía hay poca información.
+- qualified: existe una necesidad empresarial clara compatible con HO Data.
+- follow_up: el prospecto requiere seguimiento comercial.
+- demo: solicitó una demostración o aceptó coordinar una.
+- proposal: solicitó o está esperando una propuesta/cotización concreta.
+- won: confirmó contratación.
+- lost: indicó claramente que no continuará.
+
+Nunca retrocedas el pipeline sin una razón explícita.
+
+qualified debe ser true cuando exista una necesidad empresarial clara que HO Data pueda atender.
+
+human_followup debe ser true si el prospecto:
+- pide hablar con una persona,
+- solicita una demo,
+- solicita una cotización o propuesta,
+- quiere contratar,
+- pide coordinar una reunión,
+- o requiere una acción humana concreta.
+
+notes contiene únicamente información comercial útil que no encaje claramente en los otros campos.
+`;
+
+      try {
+        const openAiResponse =
+          await fetch(
+            "https://api.openai.com/v1/responses",
+            {
+              method: "POST",
+              headers: {
+                Authorization:
+                  `Bearer ${openAiApiKey}`,
+                "Content-Type":
+                  "application/json",
+              },
+              body: JSON.stringify({
+                model: openAiModel,
+                instructions:
+                  crmInstructions,
+                input: aiInput,
+
+                reasoning: {
+                  effort: "none",
+                },
+
+                text: {
+                  format: {
+                    type: "json_schema",
+                    name:
+                      "ho_data_sales_analysis",
+                    strict: true,
+                    schema: {
+                      type: "object",
+                      additionalProperties:
+                        false,
+                      properties: {
+                        reply_text: {
+                          type: "string",
+                        },
+
+                        business_name: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        contact_person: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        need_summary: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        current_system: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        company_size: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        interest: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+
+                        stage: {
+                          type: "string",
+                          enum: [
+                            "new",
+                            "qualified",
+                            "follow_up",
+                            "demo",
+                            "proposal",
+                            "won",
+                            "lost",
+                          ],
+                        },
+
+                        qualified: {
+                          type: "boolean",
+                        },
+
+                        human_followup: {
+                          type: "boolean",
+                        },
+
+                        notes: {
+                          type: [
+                            "string",
+                            "null",
+                          ],
+                        },
+                      },
+
+                      required: [
+                        "reply_text",
+                        "business_name",
+                        "contact_person",
+                        "need_summary",
+                        "current_system",
+                        "company_size",
+                        "interest",
+                        "stage",
+                        "qualified",
+                        "human_followup",
+                        "notes",
+                      ],
+                    },
+                  },
+                },
+
+                max_output_tokens: 600,
+                store: false,
+              }),
+            }
+          );
+
+        const aiData: OpenAIResponse =
+          await openAiResponse.json();
+
+        if (!openAiResponse.ok) {
+          console.error(
+            "Error OpenAI:",
+            JSON.stringify(
+              aiData,
+              null,
+              2
+            )
+          );
+        } else {
+          const structuredText =
+            extractOpenAIText(aiData);
+
+          if (structuredText) {
+            try {
+              salesResult =
+                JSON.parse(
+                  structuredText
+                ) as SalesAIResult;
+
+              if (
+                salesResult.reply_text
+              ) {
+                replyText =
+                  salesResult.reply_text;
+              }
+            } catch (error) {
+              console.error(
+                "No se pudo leer JSON de IA:",
+                error
+              );
+            }
+          }
+        }
+      } catch (error) {
+        console.error(
+          "Error conectando OpenAI:",
+          error
+        );
+      }
+    }
+
+    // ==================================================
+    // 9. CREAR / ACTUALIZAR LEAD
+    // ==================================================
+
+    const finalStage = chooseStage(
+      currentLead?.stage,
+      salesResult?.stage
+    );
+
+    const leadRecord = {
+      company_id: companyId,
+      contact_id: contactId,
+      conversation_id: conversationId,
+
+      business_name:
+        salesResult?.business_name ??
+        currentLead?.business_name ??
+        null,
+
+      contact_person:
+        salesResult?.contact_person ??
+        currentLead?.contact_person ??
+        contactName ??
+        null,
+
+      need_summary:
+        salesResult?.need_summary ??
+        currentLead?.need_summary ??
+        null,
+
+      current_system:
+        salesResult?.current_system ??
+        currentLead?.current_system ??
+        null,
+
+      company_size:
+        salesResult?.company_size ??
+        currentLead?.company_size ??
+        null,
+
+      interest:
+        salesResult?.interest ??
+        currentLead?.interest ??
+        null,
+
+      stage: finalStage,
+
+      qualified:
+        currentLead?.qualified === true ||
+        salesResult?.qualified === true,
+
+      human_followup:
+        currentLead?.human_followup ===
+          true ||
+        salesResult?.human_followup ===
+          true,
+
+      source: "whatsapp",
+
+      notes:
+        salesResult?.notes ??
+        currentLead?.notes ??
+        null,
+
+      updated_at:
+        new Date().toISOString(),
+    };
+
+    const leadResponse = await fetch(
+      `${supabaseUrl}/rest/v1/leads` +
+        `?on_conflict=company_id,conversation_id`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders,
+          Prefer:
+            "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify(leadRecord),
+      }
+    );
+
+    if (!leadResponse.ok) {
+      console.error(
+        "Error guardando lead:",
+        await leadResponse.text()
+      );
+    }
+
+    // ==================================================
+    // 10. ENVIAR RESPUESTA POR WHATSAPP
+    // ==================================================
+
+    if (!whatsappToken) {
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+        },
+        { status: 200 }
+      );
+    }
+
+    const sendResponse = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${incomingPhoneNumberId}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization:
+            `Bearer ${whatsappToken}`,
+          "Content-Type":
+            "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: message.from,
+          type: "text",
+          text: {
+            preview_url: false,
+            body: replyText,
+          },
+        }),
+      }
+    );
+
+    const sendResult =
+      await sendResponse.json();
+
+    if (!sendResponse.ok) {
+      console.error(
+        "Error WhatsApp:",
+        JSON.stringify(
+          sendResult,
+          null,
+          2
+        )
+      );
+
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+        },
+        { status: 200 }
+      );
+    }
+
+    // ==================================================
+    // 11. GUARDAR RESPUESTA SALIENTE
+    // ==================================================
+
+    const outboundMessageId =
+      sendResult?.messages?.[0]?.id;
+
+    if (outboundMessageId) {
+      await fetch(
+        `${supabaseUrl}/rest/v1/messages` +
+          `?on_conflict=whatsapp_message_id`,
+        {
+          method: "POST",
+          headers: {
+            ...supabaseHeaders,
+            Prefer:
+              "resolution=ignore-duplicates,return=minimal",
+          },
+          body: JSON.stringify({
+            company_id: companyId,
+            contact_id: contactId,
+            conversation_id:
+              conversationId,
+
+            whatsapp_message_id:
+              outboundMessageId,
+
+            phone_number:
+              message.from,
+
+            contact_name:
+              contactName,
+
+            message_type: "text",
+
+            message_text:
+              replyText,
+
+            direction:
+              "outbound",
+
+            status: "sent",
+
+            raw_payload:
+              sendResult,
+          }),
+        }
+      );
+    }
+
+    console.log(
+      "Proceso comercial completado:",
+      {
+        companyId,
+        contactId,
+        conversationId,
+        stage: finalStage,
+        qualified:
+          leadRecord.qualified,
+        human_followup:
+          leadRecord.human_followup,
+      }
+    );
+
+    return Response.json(
+      {
+        received: true,
+        saved: true,
+        reply_sent: true,
+        stage: finalStage,
+        qualified:
+          leadRecord.qualified,
+        human_followup:
+          leadRecord.human_followup,
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error(
+      "Error procesando webhook:",
+      error
+    );
+
+    return Response.json(
+      {
+        received: false,
+      },
+      { status: 400 }
+    );
+  }
+}
