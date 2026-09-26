@@ -1008,26 +1008,207 @@ notes contiene únicamente información comercial útil que no encaje claramente
         new Date().toISOString(),
     };
 
-    const leadResponse = await fetch(
-      `${supabaseUrl}/rest/v1/leads` +
-        `?on_conflict=company_id,conversation_id`,
-      {
-        method: "POST",
-        headers: {
-          ...supabaseHeaders,
-          Prefer:
-            "resolution=merge-duplicates,return=representation",
-        },
-        body: JSON.stringify(leadRecord),
-      }
-    );
+   const leadResponse = await fetch(
+  `${supabaseUrl}/rest/v1/leads` +
+    `?on_conflict=company_id,conversation_id`,
+  {
+    method: "POST",
+    headers: {
+      ...supabaseHeaders,
+      Prefer:
+        "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify(leadRecord),
+  }
+);
 
-    if (!leadResponse.ok) {
+let savedLeadId =
+  currentLead?.id ?? null;
+
+if (!leadResponse.ok) {
+  console.error(
+    "Error guardando lead:",
+    await leadResponse.text()
+  );
+} else {
+  const savedLeads =
+    await leadResponse.json();
+
+  savedLeadId =
+    savedLeads?.[0]?.id ??
+    savedLeadId;
+}
+
+/*
+ * Enviamos alerta cuando:
+ * - el lead pide seguimiento humano por primera vez, o
+ * - cambia de etapa comercial, por ejemplo follow_up -> demo.
+ */
+const shouldNotify =
+  leadRecord.human_followup === true &&
+  (
+    currentLead?.human_followup !== true ||
+    currentLead?.stage !== finalStage
+  );
+
+if (shouldNotify && savedLeadId) {
+  const brevoApiKey =
+    process.env.BREVO_API_KEY;
+
+  const brevoFromEmail =
+    process.env.BREVO_FROM_EMAIL;
+
+  const brevoFromName =
+    process.env.BREVO_FROM_NAME ?? "HO Data";
+
+  if (
+    brevoApiKey &&
+    brevoFromEmail
+  ) {
+    const recipientsResponse =
+      await fetch(
+        `${supabaseUrl}/rest/v1/notification_recipients` +
+          `?company_id=eq.${encodeURIComponent(
+            companyId
+          )}` +
+          `&channel=eq.email` +
+          `&active=eq.true` +
+          `&select=name,destination`,
+        {
+          headers: supabaseHeaders,
+        }
+      );
+
+    if (recipientsResponse.ok) {
+      const recipients =
+        await recipientsResponse.json();
+
+      const alertText =
+`Nuevo lead requiere seguimiento comercial.
+
+Etapa: ${finalStage}
+Contacto: ${leadRecord.contact_person ?? contactName ?? "No indicado"}
+Empresa: ${leadRecord.business_name ?? "No indicada"}
+WhatsApp: ${message.from}
+Tamaño: ${leadRecord.company_size ?? "No indicado"}
+Sistema actual: ${leadRecord.current_system ?? "No indicado"}
+Interés: ${leadRecord.interest ?? "No indicado"}
+
+Necesidad:
+${leadRecord.need_summary ?? "No indicada"}
+
+Notas:
+${leadRecord.notes ?? "Sin notas"}
+
+Revisar este lead en HO Data.`;
+
+      for (const recipient of recipients) {
+        const destination =
+          recipient?.destination;
+
+        if (!destination) {
+          continue;
+        }
+
+        const emailResponse =
+          await fetch(
+            "https://api.brevo.com/v3/smtp/email",
+            {
+              method: "POST",
+              headers: {
+                "api-key":
+                  brevoApiKey,
+                "Content-Type":
+                  "application/json",
+                Accept:
+                  "application/json",
+              },
+              body: JSON.stringify({
+                sender: {
+                  name:
+                    brevoFromName,
+                  email:
+                    brevoFromEmail,
+                },
+                to: [
+                  {
+                    email:
+                      destination,
+                    name:
+                      recipient?.name ??
+                      "HO Data Comercial",
+                  },
+                ],
+                subject:
+                  `Nuevo lead ${finalStage} - HO Data`,
+                textContent:
+                  alertText,
+              }),
+            }
+          );
+
+        const emailResult =
+          await emailResponse.json();
+
+        const notificationStatus =
+          emailResponse.ok
+            ? "sent"
+            : "failed";
+
+        if (!emailResponse.ok) {
+          console.error(
+            "Error enviando correo Brevo:",
+            JSON.stringify(
+              emailResult,
+              null,
+              2
+            )
+          );
+        } else {
+          console.log(
+            "Alerta enviada por correo:",
+            destination
+          );
+        }
+
+        await fetch(
+          `${supabaseUrl}/rest/v1/notifications`,
+          {
+            method: "POST",
+            headers:
+              supabaseHeaders,
+            body: JSON.stringify({
+              company_id:
+                companyId,
+              lead_id:
+                savedLeadId,
+              channel:
+                "email",
+              destination,
+              status:
+                notificationStatus,
+              message:
+                alertText,
+              sent_at:
+                emailResponse.ok
+                  ? new Date().toISOString()
+                  : null,
+            }),
+          }
+        );
+      }
+    } else {
       console.error(
-        "Error guardando lead:",
-        await leadResponse.text()
+        "Error buscando destinatarios de correo:",
+        await recipientsResponse.text()
       );
     }
+  } else {
+    console.error(
+      "Falta configuración de Brevo"
+    );
+  }
+}
 
     // ==================================================
     // 10. ENVIAR RESPUESTA POR WHATSAPP
