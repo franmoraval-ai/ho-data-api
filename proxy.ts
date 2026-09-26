@@ -8,6 +8,12 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/webhook|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/",
+    "/login",
+    "/dashboard/:path*",
+    "/leads/:path*",
+    "/conversations/:path*",
+    "/contacts/:path*",
+    "/settings/:path*",
   ],
 };
