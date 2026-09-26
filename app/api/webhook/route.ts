@@ -124,6 +124,57 @@ function extractOpenAIText(data: OpenAIResponse) {
   return null;
 }
 
+function detectExplicitSalesIntent(text?: string | null) {
+  const normalized = (text ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (
+    normalized.includes("demo") ||
+    normalized.includes("demostracion") ||
+    normalized.includes("ver una demostracion") ||
+    normalized.includes("quiero ver como funciona") ||
+    normalized.includes("me gustaria ver una demostracion")
+  ) {
+    return {
+      stage: "demo",
+      humanFollowup: true,
+      qualified: true,
+    };
+  }
+
+  if (
+    normalized.includes("cotizacion") ||
+    normalized.includes("cotizar") ||
+    normalized.includes("propuesta") ||
+    normalized.includes("presupuesto")
+  ) {
+    return {
+      stage: "proposal",
+      humanFollowup: true,
+      qualified: true,
+    };
+  }
+
+  if (
+    normalized.includes("hablar con alguien") ||
+    normalized.includes("hablar con una persona") ||
+    normalized.includes("reunion") ||
+    normalized.includes("reunirnos") ||
+    normalized.includes("contactenme") ||
+    normalized.includes("contactarme")
+  ) {
+    return {
+      stage: "follow_up",
+      humanFollowup: true,
+      qualified: true,
+    };
+  }
+
+  return null;
+}
+
 function chooseStage(
   currentStage?: string,
   proposedStage?: string
@@ -211,8 +262,6 @@ export async function POST(request: Request) {
     const message: WhatsAppMessage | undefined =
       value?.messages?.[0];
 
-    // Meta también envía estados de entrega,
-    // lectura y otros eventos.
     if (!message?.id || !message.from) {
       return Response.json(
         {
@@ -698,8 +747,6 @@ Pipeline:
 - won: confirmó contratación.
 - lost: indicó claramente que no continuará.
 
-Nunca retrocedas el pipeline sin una razón explícita.
-
 qualified debe ser true cuando exista una necesidad empresarial clara que HO Data pueda atender.
 
 human_followup debe ser true si el prospecto:
@@ -890,12 +937,16 @@ notes contiene únicamente información comercial útil que no encaje claramente
     }
 
     // ==================================================
-    // 9. CREAR / ACTUALIZAR LEAD
+    // 9. REGLAS EXPLÍCITAS + CREAR / ACTUALIZAR LEAD
     // ==================================================
+
+    const explicitIntent =
+      detectExplicitSalesIntent(incomingText);
 
     const finalStage = chooseStage(
       currentLead?.stage,
-      salesResult?.stage
+      explicitIntent?.stage ??
+        salesResult?.stage
     );
 
     const leadRecord = {
@@ -938,13 +989,13 @@ notes contiene únicamente información comercial útil que no encaje claramente
 
       qualified:
         currentLead?.qualified === true ||
-        salesResult?.qualified === true,
+        salesResult?.qualified === true ||
+        explicitIntent?.qualified === true,
 
       human_followup:
-        currentLead?.human_followup ===
-          true ||
-        salesResult?.human_followup ===
-          true,
+        currentLead?.human_followup === true ||
+        salesResult?.human_followup === true ||
+        explicitIntent?.humanFollowup === true,
 
       source: "whatsapp",
 
