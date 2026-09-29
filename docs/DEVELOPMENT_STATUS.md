@@ -23,6 +23,7 @@ Actualizado: 2026-09-29
 - Metricas RRHH reales cuando el modulo esta habilitado.
 - Operacion RRHH para personas, solicitudes y evaluaciones con revision humana.
 - Expediente RRHH editable con identidad laboral, contacto, puesto, ingreso y estado.
+- Documentos RRHH privados por expediente con carga validada, descarga temporal y eliminacion.
 - Widgets analiticos configurables y validados para RRHH y Analitica.
 - Pruebas contractuales de RBAC, RLS, widgets y firma webhook.
 - CI para lint, tipos, pruebas y build en cada push o pull request.
@@ -42,7 +43,6 @@ Actualizado: 2026-09-29
 ## Pendiente
 
 - Widgets y metricas especificos para cada producto/modulo.
-- Modulo RRHH: documentos asociados al expediente de cada persona.
 - Vista operativa de automatizaciones distintas al inbox de webhooks.
 - Pruebas de integracion RLS contra una base local o proyecto de staging.
 - Pruebas de navegador para flujos autenticados de invitaciones y RRHH.
@@ -70,6 +70,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290001_webhook_event_inbox.sql`
 - `202609290002_webhook_reply_checkpoint.sql`
 - `202609290003_administrative_audit_log.sql`
+- `202609290004_hr_person_documents.sql`
 
 ## Archivos modificados
 
@@ -85,7 +86,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 22 pruebas correctas.
+- `npm test`: 25 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 11 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 12 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

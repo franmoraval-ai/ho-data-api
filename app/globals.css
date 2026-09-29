@@ -1975,6 +1975,79 @@ input:focus-visible {
   padding-top: 18px;
 }
 
+.hr-document-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.hr-document-upload {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.55fr) minmax(240px, 1.45fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.hr-document-upload label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hr-document-upload input,
+.hr-document-upload select {
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fafcfb;
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.hr-document-upload .form-message {
+  grid-column: 1 / -1;
+}
+
+.hr-document-list {
+  display: grid;
+  margin: 0 -25px -25px;
+  border-top: 1px solid var(--line);
+}
+
+.hr-document-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 34px 34px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #e5eae7;
+  padding: 13px 25px;
+}
+
+.hr-document-row:last-child { border-bottom: 0; }
+.hr-document-row .row-icon { width: 36px; height: 36px; }
+.hr-document-row strong,
+.hr-document-row span { display: block; }
+.hr-document-row strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.hr-document-row div > span { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.hr-document-row a,
+.hr-document-row button { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-soft); cursor: pointer; }
+.hr-document-row button { color: var(--danger); }
+.hr-document-row button:disabled { cursor: wait; opacity: 0.5; }
+
+.hr-document-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 90px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .analytics-metric-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2489,6 +2562,8 @@ input:focus-visible {
 
   .hr-profile-grid { grid-template-columns: 1fr; }
   .hr-profile-footer { align-items: stretch; flex-direction: column; }
+  .hr-document-upload { grid-template-columns: 1fr; }
+  .hr-document-row { grid-template-columns: 36px minmax(0, 1fr) 34px 34px; padding-inline: 18px; }
 
   .analytics-metric-grid { grid-template-columns: 1fr; }
 

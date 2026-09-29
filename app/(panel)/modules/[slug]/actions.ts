@@ -4,6 +4,14 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
+import {
+  cleanHrDocumentName,
+  hasValidHrDocumentSignature,
+  hrDocumentExtension,
+  hrDocumentTypes,
+  isHrDocumentMime,
+  maxHrDocumentBytes,
+} from "@/lib/hr/documents";
 import { canManageHr } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
@@ -129,6 +137,99 @@ export async function updateHrPersonProfile(
   revalidatePath("/modules/hr");
   revalidatePath(`/modules/hr/people/${personId}`);
   return { success: "Perfil actualizado." };
+}
+
+export async function uploadHrDocument(
+  _previousState: HrActionState,
+  formData: FormData
+): Promise<HrActionState> {
+  const membership = await authorizeHr();
+  if (!membership) return { error: "No tienes permiso para gestionar RRHH." };
+
+  const personId = formData.get("person_id");
+  const documentType = formData.get("document_type");
+  const file = formData.get("file");
+  if (
+    typeof personId !== "string" ||
+    typeof documentType !== "string" ||
+    !hrDocumentTypes.includes(documentType as (typeof hrDocumentTypes)[number]) ||
+    !(file instanceof File) ||
+    file.size === 0 ||
+    file.size > maxHrDocumentBytes ||
+    !isHrDocumentMime(file.type) ||
+    !(await hasValidHrDocumentSignature(file))
+  ) {
+    return { error: "Usa un PDF, JPG o PNG válido de hasta 3 MB." };
+  }
+
+  const supabase = await createClient();
+  const { data: person } = await supabase
+    .from("hr_people")
+    .select("id")
+    .eq("id", personId)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!person) return { error: "La persona no pertenece a esta empresa." };
+
+  const storagePath = `${membership.companyId}/${personId}/${crypto.randomUUID()}.${hrDocumentExtension(file.type)}`;
+  const { error: uploadError } = await supabase.storage
+    .from("hr-documents")
+    .upload(storagePath, file, { contentType: file.type, upsert: false });
+  if (uploadError) return { error: "No se pudo almacenar el documento." };
+
+  const { error: metadataError } = await supabase.from("hr_documents").insert({
+    company_id: membership.companyId,
+    person_id: personId,
+    document_type: documentType,
+    file_name: cleanHrDocumentName(file.name),
+    storage_path: storagePath,
+    mime_type: file.type,
+    size_bytes: file.size,
+    uploaded_by: membership.userId,
+  });
+
+  if (metadataError) {
+    await supabase.storage.from("hr-documents").remove([storagePath]);
+    return { error: "No se pudo registrar el documento." };
+  }
+
+  revalidatePath(`/modules/hr/people/${personId}`);
+  return { success: "Documento agregado." };
+}
+
+export async function deleteHrDocument(
+  _previousState: HrActionState,
+  formData: FormData
+): Promise<HrActionState> {
+  const membership = await authorizeHr();
+  if (!membership) return { error: "No tienes permiso para gestionar RRHH." };
+
+  const documentId = formData.get("document_id");
+  if (typeof documentId !== "string") return { error: "Documento inválido." };
+
+  const supabase = await createClient();
+  const { data: document } = await supabase
+    .from("hr_documents")
+    .select("id, person_id, storage_path")
+    .eq("id", documentId)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!document) return { error: "El documento no existe." };
+
+  const { error: storageError } = await supabase.storage
+    .from("hr-documents")
+    .remove([document.storage_path]);
+  if (storageError) return { error: "No se pudo eliminar el archivo." };
+
+  const { error: metadataError } = await supabase
+    .from("hr_documents")
+    .delete()
+    .eq("id", document.id)
+    .eq("company_id", membership.companyId);
+  if (metadataError) return { error: "No se pudo eliminar el registro." };
+
+  revalidatePath(`/modules/hr/people/${document.person_id}`);
+  return { success: "Documento eliminado." };
 }
 
 export async function createHrRequest(
