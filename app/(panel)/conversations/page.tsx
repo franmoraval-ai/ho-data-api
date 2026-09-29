@@ -1,70 +1,179 @@
-import { MessageSquareText } from "lucide-react";
+import { Building2, MessageSquareText, Phone, UserRound } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function ConversationsPage() {
-  const membership = await getCurrentMembership();
+const stageLabels: Record<string, string> = {
+  new: "Nuevo",
+  qualified: "Calificado",
+  follow_up: "Seguimiento",
+  demo: "Demo",
+  proposal: "Propuesta",
+  won: "Ganado",
+  lost: "Perdido",
+};
 
-  if (!membership) {
-    redirect("/login");
+export default async function ConversationsPage({ searchParams }: {
+  searchParams: Promise<{ conversation?: string }>;
+}) {
+  const membership = await getCurrentMembership();
+  if (!membership) redirect("/login");
+  if (!membership.isInternal && !(await hasCompanyDashboardModule(membership.companyId, "conversaciones"))) {
+    redirect("/dashboard");
   }
 
   const supabase = await createClient();
   const { data: conversations } = await supabase
     .from("conversations")
-    .select("id, topic, status, is_active, last_message_at, updated_at")
+    .select("id, contact_id, topic, status, is_active, last_message_at, updated_at")
     .eq("company_id", membership.companyId)
     .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(50);
+    .limit(100);
+
+  const contactIds = [...new Set((conversations ?? []).map((item) => item.contact_id))];
+  const { data: contacts } = contactIds.length
+    ? await supabase
+        .from("contacts")
+        .select("id, name, phone_number, updated_at")
+        .eq("company_id", membership.companyId)
+        .in("id", contactIds)
+    : { data: [] };
+  const contactsById = new Map((contacts ?? []).map((contact) => [contact.id, contact]));
+
+  const requestedId = (await searchParams).conversation;
+  const selectedConversation =
+    conversations?.find((item) => item.id === requestedId) ?? conversations?.[0] ?? null;
+  const selectedContact = selectedConversation
+    ? contactsById.get(selectedConversation.contact_id)
+    : null;
+
+  const [messagesResult, leadResult] = selectedConversation
+    ? await Promise.all([
+        supabase
+          .from("messages")
+          .select("id, direction, message_text, message_type, status, created_at")
+          .eq("company_id", membership.companyId)
+          .eq("conversation_id", selectedConversation.id)
+          .order("created_at", { ascending: true })
+          .limit(200),
+        supabase
+          .from("leads")
+          .select("id, business_name, contact_person, need_summary, interest, stage, qualified, human_followup, updated_at")
+          .eq("company_id", membership.companyId)
+          .eq("conversation_id", selectedConversation.id)
+          .limit(1)
+          .maybeSingle(),
+      ])
+    : [{ data: [] }, { data: null }];
+  const lead = leadResult.data;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack conversation-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">WhatsApp</p>
+          <p className="eyebrow">WhatsApp CRM</p>
           <h1>Conversaciones</h1>
-          <p>Actividad reciente de los canales conectados.</p>
+          <p>Mensajes, contexto comercial y contacto en una sola bandeja.</p>
         </div>
         <span className="record-count">
           {conversations?.filter((item) => item.is_active).length ?? 0} activas
         </span>
       </header>
 
-      <section className="data-panel conversation-list">
-        {conversations?.length ? (
-          conversations.map((conversation) => (
-            <article className="conversation-row" key={conversation.id}>
-              <span className="row-icon">
-                <MessageSquareText aria-hidden="true" size={19} />
+      {conversations?.length && selectedConversation ? (
+        <section className="conversation-workspace">
+          <aside className="conversation-inbox" aria-label="Lista de conversaciones">
+            <header><strong>Bandeja</strong><span>{conversations.length}</span></header>
+            <div>
+              {conversations.map((conversation) => {
+                const contact = contactsById.get(conversation.contact_id);
+                const active = conversation.id === selectedConversation.id;
+                return (
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    className={active ? "inbox-item active" : "inbox-item"}
+                    href={`/conversations?conversation=${conversation.id}`}
+                    key={conversation.id}
+                  >
+                    <span className="contact-avatar">
+                      {(contact?.name ?? contact?.phone_number ?? "C").charAt(0).toUpperCase()}
+                    </span>
+                    <span>
+                      <strong>{contact?.name ?? "Contacto sin nombre"}</strong>
+                      <small>{conversation.topic ?? "Conversación sin tema"}</small>
+                    </span>
+                    <time dateTime={conversation.last_message_at ?? conversation.updated_at}>
+                      {formatShortDate(conversation.last_message_at ?? conversation.updated_at)}
+                    </time>
+                  </Link>
+                );
+              })}
+            </div>
+          </aside>
+
+          <div className="conversation-thread">
+            <header>
+              <div><strong>{selectedContact?.name ?? "Contacto sin nombre"}</strong><span>{selectedConversation.topic ?? "Conversación sin tema"}</span></div>
+              <span className={selectedConversation.is_active ? "status-dot active" : "status-dot"}>
+                {selectedConversation.is_active ? "Activa" : selectedConversation.status ?? "Cerrada"}
               </span>
-              <div>
-                <strong>{conversation.topic ?? "Conversación sin tema"}</strong>
-                <span>
-                  {conversation.last_message_at
-                    ? new Intl.DateTimeFormat("es", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(conversation.last_message_at))
-                    : "Sin actividad registrada"}
-                </span>
-              </div>
-              <span
-                className={conversation.is_active ? "status-dot active" : "status-dot"}
-              >
-                {conversation.is_active ? "Activa" : conversation.status ?? "Cerrada"}
-              </span>
-            </article>
-          ))
-        ) : (
-          <div className="empty-state">
-            <MessageSquareText aria-hidden="true" size={28} />
-            <h2>No hay conversaciones</h2>
-            <p>Los mensajes recibidos aparecerán aquí.</p>
+            </header>
+            <div className="message-stream">
+              {messagesResult.data?.length ? messagesResult.data.map((message) => (
+                <article className={message.direction === "outbound" ? "message-bubble outbound" : "message-bubble inbound"} key={message.id}>
+                  <p>{message.message_text ?? `[${message.message_type ?? "mensaje"}]`}</p>
+                  <footer><time dateTime={message.created_at}>{formatMessageDate(message.created_at)}</time><span>{message.direction === "outbound" ? message.status ?? "Enviado" : "Recibido"}</span></footer>
+                </article>
+              )) : (
+                <div className="empty-state compact"><MessageSquareText aria-hidden="true" size={26} /><p>Sin mensajes registrados.</p></div>
+              )}
+            </div>
           </div>
-        )}
-      </section>
+
+          <aside className="conversation-context">
+            <div className="context-section">
+              <p className="eyebrow">Contacto</p>
+              <span className="context-icon"><UserRound aria-hidden="true" size={19} /></span>
+              <h2>{selectedContact?.name ?? lead?.contact_person ?? "Sin nombre"}</h2>
+              <p><Phone aria-hidden="true" size={14} />{selectedContact?.phone_number ?? "Sin teléfono"}</p>
+              <p><Building2 aria-hidden="true" size={14} />{lead?.business_name ?? "Empresa no indicada"}</p>
+            </div>
+            <div className="context-section">
+              <p className="eyebrow">Oportunidad</p>
+              {lead ? (
+                <>
+                  <span className={`stage-badge stage-${lead.stage ?? "new"}`}>{stageLabels[lead.stage ?? "new"] ?? lead.stage}</span>
+                  <h3>{lead.interest ?? "Interés por definir"}</h3>
+                  <p className="context-summary">{lead.need_summary ?? "Sin resumen comercial."}</p>
+                  {lead.human_followup ? <span className="follow-up-badge">Seguimiento humano</span> : null}
+                </>
+              ) : <p className="context-summary">Sin oportunidad asociada.</p>}
+            </div>
+          </aside>
+        </section>
+      ) : (
+        <section className="data-panel empty-state">
+          <MessageSquareText aria-hidden="true" size={28} />
+          <h2>No hay conversaciones</h2>
+          <p>Los mensajes recibidos aparecerán aquí.</p>
+        </section>
+      )}
     </div>
   );
+}
+
+function formatShortDate(value: string) {
+  return new Intl.DateTimeFormat("es", { day: "2-digit", month: "short" }).format(new Date(value));
+}
+
+function formatMessageDate(value: string) {
+  return new Intl.DateTimeFormat("es", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
 }

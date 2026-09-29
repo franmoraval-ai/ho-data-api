@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { login, type LoginState } from "./actions";
@@ -29,7 +30,10 @@ export function LoginForm() {
       </div>
 
       <div className="field-group">
-        <label htmlFor="password">Contraseña</label>
+        <div className="field-label-row">
+          <label htmlFor="password">Contraseña</label>
+          <Link href="/forgot-password">¿Olvidaste tu contraseña?</Link>
+        </div>
         <div className="input-shell">
           <LockKeyhole aria-hidden="true" size={18} />
           <input

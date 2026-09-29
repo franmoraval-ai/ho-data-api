@@ -1,25 +1,37 @@
 "use client";
 
 import {
+  BriefcaseBusiness,
+  BellRing,
+  Building2,
+  ChartNoAxesCombined,
   Columns3,
   LayoutDashboard,
   LogOut,
   MessageSquareText,
+  PackageCheck,
   Settings,
-  Users,
+  ContactRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { logout } from "@/app/login/actions";
 import { BrandLogo } from "@/components/brand-logo";
+import { ModuleIcon } from "@/components/module-icon";
 import type { Role } from "@/lib/auth";
+import type { DashboardModule } from "@/lib/dashboard-modules";
 
-const navigation = [
+const internalNavigation = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/leads", label: "Leads", icon: Columns3 },
+  { href: "/prospects", label: "Prospectos", icon: BriefcaseBusiness },
+  { href: "/leads", label: "Pipeline", icon: Columns3 },
+  { href: "/clients", label: "Clientes", icon: Building2 },
+  { href: "/products", label: "Productos", icon: PackageCheck },
   { href: "/conversations", label: "Conversaciones", icon: MessageSquareText },
-  { href: "/contacts", label: "Contactos", icon: Users },
+  { href: "/contacts", label: "Contactos", icon: ContactRound },
+  { href: "/analytics", label: "Analítica", icon: ChartNoAxesCombined },
+  { href: "/notifications", label: "Notificaciones", icon: BellRing },
   { href: "/settings", label: "Ajustes", icon: Settings },
 ];
 
@@ -34,15 +46,35 @@ const roleLabels: Record<Role, string> = {
 type AppSidebarProps = {
   companyName: string;
   email: string;
+  isInternal: boolean;
+  modules: DashboardModule[];
   role: Role;
 };
 
-export function AppSidebar({ companyName, email, role }: AppSidebarProps) {
+export function AppSidebar({
+  companyName,
+  email,
+  isInternal,
+  modules,
+  role,
+}: AppSidebarProps) {
   const pathname = usePathname();
+  const navigation = isInternal
+    ? internalNavigation.map((item) => ({ ...item, iconName: null }))
+    : [
+        { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, iconName: null },
+        ...modules.map((module) => ({
+          href: module.route,
+          label: module.name,
+          icon: null,
+          iconName: module.icon,
+        })),
+        { href: "/settings", label: "Ajustes", icon: Settings, iconName: null },
+      ];
 
   const nav = (
     <nav className="app-nav" aria-label="Navegación principal">
-      {navigation.map(({ href, label, icon: Icon }) => {
+      {navigation.map(({ href, label, icon: Icon, iconName }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
 
         return (
@@ -52,7 +84,11 @@ export function AppSidebar({ companyName, email, role }: AppSidebarProps) {
             href={href}
             key={href}
           >
-            <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
+            {Icon ? (
+              <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
+            ) : (
+              <ModuleIcon name={iconName ?? ""} />
+            )}
             <span>{label}</span>
           </Link>
         );

@@ -1,4 +1,5 @@
-import { Check, ShieldCheck, UserRoundCog } from "lucide-react";
+import { ArrowUpRight, Check, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership, type Role } from "@/lib/auth";
@@ -92,6 +93,14 @@ export default async function SettingsPage() {
           </div>
         </div>
       </section>
+
+      {["owner", "admin"].includes(membership.role) ? (
+        <Link className="settings-access-link" href="/settings/users">
+          <span className="metric-icon"><UsersRound aria-hidden="true" size={21} /></span>
+          <span><strong>Directorio de usuarios</strong><small>Consulta miembros, roles y estado de acceso.</small></span>
+          <ArrowUpRight aria-hidden="true" size={18} />
+        </Link>
+      ) : null}
     </div>
   );
 }

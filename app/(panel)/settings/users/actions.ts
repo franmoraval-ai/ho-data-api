@@ -1,0 +1,115 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { getCurrentMembership, roles, type Role } from "@/lib/auth";
+import { canManageUsers } from "@/lib/permissions";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+export type UserActionState = { error?: string; success?: string };
+export const initialUserActionState: UserActionState = {};
+
+async function authorizeUserManagement() {
+  const membership = await getCurrentMembership();
+  if (!membership || !canManageUsers(membership.role)) return null;
+  return membership;
+}
+
+export async function inviteCompanyUser(
+  _previousState: UserActionState,
+  formData: FormData
+): Promise<UserActionState> {
+  const membership = await authorizeUserManagement();
+  if (!membership) return { error: "No tienes permiso para invitar usuarios." };
+
+  const email = formData.get("email");
+  const fullName = formData.get("full_name");
+  const role = formData.get("role");
+  if (
+    typeof email !== "string" ||
+    !/^\S+@\S+\.\S+$/.test(email.trim()) ||
+    typeof role !== "string" ||
+    !roles.includes(role as Role)
+  ) {
+    return { error: "Revisa correo y rol." };
+  }
+  if (role === "owner" && membership.role !== "owner") {
+    return { error: "Solo un owner puede invitar otro owner." };
+  }
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return { error: "La administración de Supabase no está configurada." };
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data: invitation, error: invitationError } =
+    await admin.auth.admin.inviteUserByEmail(normalizedEmail, {
+      data: typeof fullName === "string" && fullName.trim()
+        ? { full_name: fullName.trim() }
+        : undefined,
+    });
+
+  let userId = invitation.user?.id ?? null;
+  let createdUser = !invitationError && Boolean(userId);
+
+  if (invitationError) {
+    const { data: usersPage } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    userId = usersPage.users.find((user) => user.email?.toLowerCase() === normalizedEmail)?.id ?? null;
+    createdUser = false;
+  }
+
+  if (!userId) return { error: "No se pudo invitar o localizar ese usuario." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_company_member", {
+    target_company_id: membership.companyId,
+    target_user_id: userId,
+    target_role: role,
+  });
+
+  if (error) {
+    if (createdUser) await admin.auth.admin.deleteUser(userId);
+    return { error: "No se pudo asociar el usuario a la empresa." };
+  }
+
+  revalidatePath("/settings/users");
+  return { success: "Invitación enviada y acceso configurado." };
+}
+
+export async function updateCompanyUser(
+  _previousState: UserActionState,
+  formData: FormData
+): Promise<UserActionState> {
+  const membership = await authorizeUserManagement();
+  if (!membership) return { error: "No tienes permiso para cambiar accesos." };
+
+  const userId = formData.get("user_id");
+  const role = formData.get("role");
+  const active = formData.get("active") === "true";
+  if (
+    typeof userId !== "string" ||
+    typeof role !== "string" ||
+    !roles.includes(role as Role)
+  ) {
+    return { error: "Datos de usuario inválidos." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_company_member_access", {
+    target_company_id: membership.companyId,
+    target_user_id: userId,
+    target_role: role,
+    target_active: active,
+  });
+
+  if (error) {
+    return { error: "No se pudo actualizar. Conserva al menos un owner activo." };
+  }
+
+  revalidatePath("/settings/users");
+  return { success: "Acceso actualizado." };
+}

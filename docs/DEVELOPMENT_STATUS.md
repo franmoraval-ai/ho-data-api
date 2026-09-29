@@ -1,0 +1,80 @@
+# HO Data - Estado de desarrollo
+
+Actualizado: 2026-09-29
+
+## Completado
+
+- Autenticacion Supabase SSR por cookies con login, logout y proxy de sesion.
+- Autorizacion servidor mediante membresia activa, empresa, rol y tipo de panel.
+- Panel interno separado del dashboard configurable de cada cliente.
+- Prospectos, pipeline CRM y ficha 360 de clientes.
+- Ciclo de vida empresarial: `prospect`, `qualified`, `customer`, `paused`, `churned`.
+- Catalogos de productos y modulos con asignaciones por empresa y RLS.
+- Configurador de productos y dashboard por cliente.
+- Sidebar, accesos y rutas de modulo generados desde Supabase.
+- Pipeline de siete etapas con busqueda, filtro y cambio seguro de etapa.
+- Bandeja de conversaciones con lista, mensajes y contexto de contacto/lead.
+- Directorio de usuarios visible para `owner` y `admin` mediante RPC protegida.
+- Invitacion, activacion y cambio de rol mediante Supabase Admin y RPC tenant-aware.
+- Proteccion contra perdida del ultimo `owner` activo.
+- Analitica interna con leads, conversion, conversaciones y clientes activos.
+- Catalogo interno de productos e historial real de notificaciones.
+- Base RRHH multiempresa para colaboradores/candidatos, solicitudes y evaluaciones.
+- Metricas RRHH reales cuando el modulo esta habilitado.
+- Operacion RRHH para personas, solicitudes y evaluaciones con revision humana.
+- Widgets analiticos configurables y validados para RRHH y Analitica.
+- Pruebas contractuales de RBAC, RLS, widgets y firma webhook.
+- Validacion de firma Meta corregida para usar `WHATSAPP_APP_SECRET`.
+- Webhook, respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
+
+## En progreso
+
+- Ninguna migracion o tarea parcialmente aplicada.
+
+## Pendiente
+
+- Widgets y metricas especificos para cada producto/modulo.
+- Modulo RRHH: documentos y edicion completa de perfiles.
+- Vista operativa de automatizaciones; no existe todavia una tabla de ejecuciones.
+- Pruebas de integracion RLS contra una base local o proyecto de staging.
+- Pruebas de navegador para flujos autenticados de invitaciones y RRHH.
+- Auditoria persistente de acciones administrativas.
+- Drag and drop opcional del pipeline; actualmente usa selector accesible sin dependencias.
+
+## Bloqueos
+
+- No hay credenciales de usuario de prueba para validar visualmente estados autenticados en navegador.
+- Docker no esta disponible para ejecutar Supabase local y probar RLS en una base efimera.
+- Las invitaciones requieren `SUPABASE_SECRET_KEY` en el entorno de despliegue.
+
+## Migraciones pendientes
+
+Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinculado:
+
+- `202609250001_panel_read_policies.sql`
+- `202609280001_company_lifecycle.sql`
+- `202609280002_product_module_catalog.sql`
+- `202609280003_lead_update_policy.sql`
+- `202609280004_company_member_directory.sql`
+- `202609280005_hr_foundation.sql`
+- `202609280006_company_member_management.sql`
+- `202609280007_internal_company_bootstrap.sql`
+
+## Archivos modificados
+
+- Auth y autorizacion: `lib/auth.ts`, `lib/dashboard-modules.ts`, `proxy.ts`.
+- Permisos, Admin y analitica: `lib/permissions.ts`, `lib/supabase/admin.ts`, `lib/module-analytics.ts`.
+- Panel: `app/(panel)/**`, `components/app-sidebar.tsx`.
+- UI compartida: `components/module-icon.tsx`, `components/stat-card.tsx`, `app/globals.css`.
+- Seguridad webhook: `app/api/webhook/route.ts` (una correccion de variable de entorno).
+- Base de datos: `supabase/migrations/*.sql`.
+- Configuracion: `.gitignore`.
+
+## Validacion actual
+
+- `npm run lint`: correcto.
+- `npm run build`: correcto; 20/20 paginas generadas.
+- `npm test`: 12 pruebas correctas.
+- `npx tsc --noEmit`: correcto.
+- `supabase migration list`: 8 migraciones locales y remotas sincronizadas.
+- `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

@@ -2,6 +2,7 @@ import { ContactRound } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ContactsPage() {
@@ -9,6 +10,13 @@ export default async function ContactsPage() {
 
   if (!membership) {
     redirect("/login");
+  }
+
+  if (
+    !membership.isInternal &&
+    !(await hasCompanyDashboardModule(membership.companyId, "crm"))
+  ) {
+    redirect("/dashboard");
   }
 
   const supabase = await createClient();

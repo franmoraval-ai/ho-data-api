@@ -270,7 +270,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const appSecret =
-      process.env.b399eec096a9381837d20e479fc35f40;
+      process.env.WHATSAPP_APP_SECRET;
 
     if (!appSecret) {
       console.error(

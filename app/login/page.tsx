@@ -6,8 +6,13 @@ import { getCurrentMembership } from "@/lib/auth";
 
 import { LoginForm } from "./login-form";
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reset?: string }>;
+}) {
   const membership = await getCurrentMembership();
+  const { reset } = await searchParams;
 
   if (membership) {
     redirect("/dashboard");
@@ -48,6 +53,7 @@ export default async function LoginPage() {
           <p className="eyebrow">Panel empresarial</p>
           <h2>Bienvenido de nuevo</h2>
           <p className="login-subtitle">Accede a tu espacio de trabajo.</p>
+          {reset === "success" ? <p className="form-success">Contraseña actualizada. Ya puedes iniciar sesión.</p> : null}
           <LoginForm />
         </div>
       </section>

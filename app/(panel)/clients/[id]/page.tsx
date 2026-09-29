@@ -1,0 +1,122 @@
+import { BellRing, Bot, CalendarClock, MessageSquareText, Smartphone, Users } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { canManageClients, getCurrentMembership } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { DashboardConfigurator } from "./dashboard-configurator";
+
+const lifecycleLabels: Record<string, string> = {
+  qualified: "Calificado",
+  customer: "Cliente",
+  paused: "Pausado",
+  churned: "Finalizado",
+};
+
+function formatDate(value: string | null) {
+  return value ? new Intl.DateTimeFormat("es", { dateStyle: "long" }).format(new Date(`${value}T00:00:00`)) : "Sin definir";
+}
+
+function formatActivity(value: string | null | undefined) {
+  return value ? new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Sin actividad registrada";
+}
+
+export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const membership = await getCurrentMembership();
+  if (!membership) redirect("/login");
+  if (!canManageClients(membership)) redirect("/dashboard");
+
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data: client } = await supabase
+    .from("companies")
+    .select("id, name, lifecycle, service_status, commercial_status, primary_contact_name, primary_contact_email, primary_contact_phone, started_at, next_renewal_at, notes")
+    .eq("id", id)
+    .eq("is_internal", false)
+    .in("lifecycle", ["customer", "paused", "churned"])
+    .maybeSingle();
+
+  if (!client) notFound();
+
+  const [
+    members,
+    numbers,
+    assistants,
+    conversations,
+    notifications,
+    productCatalog,
+    companyProducts,
+    moduleCatalog,
+    companyModules,
+  ] = await Promise.all([
+    supabase.from("company_members").select("company_id", { count: "exact", head: true }).eq("company_id", id).eq("active", true),
+    supabase.from("whatsapp_numbers").select("company_id", { count: "exact", head: true }).eq("company_id", id),
+    supabase.from("assistants").select("company_id", { count: "exact", head: true }).eq("company_id", id),
+    supabase.from("conversations").select("id, last_message_at", { count: "exact" }).eq("company_id", id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(1),
+    supabase.from("notifications").select("company_id", { count: "exact", head: true }).eq("company_id", id),
+    supabase.from("products").select("id, name, description").eq("active", true).order("name"),
+    supabase.from("company_products").select("product_id, status").eq("company_id", id),
+    supabase.from("dashboard_modules").select("id, name, slug, description, icon").eq("active", true).order("name"),
+    supabase.from("company_dashboard_modules").select("dashboard_module_id, enabled, position, config").eq("company_id", id),
+  ]);
+
+  const activeProductIds = new Set(
+    companyProducts.data
+      ?.filter((product) => product.status === "active")
+      .map((product) => product.product_id)
+  );
+  const moduleAssignments = new Map(
+    companyModules.data?.map((module) => [module.dashboard_module_id, module])
+  );
+  const products = (productCatalog.data ?? []).map((product) => ({
+    ...product,
+    enabled: activeProductIds.has(product.id),
+  }));
+  const modules = (moduleCatalog.data ?? []).map((module, index) => {
+    const assignment = moduleAssignments.get(module.id);
+    return {
+      ...module,
+      enabled: assignment?.enabled ?? false,
+      position: assignment?.position ?? index,
+      config: (assignment?.config ?? {}) as Record<string, unknown>,
+    };
+  }).sort((first, second) => first.position - second.position);
+
+  const metrics = [
+    { label: "Usuarios", value: members.count ?? 0, icon: Users },
+    { label: "WhatsApp", value: numbers.count ?? 0, icon: Smartphone },
+    { label: "Asistentes", value: assistants.count ?? 0, icon: Bot },
+    { label: "Conversaciones", value: conversations.count ?? 0, icon: MessageSquareText },
+  ];
+
+  return (
+    <div className="page-stack">
+      <div className="detail-breadcrumb"><Link href="/clients">Clientes</Link><span>/</span><span>{client.name}</span></div>
+      <header className="page-header client-detail-header">
+        <div><p className="eyebrow">Ficha 360</p><h1>{client.name}</h1><p>{client.primary_contact_name ?? "Contacto principal por definir"}{client.primary_contact_email ? ` · ${client.primary_contact_email}` : ""}</p></div>
+        <div className="detail-statuses"><span className={`stage-badge lifecycle-${client.lifecycle}`}>{lifecycleLabels[client.lifecycle] ?? client.lifecycle}</span><span className="live-status"><span aria-hidden="true" />{client.service_status}</span></div>
+      </header>
+      <section className="metric-grid client-metrics" aria-label="Métricas del cliente">
+        {metrics.map(({ label, value, icon: Icon }) => <article className="metric-card" key={label}><div className="metric-icon"><Icon aria-hidden="true" size={21} /></div><span>{label}</span><strong>{value.toLocaleString("es")}</strong></article>)}
+      </section>
+      <section className="client-detail-grid">
+        <div className="content-panel">
+          <div className="section-heading"><div><p className="eyebrow">Relación comercial</p><h2>Resumen del servicio</h2></div><CalendarClock aria-hidden="true" size={22} /></div>
+          <dl className="account-details detail-definition-list">
+            <div><dt>Inicio</dt><dd>{formatDate(client.started_at)}</dd></div>
+            <div><dt>Renovación</dt><dd>{formatDate(client.next_renewal_at)}</dd></div>
+            <div><dt>Estado comercial</dt><dd>{client.commercial_status}</dd></div>
+            <div><dt>Última actividad</dt><dd>{formatActivity(conversations.data?.[0]?.last_message_at)}</dd></div>
+            <div><dt>Teléfono principal</dt><dd>{client.primary_contact_phone ?? "Sin definir"}</dd></div>
+          </dl>
+        </div>
+        <div className="content-panel client-notes-panel">
+          <div className="section-heading"><div><p className="eyebrow">Seguimiento</p><h2>Notas e incidencias</h2></div><BellRing aria-hidden="true" size={22} /></div>
+          <p>{client.notes ?? "No hay notas registradas para este cliente."}</p>
+          <div className="alert-summary"><strong>{notifications.count ?? 0}</strong><span>alertas registradas</span></div>
+        </div>
+      </section>
+      <DashboardConfigurator companyId={id} modules={modules} products={products} />
+    </div>
+  );
+}

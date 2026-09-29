@@ -1,14 +1,16 @@
 import {
   ArrowUpRight,
   BriefcaseBusiness,
+  Building2,
   MessageSquareText,
   Sparkles,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { ModuleIcon } from "@/components/module-icon";
+import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
 
 const stages = [
@@ -26,8 +28,46 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
+  if (!membership.isInternal) {
+    const modules = await getCompanyDashboardModules(membership.companyId);
+
+    return (
+      <div className="page-stack">
+        <header className="page-header">
+          <div>
+            <p className="eyebrow">Espacio de trabajo</p>
+            <h1>{membership.companyName}</h1>
+            <p>Accesos y herramientas activas para tu operación.</p>
+          </div>
+          <span className="live-status"><span aria-hidden="true" />Operación activa</span>
+        </header>
+
+        {modules.length ? (
+          <section className="module-access-grid" aria-label="Módulos activos">
+            {modules.map((module) => (
+              <Link className="module-access-card" href={module.route} key={module.id}>
+                <span className="metric-icon"><ModuleIcon name={module.icon} size={21} /></span>
+                <span>
+                  <strong>{module.name}</strong>
+                  <small>{module.description}</small>
+                </span>
+                <ArrowUpRight aria-hidden="true" size={18} />
+              </Link>
+            ))}
+          </section>
+        ) : (
+          <section className="data-panel empty-state">
+            <Sparkles aria-hidden="true" size={28} />
+            <h2>Dashboard en configuración</h2>
+            <p>Tu administrador habilitará aquí los módulos contratados.</p>
+          </section>
+        )}
+      </div>
+    );
+  }
+
   const supabase = await createClient();
-  const [leadsResult, conversationsResult, contactsResult, pipelineResult] =
+  const [leadsResult, conversationsResult, pipelineResult, clientsResult] =
     await Promise.all([
       supabase
         .from("leads")
@@ -39,13 +79,14 @@ export default async function DashboardPage() {
         .eq("company_id", membership.companyId)
         .eq("is_active", true),
       supabase
-        .from("contacts")
-        .select("id", { count: "exact", head: true })
-        .eq("company_id", membership.companyId),
-      supabase
         .from("leads")
         .select("stage")
         .eq("company_id", membership.companyId),
+      supabase
+        .from("companies")
+        .select("id", { count: "exact", head: true })
+        .eq("is_internal", false)
+        .in("lifecycle", ["customer", "paused"]),
     ]);
 
   const pipeline = stages.map((stage) => ({
@@ -57,33 +98,18 @@ export default async function DashboardPage() {
   const maximumStageCount = Math.max(...pipeline.map((stage) => stage.count), 1);
 
   const metrics = [
-    {
-      label: "Leads totales",
-      value: leadsResult.count ?? 0,
-      icon: BriefcaseBusiness,
-      href: "/leads",
-    },
-    {
-      label: "Conversaciones activas",
-      value: conversationsResult.count ?? 0,
-      icon: MessageSquareText,
-      href: "/conversations",
-    },
-    {
-      label: "Contactos",
-      value: contactsResult.count ?? 0,
-      icon: Users,
-      href: "/contacts",
-    },
+    { label: "Prospectos", value: leadsResult.count ?? 0, icon: BriefcaseBusiness, href: "/prospects" },
+    { label: "Clientes activos", value: clientsResult.count ?? 0, icon: Building2, href: "/clients" },
+    { label: "Conversaciones activas", value: conversationsResult.count ?? 0, icon: MessageSquareText, href: "/conversations" },
   ];
 
   return (
     <div className="page-stack">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Resumen operativo</p>
+          <p className="eyebrow">Panel interno</p>
           <h1>{membership.companyName}</h1>
-          <p>Actividad comercial y conversaciones en un solo lugar.</p>
+          <p>Prospectos y clientes activos en un solo lugar.</p>
         </div>
         <span className="live-status">
           <span aria-hidden="true" />
@@ -111,7 +137,7 @@ export default async function DashboardPage() {
               <p className="eyebrow">CRM</p>
               <h2>Pipeline actual</h2>
             </div>
-            <Link href="/leads">Ver leads</Link>
+            <Link href="/prospects">Ver prospectos</Link>
           </div>
 
           <div className="pipeline-list">

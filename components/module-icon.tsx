@@ -1,0 +1,37 @@
+import {
+  Blocks,
+  CalendarDays,
+  ChartNoAxesCombined,
+  ContactRound,
+  LogIn,
+  LogOut,
+  MessageSquareText,
+  Plug,
+  TriangleAlert,
+  UsersRound,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+
+const icons: Record<string, LucideIcon> = {
+  CalendarDays,
+  ChartNoAxesCombined,
+  ContactRound,
+  LogIn,
+  LogOut,
+  MessageSquareText,
+  Plug,
+  TriangleAlert,
+  UsersRound,
+  Workflow,
+};
+
+type ModuleIconProps = {
+  name: string;
+  size?: number;
+};
+
+export function ModuleIcon({ name, size = 19 }: ModuleIconProps) {
+  const Icon = icons[name] ?? Blocks;
+  return <Icon aria-hidden="true" size={size} strokeWidth={1.8} />;
+}
