@@ -33,6 +33,7 @@ const actionLabels: Record<string, string> = {
   "lead.restored": "Oportunidad restaurada",
   "contact.archived": "Contacto archivado",
   "contact.restored": "Contacto restaurado",
+  "conversation.closed": "Conversación cerrada",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -58,7 +59,12 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
     return memberLabel(member, event.resource_id);
   }
   if (!event.resource_id) return "Recurso eliminado";
-  const resourceName = event.resource_type === "contact" ? "Contacto" : "Oportunidad";
+  const resourceNames: Record<string, string> = {
+    contact: "Contacto",
+    conversation: "Conversación",
+    lead: "Oportunidad",
+  };
+  const resourceName = resourceNames[event.resource_type] ?? "Recurso";
   return `${resourceName} ${event.resource_id.slice(0, 8)}`;
 }
 
@@ -68,6 +74,9 @@ function changeLabel(event: AuditEvent) {
   }
   if (event.action === "lead.restored" || event.action === "contact.restored") {
     return { before: "Archivada", after: "Activa" };
+  }
+  if (event.action === "conversation.closed") {
+    return { before: "Activa", after: "Cerrada" };
   }
   return {
     before: accessLabel(event.details.before),

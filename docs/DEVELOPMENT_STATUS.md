@@ -16,6 +16,7 @@ Actualizado: 2026-09-29
 - Archivo y restauracion de oportunidades sin eliminar su historial comercial relacionado.
 - Archivo y restauracion de contactos, con reactivacion automatica al recibir un nuevo mensaje.
 - Bandeja de conversaciones con lista, mensajes y contexto de contacto/lead.
+- Cierre auditado de conversaciones con bandejas separadas para operacion activa e historial.
 - Directorio de usuarios visible para `owner` y `admin` mediante RPC protegida.
 - Invitacion, activacion y cambio de rol mediante Supabase Admin y RPC tenant-aware.
 - Proteccion contra perdida del ultimo `owner` activo.
@@ -75,6 +76,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290005_fix_member_audit_role.sql`
 - `202609290006_lead_archiving.sql`
 - `202609290007_contact_archiving.sql`
+- `202609290008_conversation_closing.sql`
 
 ## Archivos modificados
 
@@ -90,7 +92,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 31 pruebas correctas.
+- `npm test`: 33 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 15 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 16 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

@@ -1340,6 +1340,12 @@ input:focus-visible {
   margin-left: auto;
 }
 
+.conversation-thread-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
 .lead-archive-button:hover,
 .icon-action.danger:hover {
   border-color: #e3b4b1;
