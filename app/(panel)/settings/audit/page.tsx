@@ -1,0 +1,117 @@
+import { ScrollText, ShieldCheck } from "lucide-react";
+import { redirect } from "next/navigation";
+
+import { getCurrentMembership, type Role } from "@/lib/auth";
+import { canManageUsers } from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
+
+type AuditSnapshot = {
+  role: Role | null;
+  active: boolean | null;
+};
+
+type AuditEvent = {
+  id: string;
+  actor_id: string;
+  action: string;
+  resource_id: string | null;
+  details: { before?: AuditSnapshot; after?: AuditSnapshot };
+  created_at: string;
+};
+
+type DirectoryMember = {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+};
+
+const actionLabels: Record<string, string> = {
+  "company_member.upserted": "Acceso configurado",
+  "company_member.access_updated": "Acceso actualizado",
+};
+
+const roleLabels: Partial<Record<Role, string>> = {
+  owner: "Propietario",
+  admin: "Administrador",
+  manager: "Manager",
+  agent: "Agente",
+  viewer: "Lectura",
+};
+
+function memberLabel(member: DirectoryMember | undefined, userId: string | null) {
+  if (!userId) return "Recurso eliminado";
+  return member?.display_name || member?.email || userId.slice(0, 8);
+}
+
+function accessLabel(snapshot: AuditSnapshot | undefined) {
+  if (!snapshot?.role) return "Sin acceso previo";
+  return `${roleLabels[snapshot.role] ?? snapshot.role} · ${snapshot.active ? "Activo" : "Inactivo"}`;
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("es", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+export default async function AuditPage() {
+  const membership = await getCurrentMembership();
+  if (!membership) redirect("/login");
+  if (!canManageUsers(membership.role)) redirect("/settings");
+
+  const supabase = await createClient();
+  const [{ data: auditData, error }, { data: directoryData }] = await Promise.all([
+    supabase
+      .from("audit_events")
+      .select("id, actor_id, action, resource_id, details, created_at")
+      .eq("company_id", membership.companyId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    supabase.rpc("get_company_member_directory", {
+      target_company_id: membership.companyId,
+    }),
+  ]);
+
+  const events = (auditData ?? []) as AuditEvent[];
+  const members = (directoryData ?? []) as DirectoryMember[];
+  const memberById = new Map(members.map((member) => [member.user_id, member]));
+
+  return (
+    <div className="page-stack">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">Seguridad empresarial</p>
+          <h1>Historial de auditoría</h1>
+          <p>Invitaciones y cambios de acceso de {membership.companyName}.</p>
+        </div>
+        <span className="role-pill"><ShieldCheck aria-hidden="true" size={17} />Solo administradores</span>
+      </header>
+
+      <section className="data-panel">
+        {error ? (
+          <div className="empty-state"><ScrollText aria-hidden="true" size={28} /><h2>No se pudo cargar el historial</h2><p>Verifica tu acceso y vuelve a intentarlo.</p></div>
+        ) : events.length ? (
+          <div className="table-scroll">
+            <table className="data-table audit-table">
+              <thead><tr><th>Acción</th><th>Responsable</th><th>Usuario afectado</th><th>Cambio</th><th>Fecha</th></tr></thead>
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.id}>
+                    <td><strong>{actionLabels[event.action] ?? event.action}</strong></td>
+                    <td>{memberLabel(memberById.get(event.actor_id), event.actor_id)}</td>
+                    <td>{memberLabel(memberById.get(event.resource_id ?? ""), event.resource_id)}</td>
+                    <td className="audit-change"><span>{accessLabel(event.details.before)}</span><strong>{accessLabel(event.details.after)}</strong></td>
+                    <td><time dateTime={event.created_at}>{formatDate(event.created_at)}</time></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state"><ScrollText aria-hidden="true" size={28} /><h2>Aún no hay eventos</h2><p>Las próximas invitaciones y modificaciones de acceso aparecerán aquí.</p></div>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
+import { ArrowUpRight, Check, ScrollText, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -95,11 +95,18 @@ export default async function SettingsPage() {
       </section>
 
       {["owner", "admin"].includes(membership.role) ? (
-        <Link className="settings-access-link" href="/settings/users">
-          <span className="metric-icon"><UsersRound aria-hidden="true" size={21} /></span>
-          <span><strong>Directorio de usuarios</strong><small>Consulta miembros, roles y estado de acceso.</small></span>
-          <ArrowUpRight aria-hidden="true" size={18} />
-        </Link>
+        <div className="settings-access-grid">
+          <Link className="settings-access-link" href="/settings/users">
+            <span className="metric-icon"><UsersRound aria-hidden="true" size={21} /></span>
+            <span><strong>Directorio de usuarios</strong><small>Consulta miembros, roles y estado de acceso.</small></span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </Link>
+          <Link className="settings-access-link" href="/settings/audit">
+            <span className="metric-icon"><ScrollText aria-hidden="true" size={21} /></span>
+            <span><strong>Historial de auditoría</strong><small>Revisa invitaciones y cambios de acceso.</small></span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </Link>
+        </div>
       ) : null}
     </div>
   );

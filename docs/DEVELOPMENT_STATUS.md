@@ -30,6 +30,7 @@ Actualizado: 2026-09-29
 - Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
 - Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
+- Auditoria persistente y consultable de invitaciones y cambios de acceso empresarial.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
 ## En progreso
@@ -44,7 +45,6 @@ Actualizado: 2026-09-29
 - Vista operativa de automatizaciones distintas al inbox de webhooks.
 - Pruebas de integracion RLS contra una base local o proyecto de staging.
 - Pruebas de navegador para flujos autenticados de invitaciones y RRHH.
-- Auditoria persistente de acciones administrativas.
 - Baseline SQL validada mediante `supabase db reset` en una base local limpia.
 - Drag and drop opcional del pipeline; actualmente usa selector accesible sin dependencias.
 
@@ -68,6 +68,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609280007_internal_company_bootstrap.sql`
 - `202609290001_webhook_event_inbox.sql`
 - `202609290002_webhook_reply_checkpoint.sql`
+- `202609290003_administrative_audit_log.sql`
 
 ## Archivos modificados
 
@@ -82,8 +83,8 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 ## Validacion actual
 
 - `npm run lint`: correcto.
-- `npm run build`: correcto; 22/22 paginas generadas.
-- `npm test`: 17 pruebas correctas.
+- `npm run build`: correcto; 23/23 paginas generadas.
+- `npm test`: 20 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 10 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 11 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

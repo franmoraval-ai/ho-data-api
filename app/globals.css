@@ -1746,6 +1746,12 @@ input:focus-visible {
   text-decoration: none;
 }
 
+.settings-access-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .settings-access-link > span:nth-child(2) {
   display: grid;
   gap: 5px;
@@ -1754,6 +1760,32 @@ input:focus-visible {
 .settings-access-link strong { font-size: 13px; }
 .settings-access-link small { color: var(--muted); font-size: 10px; }
 .settings-access-link > svg { color: #91a098; }
+
+.audit-table strong {
+  font-size: 12px;
+}
+
+.audit-change {
+  min-width: 190px;
+}
+
+.audit-change span,
+.audit-change strong {
+  display: block;
+}
+
+.audit-change span {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  text-decoration: line-through;
+}
+
+@media (max-width: 680px) {
+  .settings-access-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 .user-directory {
   display: grid;
