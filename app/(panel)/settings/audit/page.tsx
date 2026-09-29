@@ -14,6 +14,7 @@ type AuditEvent = {
   id: string;
   actor_id: string;
   action: string;
+  resource_type: string;
   resource_id: string | null;
   details: { before?: AuditSnapshot; after?: AuditSnapshot };
   created_at: string;
@@ -28,6 +29,8 @@ type DirectoryMember = {
 const actionLabels: Record<string, string> = {
   "company_member.upserted": "Acceso configurado",
   "company_member.access_updated": "Acceso actualizado",
+  "lead.archived": "Oportunidad archivada",
+  "lead.restored": "Oportunidad restaurada",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -48,6 +51,28 @@ function accessLabel(snapshot: AuditSnapshot | undefined) {
   return `${roleLabels[snapshot.role] ?? snapshot.role} · ${snapshot.active ? "Activo" : "Inactivo"}`;
 }
 
+function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
+  if (event.resource_type === "company_member") {
+    return memberLabel(member, event.resource_id);
+  }
+  return event.resource_id
+    ? `Oportunidad ${event.resource_id.slice(0, 8)}`
+    : "Recurso eliminado";
+}
+
+function changeLabel(event: AuditEvent) {
+  if (event.action === "lead.archived") {
+    return { before: "Activa", after: "Archivada" };
+  }
+  if (event.action === "lead.restored") {
+    return { before: "Archivada", after: "Activa" };
+  }
+  return {
+    before: accessLabel(event.details.before),
+    after: accessLabel(event.details.after),
+  };
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("es", {
     dateStyle: "medium",
@@ -64,7 +89,7 @@ export default async function AuditPage() {
   const [{ data: auditData, error }, { data: directoryData }] = await Promise.all([
     supabase
       .from("audit_events")
-      .select("id, actor_id, action, resource_id, details, created_at")
+      .select("id, actor_id, action, resource_type, resource_id, details, created_at")
       .eq("company_id", membership.companyId)
       .order("created_at", { ascending: false })
       .limit(100),
@@ -83,7 +108,7 @@ export default async function AuditPage() {
         <div>
           <p className="eyebrow">Seguridad empresarial</p>
           <h1>Historial de auditoría</h1>
-          <p>Invitaciones y cambios de acceso de {membership.companyName}.</p>
+          <p>Cambios administrativos y comerciales de {membership.companyName}.</p>
         </div>
         <span className="role-pill"><ShieldCheck aria-hidden="true" size={17} />Solo administradores</span>
       </header>
@@ -94,17 +119,18 @@ export default async function AuditPage() {
         ) : events.length ? (
           <div className="table-scroll">
             <table className="data-table audit-table">
-              <thead><tr><th>Acción</th><th>Responsable</th><th>Usuario afectado</th><th>Cambio</th><th>Fecha</th></tr></thead>
+              <thead><tr><th>Acción</th><th>Responsable</th><th>Recurso afectado</th><th>Cambio</th><th>Fecha</th></tr></thead>
               <tbody>
-                {events.map((event) => (
-                  <tr key={event.id}>
+                {events.map((event) => {
+                  const change = changeLabel(event);
+                  return <tr key={event.id}>
                     <td><strong>{actionLabels[event.action] ?? event.action}</strong></td>
                     <td>{memberLabel(memberById.get(event.actor_id), event.actor_id)}</td>
-                    <td>{memberLabel(memberById.get(event.resource_id ?? ""), event.resource_id)}</td>
-                    <td className="audit-change"><span>{accessLabel(event.details.before)}</span><strong>{accessLabel(event.details.after)}</strong></td>
+                    <td>{resourceLabel(event, memberById.get(event.resource_id ?? ""))}</td>
+                    <td className="audit-change"><span>{change.before}</span><strong>{change.after}</strong></td>
                     <td><time dateTime={event.created_at}>{formatDate(event.created_at)}</time></td>
-                  </tr>
-                ))}
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>

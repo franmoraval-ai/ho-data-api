@@ -1,9 +1,10 @@
 "use client";
 
-import { Search, UserRoundCheck } from "lucide-react";
+import { Archive, RotateCcw, Search, UserRoundCheck } from "lucide-react";
 import { useActionState, useDeferredValue, useState } from "react";
 
 import {
+  setLeadArchived,
   type LeadStage,
   type LeadUpdateState,
   updateLeadStage,
@@ -35,7 +36,7 @@ export type PipelineLead = {
   updated_at: string;
 };
 
-export function PipelineBoard({ leads }: { leads: PipelineLead[] }) {
+export function PipelineBoard({ leads, archived = false }: { leads: PipelineLead[]; archived?: boolean }) {
   const [query, setQuery] = useState("");
   const [followUpOnly, setFollowUpOnly] = useState(false);
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase("es"));
@@ -86,7 +87,7 @@ export function PipelineBoard({ leads }: { leads: PipelineLead[] }) {
               </header>
               <div className="pipeline-cards">
                 {stageLeads.map((lead) => (
-                  <LeadCard key={lead.id} lead={lead} />
+                  <LeadCard archived={archived} key={lead.id} lead={lead} />
                 ))}
                 {!stageLeads.length ? <p className="pipeline-empty">Sin oportunidades</p> : null}
               </div>
@@ -98,7 +99,7 @@ export function PipelineBoard({ leads }: { leads: PipelineLead[] }) {
   );
 }
 
-function LeadCard({ lead }: { lead: PipelineLead }) {
+function LeadCard({ lead, archived }: { lead: PipelineLead; archived: boolean }) {
   const [state, action, pending] = useActionState(
     updateLeadStage,
     initialLeadUpdateState
@@ -127,13 +128,22 @@ function LeadCard({ lead }: { lead: PipelineLead }) {
           {new Intl.DateTimeFormat("es", { dateStyle: "medium" }).format(new Date(lead.updated_at))}
         </time>
       </div>
-      <form action={action} className="lead-stage-form">
-        <input name="lead_id" type="hidden" value={lead.id} />
-        <select defaultValue={lead.stage ?? "new"} name="stage" title="Etapa comercial">
-          {stages.map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}
-        </select>
-        <button disabled={pending} type="submit">{pending ? "..." : "Mover"}</button>
-      </form>
+      <div className="lead-card-actions">
+        {!archived ? (
+          <form action={action} className="lead-stage-form">
+            <input name="lead_id" type="hidden" value={lead.id} />
+            <select defaultValue={lead.stage ?? "new"} name="stage" title="Etapa comercial">
+              {stages.map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}
+            </select>
+            <button disabled={pending} type="submit">{pending ? "..." : "Mover"}</button>
+          </form>
+        ) : null}
+        <form action={setLeadArchived}>
+          <input name="lead_id" type="hidden" value={lead.id} />
+          <input name="archived" type="hidden" value={String(!archived)} />
+          <button className="lead-archive-button" title={archived ? "Restaurar oportunidad" : "Archivar oportunidad"} type="submit">{archived ? <RotateCcw aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}<span>{archived ? "Restaurar" : "Archivar"}</span></button>
+        </form>
+      </div>
       {state.error || state.success ? (
         <span className={state.error ? "card-message error" : "card-message"}>
           {state.error ?? state.success}

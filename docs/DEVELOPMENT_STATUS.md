@@ -13,6 +13,7 @@ Actualizado: 2026-09-29
 - Configurador de productos y dashboard por cliente.
 - Sidebar, accesos y rutas de modulo generados desde Supabase.
 - Pipeline de siete etapas con busqueda, filtro y cambio seguro de etapa.
+- Archivo y restauracion de oportunidades sin eliminar su historial comercial relacionado.
 - Bandeja de conversaciones con lista, mensajes y contexto de contacto/lead.
 - Directorio de usuarios visible para `owner` y `admin` mediante RPC protegida.
 - Invitacion, activacion y cambio de rol mediante Supabase Admin y RPC tenant-aware.
@@ -32,7 +33,7 @@ Actualizado: 2026-09-29
 - Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
 - Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
-- Auditoria persistente y consultable de invitaciones y cambios de acceso empresarial.
+- Auditoria persistente y consultable de accesos empresariales y archivo comercial.
 - Server Actions compatibles con Next 16, sin exports runtime no asincronos.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
@@ -52,9 +53,7 @@ Actualizado: 2026-09-29
 
 ## Bloqueos
 
-- No hay credenciales de usuario de prueba para validar visualmente estados autenticados en navegador.
 - Docker o Podman no esta disponible para capturar el DDL con `supabase db dump` ni ejecutar `supabase db reset`.
-- Las invitaciones requieren `SUPABASE_SECRET_KEY` en el entorno de despliegue.
 
 ## Migraciones pendientes
 
@@ -73,6 +72,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290003_administrative_audit_log.sql`
 - `202609290004_hr_person_documents.sql`
 - `202609290005_fix_member_audit_role.sql`
+- `202609290006_lead_archiving.sql`
 
 ## Archivos modificados
 
@@ -88,7 +88,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 27 pruebas correctas.
+- `npm test`: 29 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 13 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 14 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

@@ -64,3 +64,38 @@ export async function updateLeadStage(
   revalidatePath("/dashboard");
   return { success: "Etapa actualizada." };
 }
+
+export async function setLeadArchived(formData: FormData): Promise<void> {
+  const leadId = formData.get("lead_id");
+  const archived = formData.get("archived") === "true";
+  if (typeof leadId !== "string") return;
+
+  const membership = await getCurrentMembership();
+  if (!membership) return;
+  if (!["owner", "admin", "manager", "agent"].includes(membership.role)) return;
+  if (
+    !membership.isInternal &&
+    !(await hasCompanyDashboardModule(membership.companyId, "crm"))
+  ) {
+    return;
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_lead_archived", {
+    target_lead_id: leadId,
+    target_archived: archived,
+  });
+
+  if (error) {
+    console.error("Lead archive update failed", {
+      code: error.code,
+      message: error.message,
+    });
+    return;
+  }
+
+  revalidatePath("/leads");
+  revalidatePath("/prospects");
+  revalidatePath("/dashboard");
+  revalidatePath("/settings/audit");
+}

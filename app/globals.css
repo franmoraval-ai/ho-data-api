@@ -1288,6 +1288,60 @@ input:focus-visible {
   gap: 12px;
 }
 
+.page-header-actions,
+.lead-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.archive-toggle {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 11px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.lead-card-actions .lead-stage-form {
+  flex: 1;
+}
+
+.lead-archive-button,
+.icon-action {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 9px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.icon-action {
+  width: 34px;
+  padding: 0;
+}
+
+.lead-archive-button:hover,
+.icon-action.danger:hover {
+  border-color: #e3b4b1;
+  color: var(--danger);
+}
+
 .pipeline-search {
   display: flex;
   min-height: 42px;

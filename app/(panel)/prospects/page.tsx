@@ -1,8 +1,9 @@
-import { CircleUserRound } from "lucide-react";
+import { Archive, CircleUserRound } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { setLeadArchived } from "../leads/actions";
 
 const stageLabels: Record<string, string> = {
   new: "Nuevo",
@@ -24,6 +25,7 @@ export default async function ProspectsPage() {
     .from("leads")
     .select("id, business_name, contact_person, need_summary, stage, human_followup, updated_at")
     .eq("company_id", membership.companyId)
+    .is("archived_at", null)
     .order("updated_at", { ascending: false })
     .limit(100);
 
@@ -41,7 +43,7 @@ export default async function ProspectsPage() {
         {prospects?.length ? (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Contacto</th><th>Empresa</th><th>Necesidad</th><th>Etapa</th><th>Seguimiento</th></tr></thead>
+              <thead><tr><th>Contacto</th><th>Empresa</th><th>Necesidad</th><th>Etapa</th><th>Seguimiento</th><th><span className="sr-only">Acciones</span></th></tr></thead>
               <tbody>
                 {prospects.map((prospect) => (
                   <tr key={prospect.id}>
@@ -50,6 +52,7 @@ export default async function ProspectsPage() {
                     <td className="table-summary">{prospect.need_summary ?? "Sin resumen"}</td>
                     <td><span className={`stage-badge stage-${prospect.stage ?? "new"}`}>{stageLabels[prospect.stage ?? "new"] ?? prospect.stage}</span></td>
                     <td>{prospect.human_followup ? "Requerido" : "Automático"}</td>
+                    <td><form action={setLeadArchived}><input name="lead_id" type="hidden" value={prospect.id} /><input name="archived" type="hidden" value="true" /><button className="icon-action danger" title="Archivar prospecto" type="submit"><Archive aria-hidden="true" size={16} /><span className="sr-only">Archivar prospecto</span></button></form></td>
                   </tr>
                 ))}
               </tbody>
