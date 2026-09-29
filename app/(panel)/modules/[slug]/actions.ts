@@ -74,6 +74,63 @@ export async function updateHrPersonStatus(
   return { success: "Estado actualizado." };
 }
 
+export async function updateHrPersonProfile(
+  _previousState: HrActionState,
+  formData: FormData
+): Promise<HrActionState> {
+  const membership = await authorizeHr();
+  if (!membership) return { error: "No tienes permiso para gestionar RRHH." };
+
+  const personId = formData.get("person_id");
+  const fullName = formData.get("full_name");
+  const personType = formData.get("person_type");
+  const status = formData.get("status");
+  const email = cleanOptional(formData.get("email"));
+  const hiredAt = cleanOptional(formData.get("hired_at"));
+  const allowedTypes = ["employee", "candidate"];
+  const allowedStatuses = ["active", "inactive", "on_leave", "hired", "rejected", "archived"];
+
+  if (
+    typeof personId !== "string" ||
+    typeof fullName !== "string" ||
+    !fullName.trim() ||
+    typeof personType !== "string" ||
+    !allowedTypes.includes(personType) ||
+    typeof status !== "string" ||
+    !allowedStatuses.includes(status) ||
+    (email !== null && !/^\S+@\S+\.\S+$/.test(email)) ||
+    (hiredAt !== null && !/^\d{4}-\d{2}-\d{2}$/.test(hiredAt))
+  ) {
+    return { error: "Revisa los datos del perfil." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("hr_people")
+    .update({
+      full_name: fullName.trim(),
+      person_type: personType,
+      employee_code: cleanOptional(formData.get("employee_code")),
+      email,
+      phone: cleanOptional(formData.get("phone")),
+      position: cleanOptional(formData.get("position")),
+      department: cleanOptional(formData.get("department")),
+      status,
+      hired_at: hiredAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", personId)
+    .eq("company_id", membership.companyId)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) return { error: "No se pudo actualizar el perfil." };
+
+  revalidatePath("/modules/hr");
+  revalidatePath(`/modules/hr/people/${personId}`);
+  return { success: "Perfil actualizado." };
+}
+
 export async function createHrRequest(
   _previousState: HrActionState,
   formData: FormData

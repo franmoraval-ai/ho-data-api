@@ -1,6 +1,7 @@
 "use client";
 
 import { ClipboardPlus, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useActionState } from "react";
 
 import {
@@ -74,7 +75,7 @@ export function HrWorkspace({ people, requests, evaluations }: {
 
 function PersonRow({ person }: { person: HrPerson }) {
   const [state, action, pending] = useActionState(updateHrPersonStatus, initialHrActionState);
-  return <form action={action} className="hr-record"><input name="person_id" type="hidden" value={person.id} /><div><strong>{person.full_name}</strong><span>{person.position ?? person.person_type} · {person.department ?? "Sin área"}</span></div><select defaultValue={person.status} name="status"><option value="active">Activo</option><option value="inactive">Inactivo</option><option value="on_leave">Ausente</option><option value="hired">Contratado</option><option value="rejected">Descartado</option><option value="archived">Archivado</option></select><button disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;
+  return <form action={action} className="hr-record"><input name="person_id" type="hidden" value={person.id} /><div><Link className="hr-person-link" href={`/modules/hr/people/${person.id}`}>{person.full_name}</Link><span>{person.position ?? person.person_type} · {person.department ?? "Sin área"}</span></div><select defaultValue={person.status} name="status"><option value="active">Activo</option><option value="inactive">Inactivo</option><option value="on_leave">Ausente</option><option value="hired">Contratado</option><option value="rejected">Descartado</option><option value="archived">Archivado</option></select><button disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;
 }
 
 function RequestRow({ request }: { request: HrRequest }) {

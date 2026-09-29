@@ -1948,6 +1948,33 @@ input:focus-visible {
 .hr-record div span { margin-top: 4px; color: var(--muted); font-size: 9px; }
 .hr-record .status-dot { justify-self: start; }
 
+.hr-person-link {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 750;
+  text-decoration-color: #aebdb4;
+  text-underline-offset: 3px;
+}
+
+.hr-person-link:hover {
+  color: var(--green-dark);
+}
+
+.hr-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.hr-profile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
 .analytics-metric-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2459,6 +2486,9 @@ input:focus-visible {
   .hr-record { grid-template-columns: minmax(0, 1fr) auto; }
   .hr-record select,
   .hr-record .form-message { grid-column: 1 / -1; }
+
+  .hr-profile-grid { grid-template-columns: 1fr; }
+  .hr-profile-footer { align-items: stretch; flex-direction: column; }
 
   .analytics-metric-grid { grid-template-columns: 1fr; }
 
