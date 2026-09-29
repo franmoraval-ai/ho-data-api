@@ -86,7 +86,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 25 pruebas correctas.
+- `npm test`: 26 pruebas correctas.
 - `npm run typecheck`: correcto.
 - `supabase migration list`: 12 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

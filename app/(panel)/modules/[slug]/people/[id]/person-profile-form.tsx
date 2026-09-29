@@ -4,9 +4,11 @@ import { Save } from "lucide-react";
 import { useActionState } from "react";
 
 import {
-  initialHrActionState,
+  type HrActionState,
   updateHrPersonProfile,
 } from "../../actions";
+
+const initialHrActionState: HrActionState = {};
 
 export type HrPersonProfile = {
   id: string;

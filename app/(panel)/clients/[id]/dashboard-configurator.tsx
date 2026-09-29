@@ -6,10 +6,12 @@ import { useActionState, useState } from "react";
 import { ModuleIcon } from "@/components/module-icon";
 import { moduleAnalyticsWidgets } from "@/lib/module-analytics";
 import {
-  initialConfigurationState,
   saveCompanyModules,
   saveCompanyProducts,
+  type ConfigurationState,
 } from "./actions";
+
+const initialConfigurationState: ConfigurationState = {};
 
 type ProductOption = {
   id: string;

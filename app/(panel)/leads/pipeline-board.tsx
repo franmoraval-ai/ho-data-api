@@ -4,10 +4,12 @@ import { Search, UserRoundCheck } from "lucide-react";
 import { useActionState, useDeferredValue, useState } from "react";
 
 import {
-  initialLeadUpdateState,
   type LeadStage,
+  type LeadUpdateState,
   updateLeadStage,
 } from "./actions";
+
+const initialLeadUpdateState: LeadUpdateState = {};
 
 const stages: Array<{ key: LeadStage; label: string }> = [
   { key: "new", label: "New" },

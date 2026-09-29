@@ -8,12 +8,13 @@ import {
   createHrEvaluation,
   createHrPerson,
   createHrRequest,
-  initialHrActionState,
   reviewHrEvaluation,
   updateHrPersonStatus,
   updateHrRequestStatus,
   type HrActionState,
 } from "./actions";
+
+const initialHrActionState: HrActionState = {};
 
 export type HrPerson = { id: string; full_name: string; person_type: string; position: string | null; department: string | null; status: string };
 export type HrRequest = { id: string; title: string; request_type: string; status: string; created_at: string };

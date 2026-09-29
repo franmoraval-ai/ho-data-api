@@ -10,8 +10,6 @@ export type ConfigurationState = {
   success?: string;
 };
 
-export const initialConfigurationState: ConfigurationState = {};
-
 async function authorizeCompany(companyId: FormDataEntryValue | null) {
   if (typeof companyId !== "string" || !companyId) {
     return { error: "Cliente inválido." } as const;

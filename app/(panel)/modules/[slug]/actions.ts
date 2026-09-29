@@ -16,7 +16,6 @@ import { canManageHr } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 export type HrActionState = { error?: string; success?: string };
-export const initialHrActionState: HrActionState = {};
 
 async function authorizeHr() {
   const membership = await getCurrentMembership();

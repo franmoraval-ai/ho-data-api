@@ -5,9 +5,11 @@ import { useActionState } from "react";
 
 import {
   deleteHrDocument,
-  initialHrActionState,
+  type HrActionState,
   uploadHrDocument,
 } from "../../actions";
+
+const initialHrActionState: HrActionState = {};
 
 export type HrDocument = {
   id: string;

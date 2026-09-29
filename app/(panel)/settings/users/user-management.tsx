@@ -5,10 +5,12 @@ import { useActionState } from "react";
 
 import type { Role } from "@/lib/auth";
 import {
-  initialUserActionState,
   inviteCompanyUser,
+  type UserActionState,
   updateCompanyUser,
 } from "./actions";
+
+const initialUserActionState: UserActionState = {};
 
 const roleOptions: Array<{ value: Role; label: string }> = [
   { value: "owner", label: "Propietario" },
@@ -74,5 +76,3 @@ function ActionMessage({ state }: { state: UserActionState }) {
     <span className={state.error ? "form-message error" : "form-message"}>{state.error ?? state.success}</span>
   ) : null;
 }
-
-type UserActionState = { error?: string; success?: string };

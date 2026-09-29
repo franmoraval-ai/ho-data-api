@@ -8,7 +8,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type UserActionState = { error?: string; success?: string };
-export const initialUserActionState: UserActionState = {};
 
 async function authorizeUserManagement() {
   const membership = await getCurrentMembership();

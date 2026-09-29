@@ -18,7 +18,6 @@ const stages = [
 
 export type LeadStage = (typeof stages)[number];
 export type LeadUpdateState = { error?: string; success?: string };
-export const initialLeadUpdateState: LeadUpdateState = {};
 
 export async function updateLeadStage(
   _previousState: LeadUpdateState,
