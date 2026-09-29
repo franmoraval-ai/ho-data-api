@@ -125,7 +125,7 @@ export default async function ConversationsPage({ searchParams }: {
               <div><strong>{selectedContact?.name ?? "Contacto sin nombre"}</strong><span>{selectedConversation.topic ?? "Conversación sin tema"}</span></div>
               <div className="conversation-thread-actions">
                 <span className={selectedConversation.is_active ? "status-dot active" : "status-dot"}>
-                  {selectedConversation.is_active ? "Activa" : selectedConversation.status ?? "Cerrada"}
+                  {selectedConversation.is_active ? "Activa" : "Cerrada"}
                 </span>
                 {!showClosed ? <form action={closeConversation}><input name="conversation_id" type="hidden" value={selectedConversation.id} /><button className="table-action-button" type="submit"><Archive aria-hidden="true" size={15} />Cerrar conversación</button></form> : null}
               </div>
