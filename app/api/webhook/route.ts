@@ -315,6 +315,12 @@ export async function POST(request: Request) {
         appSecret
       )
     ) {
+      console.warn("Firma de webhook inválida", {
+        signaturePresent: Boolean(signature),
+        signatureFormat: signature?.startsWith("sha256=") ?? false,
+        signatureLength: signature?.length ?? 0,
+      });
+
       return new Response("Unauthorized", {
         status: 401,
       });
