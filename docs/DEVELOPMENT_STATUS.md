@@ -24,12 +24,14 @@ Actualizado: 2026-09-29
 - Operacion RRHH para personas, solicitudes y evaluaciones con revision humana.
 - Widgets analiticos configurables y validados para RRHH y Analitica.
 - Pruebas contractuales de RBAC, RLS, widgets y firma webhook.
+- CI para lint, tipos, pruebas y build en cada push o pull request.
 - Validacion de firma Meta corregida para usar `WHATSAPP_APP_SECRET`.
 - Webhook, respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
 ## En progreso
 
-- Ninguna migracion o tarea parcialmente aplicada.
+- Baseline reproducible de las tablas core anteriores al historial de migraciones.
+- El catalogo remoto ya fue contrastado con `supabase gen types`; falta capturar y validar el DDL exacto.
 
 ## Pendiente
 
@@ -39,12 +41,13 @@ Actualizado: 2026-09-29
 - Pruebas de integracion RLS contra una base local o proyecto de staging.
 - Pruebas de navegador para flujos autenticados de invitaciones y RRHH.
 - Auditoria persistente de acciones administrativas.
+- Baseline SQL validada mediante `supabase db reset` en una base local limpia.
 - Drag and drop opcional del pipeline; actualmente usa selector accesible sin dependencias.
 
 ## Bloqueos
 
 - No hay credenciales de usuario de prueba para validar visualmente estados autenticados en navegador.
-- Docker no esta disponible para ejecutar Supabase local y probar RLS en una base efimera.
+- Docker o Podman no esta disponible para capturar el DDL con `supabase db dump` ni ejecutar `supabase db reset`.
 - Las invitaciones requieren `SUPABASE_SECRET_KEY` en el entorno de despliegue.
 
 ## Migraciones pendientes
@@ -75,6 +78,6 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 20/20 paginas generadas.
 - `npm test`: 12 pruebas correctas.
-- `npx tsc --noEmit`: correcto.
+- `npm run typecheck`: correcto.
 - `supabase migration list`: 8 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

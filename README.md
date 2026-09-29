@@ -46,6 +46,7 @@ npm run build
 ## Documentacion
 
 - [Arquitectura](docs/ARCHITECTURE.md)
+- [Recuperacion de base de datos](docs/DATABASE_RECOVERY.md)
 - [Estado de desarrollo](docs/DEVELOPMENT_STATUS.md)
 
 ## Seguridad
