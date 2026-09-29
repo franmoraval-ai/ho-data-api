@@ -33,6 +33,7 @@ Actualizado: 2026-09-29
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
 - Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
 - Auditoria persistente y consultable de invitaciones y cambios de acceso empresarial.
+- Server Actions compatibles con Next 16, sin exports runtime no asincronos.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
 ## En progreso
@@ -71,6 +72,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290002_webhook_reply_checkpoint.sql`
 - `202609290003_administrative_audit_log.sql`
 - `202609290004_hr_person_documents.sql`
+- `202609290005_fix_member_audit_role.sql`
 
 ## Archivos modificados
 
@@ -86,7 +88,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 26 pruebas correctas.
+- `npm test`: 27 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 12 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 13 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

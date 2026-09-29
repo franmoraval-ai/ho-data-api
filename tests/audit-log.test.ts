@@ -39,3 +39,16 @@ test("company member mutations write before and after audit snapshots", async ()
   assert.match(sql, /'after', jsonb_build_object/);
   assert.doesNotMatch(sql, /resource_email|ip_address/);
 });
+
+test("member access audit avoids PostgreSQL current_role collisions", async () => {
+  const sql = await readFile(
+    "supabase/migrations/202609290005_fix_member_audit_role.sql",
+    "utf8"
+  );
+
+  assert.match(sql, /previous_member_role text/);
+  assert.match(sql, /previous_member_active boolean/);
+  assert.match(sql, /if previous_member_role = 'owner'/);
+  assert.match(sql, /'role', previous_member_role/);
+  assert.doesNotMatch(sql, /\bcurrent_role\b/);
+});
