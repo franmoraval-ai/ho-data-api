@@ -9,6 +9,7 @@ Actualizado: 2026-09-29
 - Panel interno separado del dashboard configurable de cada cliente.
 - Prospectos, pipeline CRM y ficha 360 de clientes.
 - Ciclo de vida empresarial: `prospect`, `qualified`, `customer`, `paused`, `churned`.
+- Gestion reversible y auditada de clientes activos, pausados y finalizados.
 - Catalogos de productos y modulos con asignaciones por empresa y RLS.
 - Configurador de productos y dashboard por cliente.
 - Sidebar, accesos y rutas de modulo generados desde Supabase.
@@ -77,6 +78,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290006_lead_archiving.sql`
 - `202609290007_contact_archiving.sql`
 - `202609290008_conversation_closing.sql`
+- `202609290009_company_lifecycle_management.sql`
 
 ## Archivos modificados
 
@@ -92,7 +94,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 33 pruebas correctas.
+- `npm test`: 35 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 16 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 17 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

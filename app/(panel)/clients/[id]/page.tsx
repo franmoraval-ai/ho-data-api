@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { setCompanyLifecycle } from "./actions";
 import { DashboardConfigurator } from "./dashboard-configurator";
 
 const lifecycleLabels: Record<string, string> = {
@@ -94,7 +95,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       <div className="detail-breadcrumb"><Link href="/clients">Clientes</Link><span>/</span><span>{client.name}</span></div>
       <header className="page-header client-detail-header">
         <div><p className="eyebrow">Ficha 360</p><h1>{client.name}</h1><p>{client.primary_contact_name ?? "Contacto principal por definir"}{client.primary_contact_email ? ` · ${client.primary_contact_email}` : ""}</p></div>
-        <div className="detail-statuses"><span className={`stage-badge lifecycle-${client.lifecycle}`}>{lifecycleLabels[client.lifecycle] ?? client.lifecycle}</span><span className="live-status"><span aria-hidden="true" />{client.service_status}</span></div>
+        <div className="detail-statuses">
+          <span className={`stage-badge lifecycle-${client.lifecycle}`}>{lifecycleLabels[client.lifecycle] ?? client.lifecycle}</span>
+          <form action={setCompanyLifecycle} className="lifecycle-form">
+            <input name="company_id" type="hidden" value={client.id} />
+            <select defaultValue={client.lifecycle} name="lifecycle" title="Ciclo de vida del cliente"><option value="customer">Cliente activo</option><option value="paused">Pausado</option><option value="churned">Finalizado</option></select>
+            <button className="table-action-button" type="submit">Actualizar estado</button>
+          </form>
+        </div>
       </header>
       <section className="metric-grid client-metrics" aria-label="Métricas del cliente">
         {metrics.map(({ label, value, icon: Icon }) => <article className="metric-card" key={label}><div className="metric-icon"><Icon aria-hidden="true" size={21} /></div><span>{label}</span><strong>{value.toLocaleString("es")}</strong></article>)}

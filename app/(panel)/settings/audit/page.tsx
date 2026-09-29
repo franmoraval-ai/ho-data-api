@@ -16,7 +16,12 @@ type AuditEvent = {
   action: string;
   resource_type: string;
   resource_id: string | null;
-  details: { before?: AuditSnapshot; after?: AuditSnapshot };
+  details: {
+    before?: AuditSnapshot;
+    after?: AuditSnapshot;
+    previous_lifecycle?: string;
+    lifecycle?: string;
+  };
   created_at: string;
 };
 
@@ -34,6 +39,7 @@ const actionLabels: Record<string, string> = {
   "contact.archived": "Contacto archivado",
   "contact.restored": "Contacto restaurado",
   "conversation.closed": "Conversación cerrada",
+  "company.lifecycle_updated": "Estado de cliente actualizado",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -62,6 +68,7 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
   const resourceNames: Record<string, string> = {
     contact: "Contacto",
     conversation: "Conversación",
+    company: "Empresa",
     lead: "Oportunidad",
   };
   const resourceName = resourceNames[event.resource_type] ?? "Recurso";
@@ -69,6 +76,17 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
 }
 
 function changeLabel(event: AuditEvent) {
+  if (event.action === "company.lifecycle_updated") {
+    const lifecycleLabels: Record<string, string> = {
+      customer: "Cliente activo",
+      paused: "Pausado",
+      churned: "Finalizado",
+    };
+    return {
+      before: lifecycleLabels[event.details.previous_lifecycle ?? ""] ?? "Estado anterior",
+      after: lifecycleLabels[event.details.lifecycle ?? ""] ?? "Estado actualizado",
+    };
+  }
   if (event.action === "lead.archived" || event.action === "contact.archived") {
     return { before: "Activa", after: "Archivada" };
   }

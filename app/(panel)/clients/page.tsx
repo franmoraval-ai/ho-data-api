@@ -1,4 +1,4 @@
-import { ArrowUpRight, Building2 } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, Building2 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -18,24 +18,32 @@ function formatDate(value: string | null) {
     : "Sin definir";
 }
 
-export default async function ClientsPage() {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ended?: string }>;
+}) {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
   if (!canManageClients(membership)) redirect("/dashboard");
 
+  const showEnded = (await searchParams).ended === "true";
   const supabase = await createClient();
-  const { data: clients } = await supabase
+  let clientsQuery = supabase
     .from("companies")
     .select("id, name, lifecycle, service_status, commercial_status, primary_contact_name, started_at, next_renewal_at")
     .eq("is_internal", false)
-    .in("lifecycle", ["customer", "paused", "churned"])
     .order("name");
+  clientsQuery = showEnded
+    ? clientsQuery.eq("lifecycle", "churned")
+    : clientsQuery.in("lifecycle", ["customer", "paused"]);
+  const { data: clients } = await clientsQuery;
 
   return (
     <div className="page-stack">
       <header className="page-header">
-        <div><p className="eyebrow">Cartera activa</p><h1>Clientes</h1><p>Empresas que operan con productos y servicios de HO Data.</p></div>
-        <span className="record-count">{clients?.length ?? 0} empresas</span>
+        <div><p className="eyebrow">Cartera comercial</p><h1>{showEnded ? "Clientes finalizados" : "Clientes"}</h1><p>{showEnded ? "Relaciones comerciales cerradas con su historial conservado." : "Empresas que operan con productos y servicios de HO Data."}</p></div>
+        <div className="page-header-actions"><span className="record-count">{clients?.length ?? 0} empresas</span><Link className="archive-toggle" href={showEnded ? "/clients" : "/clients?ended=true"}>{showEnded ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showEnded ? "Volver a cartera" : "Ver finalizados"}</Link></div>
       </header>
       <section className="data-panel">
         {clients?.length ? (
@@ -51,7 +59,7 @@ export default async function ClientsPage() {
             ))}
           </div>
         ) : (
-          <div className="empty-state"><Building2 aria-hidden="true" size={28} /><h2>No hay clientes registrados</h2><p>Las empresas promovidas a cliente aparecerán aquí.</p></div>
+          <div className="empty-state"><Building2 aria-hidden="true" size={28} /><h2>{showEnded ? "No hay clientes finalizados" : "No hay clientes activos"}</h2><p>{showEnded ? "Las relaciones finalizadas aparecerán aquí." : "Las empresas promovidas a cliente aparecerán aquí."}</p></div>
         )}
       </section>
     </div>

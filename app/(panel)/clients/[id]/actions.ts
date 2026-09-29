@@ -10,6 +10,8 @@ export type ConfigurationState = {
   success?: string;
 };
 
+const companyLifecycles = ["customer", "paused", "churned"] as const;
+
 async function authorizeCompany(companyId: FormDataEntryValue | null) {
   if (typeof companyId !== "string" || !companyId) {
     return { error: "Cliente inválido." } as const;
@@ -127,4 +129,37 @@ export async function saveCompanyModules(
   revalidatePath(`/clients/${companyId}`);
   revalidatePath("/dashboard");
   return { success: "Dashboard actualizado." };
+}
+
+export async function setCompanyLifecycle(formData: FormData): Promise<void> {
+  const companyId = formData.get("company_id");
+  const lifecycle = formData.get("lifecycle");
+  if (
+    typeof companyId !== "string" ||
+    typeof lifecycle !== "string" ||
+    !companyLifecycles.includes(lifecycle as (typeof companyLifecycles)[number])
+  ) {
+    return;
+  }
+
+  const authorization = await authorizeCompany(companyId);
+  if ("error" in authorization) return;
+
+  const { error } = await authorization.supabase.rpc("set_company_lifecycle", {
+    target_company_id: companyId,
+    target_lifecycle: lifecycle,
+  });
+
+  if (error) {
+    console.error("Company lifecycle update failed", {
+      code: error.code,
+      message: error.message,
+    });
+    return;
+  }
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${companyId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/settings/audit");
 }

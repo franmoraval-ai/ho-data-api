@@ -1346,6 +1346,22 @@ input:focus-visible {
   gap: 9px;
 }
 
+.lifecycle-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lifecycle-form select {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0 9px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
 .lead-archive-button:hover,
 .icon-action.danger:hover {
   border-color: #e3b4b1;
