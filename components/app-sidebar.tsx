@@ -10,6 +10,7 @@ import {
   LogOut,
   MessageSquareText,
   PackageCheck,
+  RefreshCw,
   Settings,
   ContactRound,
 } from "lucide-react";
@@ -32,6 +33,12 @@ const internalNavigation = [
   { href: "/contacts", label: "Contactos", icon: ContactRound },
   { href: "/analytics", label: "Analítica", icon: ChartNoAxesCombined },
   { href: "/notifications", label: "Notificaciones", icon: BellRing },
+  {
+    href: "/webhooks",
+    label: "Webhooks",
+    icon: RefreshCw,
+    roles: ["owner", "admin", "manager"] as Role[],
+  },
   { href: "/settings", label: "Ajustes", icon: Settings },
 ];
 
@@ -60,7 +67,11 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const pathname = usePathname();
   const navigation = isInternal
-    ? internalNavigation.map((item) => ({ ...item, iconName: null }))
+    ? internalNavigation
+        .filter(
+          (item) => !("roles" in item) || !item.roles || item.roles.includes(role)
+        )
+        .map((item) => ({ ...item, iconName: null }))
     : [
         { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, iconName: null },
         ...modules.map((module) => ({

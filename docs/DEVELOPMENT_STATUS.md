@@ -29,6 +29,7 @@ Actualizado: 2026-09-29
 - Inbox durable del webhook con deduplicacion, claims atomicos y backoff de hasta ocho intentos.
 - Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
+- Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
 ## En progreso
@@ -40,7 +41,7 @@ Actualizado: 2026-09-29
 
 - Widgets y metricas especificos para cada producto/modulo.
 - Modulo RRHH: documentos y edicion completa de perfiles.
-- Vista operativa de automatizaciones; no existe todavia una tabla de ejecuciones.
+- Vista operativa de automatizaciones distintas al inbox de webhooks.
 - Pruebas de integracion RLS contra una base local o proyecto de staging.
 - Pruebas de navegador para flujos autenticados de invitaciones y RRHH.
 - Auditoria persistente de acciones administrativas.
@@ -81,7 +82,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 ## Validacion actual
 
 - `npm run lint`: correcto.
-- `npm run build`: correcto; 20/20 paginas generadas.
+- `npm run build`: correcto; 22/22 paginas generadas.
 - `npm test`: 17 pruebas correctas.
 - `npm run typecheck`: correcto.
 - `supabase migration list`: 10 migraciones locales y remotas sincronizadas.
