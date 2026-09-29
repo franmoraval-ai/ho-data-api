@@ -21,6 +21,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-publishable-key
       SUPABASE_URL: https://example.supabase.co
       SUPABASE_SECRET_KEY: ci-secret-key
+      CRON_SECRET: ci-cron-secret
       WEBHOOK_VERIFY_TOKEN: ci-verify-token
       WHATSAPP_APP_SECRET: ci-app-secret
       WHATSAPP_ACCESS_TOKEN: ci-access-token

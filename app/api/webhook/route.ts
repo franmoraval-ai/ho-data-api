@@ -1,5 +1,15 @@
 import { after } from "next/server";
 
+import {
+  claimPendingWebhookEvents,
+  claimWebhookEvent,
+  completeWebhookEvent,
+  createWebhookEventKey,
+  enqueueWebhookEvent,
+  hasValidCronAuthorization,
+  markWebhookReplySent,
+  type WebhookEvent,
+} from "@/lib/webhook/inbox";
 import { hasValidWebhookSignature } from "@/lib/webhook/signature";
 
 export const maxDuration = 60;
@@ -95,6 +105,12 @@ type OpenAIResponse = {
   error?: {
     message?: string;
   };
+};
+
+type WebhookProcessingContext = {
+  eventKey: string;
+  isRetry: boolean;
+  replyMessageId: string | null;
 };
 
 function extractMessageText(message: WhatsAppMessage) {
@@ -307,20 +323,37 @@ export async function POST(request: Request) {
     const body = JSON.parse(
       rawBody
     ) as WhatsAppWebhookBody;
+    const messageId =
+      body.entry?.[0]?.changes?.[0]?.value
+        ?.messages?.[0]?.id;
+    const eventKey = createWebhookEventKey(
+      rawBody,
+      messageId
+    );
+
+    try {
+      await enqueueWebhookEvent(eventKey, body);
+    } catch (error) {
+      console.error(
+        "No se pudo persistir el webhook:",
+        error
+      );
+
+      return Response.json(
+        {
+          received: false,
+          error: "Webhook persistence unavailable",
+        },
+        { status: 503 }
+      );
+    }
 
     after(async () => {
-      const result = await processWebhook(body);
-
-      if (!result.ok) {
-        console.error(
-          "Procesamiento de webhook fallido:",
-          result.status
-        );
-      }
+      await processQueuedWebhookEvent(eventKey);
     });
 
     return Response.json(
-      { received: true },
+      { received: true, queued: true },
       { status: 200 }
     );
   } catch (error) {
@@ -336,8 +369,101 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PUT(request: Request) {
+  if (
+    !hasValidCronAuthorization(
+      request.headers.get("authorization")
+    )
+  ) {
+    return new Response("Unauthorized", {
+      status: 401,
+    });
+  }
+
+  try {
+    const events = await claimPendingWebhookEvents(10);
+    const results = await Promise.all(
+      events.map(processClaimedWebhookEvent)
+    );
+
+    return Response.json({
+      claimed: events.length,
+      processed: results.filter(Boolean).length,
+      failed: results.filter((result) => !result).length,
+    });
+  } catch (error) {
+    console.error(
+      "No se pudieron reclamar webhooks pendientes:",
+      error
+    );
+
+    return Response.json(
+      { error: "Webhook retry unavailable" },
+      { status: 503 }
+    );
+  }
+}
+
+async function processQueuedWebhookEvent(eventKey: string) {
+  try {
+    const event = await claimWebhookEvent(eventKey);
+    return event ? processClaimedWebhookEvent(event) : true;
+  } catch (error) {
+    console.error(
+      "No se pudo reclamar el webhook:",
+      error
+    );
+    return false;
+  }
+}
+
+async function processClaimedWebhookEvent(event: WebhookEvent) {
+  try {
+    const result = await processWebhook(
+      event.payload as WhatsAppWebhookBody,
+      {
+        eventKey: event.event_key,
+        isRetry: event.attempts > 1,
+        replyMessageId: event.reply_message_id,
+      }
+    );
+
+    if (!result.ok) {
+      throw new Error(
+        `Webhook processing returned ${result.status}`
+      );
+    }
+
+    await completeWebhookEvent(event.event_key, null);
+    return true;
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unknown webhook processing error";
+
+    console.error("Procesamiento de webhook fallido:", {
+      eventKey: event.event_key,
+      attempt: event.attempts,
+      message,
+    });
+
+    try {
+      await completeWebhookEvent(event.event_key, message);
+    } catch (completionError) {
+      console.error(
+        "No se pudo registrar el fallo del webhook:",
+        completionError
+      );
+    }
+
+    return false;
+  }
+}
+
 async function processWebhook(
-  body: WhatsAppWebhookBody
+  body: WhatsAppWebhookBody,
+  context: WebhookProcessingContext
 ) {
   try {
 
@@ -450,7 +576,8 @@ async function processWebhook(
 
     if (
       Array.isArray(duplicateRows) &&
-      duplicateRows.length > 0
+      duplicateRows.length > 0 &&
+      !context.isRetry
     ) {
       return Response.json(
         {
@@ -1745,7 +1872,7 @@ Revisar este lead en HO Data.`;
     // 10. ENVIAR RESPUESTA POR WHATSAPP
     // ==================================================
 
-    if (!whatsappToken) {
+    if (!whatsappToken && !context.replyMessageId) {
       return Response.json(
         {
           received: true,
@@ -1756,58 +1883,75 @@ Revisar este lead en HO Data.`;
       );
     }
 
-    const sendResponse = await fetch(
-      `https://graph.facebook.com/${apiVersion}/${incomingPhoneNumberId}/messages`,
-      {
-        method: "POST",
-        headers: {
-          Authorization:
-            `Bearer ${whatsappToken}`,
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          recipient_type: "individual",
-          to: message.from,
-          type: "text",
-          text: {
-            preview_url: false,
-            body: replyText,
-          },
-        }),
-      }
-    );
+    let outboundMessageId = context.replyMessageId;
+    let sendResult: unknown = null;
 
-    const sendResult =
-      await sendResponse.json();
-
-    if (!sendResponse.ok) {
-      console.error(
-        "Error WhatsApp:",
-        JSON.stringify(
-          sendResult,
-          null,
-          2
-        )
-      );
-
-      return Response.json(
+    if (!outboundMessageId) {
+      const sendResponse = await fetch(
+        `https://graph.facebook.com/${apiVersion}/${incomingPhoneNumberId}/messages`,
         {
-          received: true,
-          saved: true,
-          reply_sent: false,
-        },
-        { status: 200 }
+          method: "POST",
+          headers: {
+            Authorization:
+              `Bearer ${whatsappToken}`,
+            "Content-Type":
+              "application/json",
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: message.from,
+            type: "text",
+            text: {
+              preview_url: false,
+              body: replyText,
+            },
+          }),
+        }
       );
+
+      sendResult = await sendResponse.json();
+
+      if (!sendResponse.ok) {
+        console.error(
+          "Error WhatsApp:",
+          JSON.stringify(
+            sendResult,
+            null,
+            2
+          )
+        );
+
+        return Response.json(
+          {
+            received: true,
+            saved: true,
+            reply_sent: false,
+          },
+          { status: 200 }
+        );
+      }
+
+      if (
+        typeof sendResult === "object" &&
+        sendResult !== null &&
+        "messages" in sendResult &&
+        Array.isArray(sendResult.messages)
+      ) {
+        outboundMessageId = sendResult.messages[0]?.id;
+      }
+
+      if (outboundMessageId) {
+        await markWebhookReplySent(
+          context.eventKey,
+          outboundMessageId
+        );
+      }
     }
 
     // ==================================================
     // 11. GUARDAR RESPUESTA SALIENTE
     // ==================================================
-
-    const outboundMessageId =
-      sendResult?.messages?.[0]?.id;
 
     if (outboundMessageId) {
       const outboundDatabaseResponse =

@@ -26,7 +26,10 @@ Actualizado: 2026-09-29
 - Pruebas contractuales de RBAC, RLS, widgets y firma webhook.
 - CI para lint, tipos, pruebas y build en cada push o pull request.
 - Validacion de firma Meta corregida para usar `WHATSAPP_APP_SECRET`.
-- Webhook, respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
+- Inbox durable del webhook con deduplicacion, claims atomicos y backoff de hasta ocho intentos.
+- Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
+- Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
+- Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
 
 ## En progreso
 
@@ -62,6 +65,8 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609280005_hr_foundation.sql`
 - `202609280006_company_member_management.sql`
 - `202609280007_internal_company_bootstrap.sql`
+- `202609290001_webhook_event_inbox.sql`
+- `202609290002_webhook_reply_checkpoint.sql`
 
 ## Archivos modificados
 
@@ -69,7 +74,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - Permisos, Admin y analitica: `lib/permissions.ts`, `lib/supabase/admin.ts`, `lib/module-analytics.ts`.
 - Panel: `app/(panel)/**`, `components/app-sidebar.tsx`.
 - UI compartida: `components/module-icon.tsx`, `components/stat-card.tsx`, `app/globals.css`.
-- Seguridad webhook: `app/api/webhook/route.ts` (una correccion de variable de entorno).
+- Seguridad y resiliencia webhook: `app/api/webhook/**`, `lib/webhook/**`.
 - Base de datos: `supabase/migrations/*.sql`.
 - Configuracion: `.gitignore`.
 
@@ -77,7 +82,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 20/20 paginas generadas.
-- `npm test`: 12 pruebas correctas.
+- `npm test`: 17 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 8 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 10 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.
