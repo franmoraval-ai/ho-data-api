@@ -31,6 +31,8 @@ const actionLabels: Record<string, string> = {
   "company_member.access_updated": "Acceso actualizado",
   "lead.archived": "Oportunidad archivada",
   "lead.restored": "Oportunidad restaurada",
+  "contact.archived": "Contacto archivado",
+  "contact.restored": "Contacto restaurado",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -55,16 +57,16 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
   if (event.resource_type === "company_member") {
     return memberLabel(member, event.resource_id);
   }
-  return event.resource_id
-    ? `Oportunidad ${event.resource_id.slice(0, 8)}`
-    : "Recurso eliminado";
+  if (!event.resource_id) return "Recurso eliminado";
+  const resourceName = event.resource_type === "contact" ? "Contacto" : "Oportunidad";
+  return `${resourceName} ${event.resource_id.slice(0, 8)}`;
 }
 
 function changeLabel(event: AuditEvent) {
-  if (event.action === "lead.archived") {
+  if (event.action === "lead.archived" || event.action === "contact.archived") {
     return { before: "Activa", after: "Archivada" };
   }
-  if (event.action === "lead.restored") {
+  if (event.action === "lead.restored" || event.action === "contact.restored") {
     return { before: "Archivada", after: "Activa" };
   }
   return {

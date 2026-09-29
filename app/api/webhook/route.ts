@@ -721,6 +721,8 @@ No inventes información.`;
           company_id: companyId,
           phone_number: message.from,
           name: contactName,
+          archived_at: null,
+          archived_by: null,
           updated_at:
             new Date().toISOString(),
         }),
