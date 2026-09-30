@@ -10,6 +10,7 @@ import {
   markWebhookReplySent,
   type WebhookEvent,
 } from "@/lib/webhook/inbox";
+import { splitWhatsAppWebhookEvents } from "@/lib/webhook/events";
 import { hasValidWebhookSignature } from "@/lib/webhook/signature";
 
 export const maxDuration = 60;
@@ -339,19 +340,20 @@ export async function POST(request: Request) {
       });
     }
 
-    const body = JSON.parse(
-      rawBody
-    ) as WhatsAppWebhookBody;
-    const messageId =
-      body.entry?.[0]?.changes?.[0]?.value
-        ?.messages?.[0]?.id;
-    const eventKey = createWebhookEventKey(
-      rawBody,
-      messageId
-    );
+    const body = JSON.parse(rawBody) as WhatsAppWebhookBody;
+    const webhookEvents = splitWhatsAppWebhookEvents(body);
+    const queuedEvents = webhookEvents.map((event) => {
+      const eventBody = JSON.stringify(event.payload);
+      return {
+        ...event,
+        eventKey: createWebhookEventKey(eventBody, event.messageId),
+      };
+    });
 
     try {
-      await enqueueWebhookEvent(eventKey, body);
+      for (const event of queuedEvents) {
+        await enqueueWebhookEvent(event.eventKey, event.payload, event.partitionKey);
+      }
     } catch (error) {
       console.error(
         "No se pudo persistir el webhook:",
@@ -368,11 +370,13 @@ export async function POST(request: Request) {
     }
 
     after(async () => {
-      await processQueuedWebhookEvent(eventKey);
+      await Promise.all(
+        queuedEvents.map((event) => processQueuedWebhookEvent(event.eventKey))
+      );
     });
 
     return Response.json(
-      { received: true, queued: true },
+      { received: true, queued: queuedEvents.length },
       { status: 200 }
     );
   } catch (error) {

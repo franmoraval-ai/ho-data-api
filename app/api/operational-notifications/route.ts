@@ -1,24 +1,37 @@
 import {
+  getOperationalNotificationCredentialHash,
   hasValidOperationalNotificationAuthorization,
   parseOperationalNotification,
 } from "@/lib/operational-notifications";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
-  const apiKey = process.env.OPERATIONAL_NOTIFICATIONS_API_KEY;
-  const phoneNumberId = process.env.OPERATIONAL_NOTIFICATIONS_PHONE_NUMBER_ID;
+  const authorization = request.headers.get("authorization");
+  const credentialHash = getOperationalNotificationCredentialHash(authorization);
+  if (!credentialHash) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  if (!apiKey || !phoneNumberId) {
-    console.error("Operational notification ingestion is not configured");
+  const admin = createAdminClient();
+  const integration = await admin.rpc("resolve_operational_notification_phone_id", {
+    target_key_hash: credentialHash,
+  });
+  if (integration.error) {
+    console.error("Operational notification credential lookup failed", {
+      code: integration.error.code,
+      message: integration.error.message,
+    });
     return Response.json({ error: "Service unavailable" }, { status: 503 });
   }
 
-  if (
-    !hasValidOperationalNotificationAuthorization(
-      request.headers.get("authorization"),
-      apiKey
-    )
-  ) {
+  const legacyApiKey = process.env.OPERATIONAL_NOTIFICATIONS_API_KEY;
+  const legacyPhoneNumberId = process.env.OPERATIONAL_NOTIFICATIONS_PHONE_NUMBER_ID;
+  const phoneNumberId = typeof integration.data === "string" && integration.data
+    ? integration.data
+    : hasValidOperationalNotificationAuthorization(authorization, legacyApiKey)
+      ? legacyPhoneNumberId
+      : null;
+  if (!phoneNumberId) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -35,7 +48,6 @@ export async function POST(request: Request) {
   }
 
   const notification = parsed.value;
-  const admin = createAdminClient();
   const { data, error } = await admin.rpc("record_operational_notification", {
     target_phone_number_id: phoneNumberId,
     target_message_id: notification.whatsapp_message_id,

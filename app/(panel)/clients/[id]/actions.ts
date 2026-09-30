@@ -1,14 +1,151 @@
 "use server";
 
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ConfigurationState = {
   error?: string;
   success?: string;
 };
+
+export type WhatsAppIntegrationState = ConfigurationState & {
+  apiKey?: string;
+};
+
+function validMetaId(value: string) {
+  return /^\d{5,30}$/.test(value);
+}
+
+export async function saveWhatsAppNumber(
+  _previousState: WhatsAppIntegrationState,
+  formData: FormData
+): Promise<WhatsAppIntegrationState> {
+  const companyId = String(formData.get("company_id") ?? "");
+  const phoneNumberId = String(formData.get("phone_number_id") ?? "").trim();
+  const wabaId = String(formData.get("waba_id") ?? "").trim();
+  const label = String(formData.get("label") ?? "").trim();
+  const authorization = await authorizeCompany(companyId);
+
+  if ("error" in authorization) return { error: authorization.error };
+  if (!validMetaId(phoneNumberId) || (wabaId && !validMetaId(wabaId))) {
+    return { error: "Los identificadores de Meta deben contener solo dígitos." };
+  }
+  if (label.length > 120) return { error: "El nombre supera 120 caracteres." };
+
+  const admin = createAdminClient();
+  const existing = await admin
+    .from("whatsapp_numbers")
+    .select("id, company_id")
+    .eq("phone_number_id", phoneNumberId)
+    .maybeSingle();
+  if (existing.error) return { error: "No fue posible validar el número." };
+  if (existing.data && existing.data.company_id !== companyId) {
+    return { error: "Ese número ya pertenece a otro cliente." };
+  }
+
+  const saved = await admin
+    .from("whatsapp_numbers")
+    .upsert({
+      company_id: companyId,
+      phone_number_id: phoneNumberId,
+      waba_id: wabaId || null,
+      label: label || null,
+      mode: "notifications",
+      active: true,
+    }, { onConflict: "phone_number_id" })
+    .select("id")
+    .single();
+  if (saved.error) return { error: "No fue posible guardar el número." };
+
+  await admin.from("audit_events").insert({
+    company_id: companyId,
+    actor_id: authorization.membership.userId,
+    action: "whatsapp_number.upserted",
+    resource_type: "whatsapp_number",
+    resource_id: saved.data.id,
+    details: { phone_number_id: phoneNumberId, waba_id: wabaId || null },
+  });
+  revalidatePath(`/clients/${companyId}`);
+  return { success: "Número de WhatsApp guardado." };
+}
+
+export async function rotateWhatsAppIntegrationKey(
+  _previousState: WhatsAppIntegrationState,
+  formData: FormData
+): Promise<WhatsAppIntegrationState> {
+  const companyId = String(formData.get("company_id") ?? "");
+  const whatsappNumberId = String(formData.get("whatsapp_number_id") ?? "");
+  const authorization = await authorizeCompany(companyId);
+  if ("error" in authorization) return { error: authorization.error };
+
+  const admin = createAdminClient();
+  const number = await admin
+    .from("whatsapp_numbers")
+    .select("id")
+    .eq("id", whatsappNumberId)
+    .eq("company_id", companyId)
+    .maybeSingle();
+  if (number.error || !number.data) return { error: "Número no disponible." };
+
+  const apiKey = `hon_${randomBytes(24).toString("base64url")}`;
+  const keyHash = createHash("sha256").update(apiKey).digest("hex");
+  const saved = await admin.from("whatsapp_notification_integrations").upsert({
+    company_id: companyId,
+    whatsapp_number_id: whatsappNumberId,
+    key_hash: keyHash,
+    key_hint: apiKey.slice(-8),
+    active: true,
+    rotated_at: new Date().toISOString(),
+  }, { onConflict: "whatsapp_number_id" });
+  if (saved.error) return { error: "No fue posible rotar la credencial." };
+
+  await admin.from("audit_events").insert({
+    company_id: companyId,
+    actor_id: authorization.membership.userId,
+    action: "whatsapp_integration.key_rotated",
+    resource_type: "whatsapp_number",
+    resource_id: whatsappNumberId,
+    details: { key_hint: apiKey.slice(-8) },
+  });
+  revalidatePath(`/clients/${companyId}`);
+  return { success: "Clave generada. Se mostrará una sola vez.", apiKey };
+}
+
+export async function setWhatsAppIntegrationActive(
+  _previousState: WhatsAppIntegrationState,
+  formData: FormData
+): Promise<WhatsAppIntegrationState> {
+  const companyId = String(formData.get("company_id") ?? "");
+  const whatsappNumberId = String(formData.get("whatsapp_number_id") ?? "");
+  const active = formData.get("active") === "true";
+  const authorization = await authorizeCompany(companyId);
+  if ("error" in authorization) return { error: authorization.error };
+
+  const admin = createAdminClient();
+  const updated = await admin
+    .from("whatsapp_notification_integrations")
+    .update({ active })
+    .eq("company_id", companyId)
+    .eq("whatsapp_number_id", whatsappNumberId)
+    .select("id")
+    .maybeSingle();
+  if (updated.error || !updated.data) return { error: "Credencial no disponible." };
+
+  await admin.from("audit_events").insert({
+    company_id: companyId,
+    actor_id: authorization.membership.userId,
+    action: active ? "whatsapp_integration.activated" : "whatsapp_integration.revoked",
+    resource_type: "whatsapp_number",
+    resource_id: whatsappNumberId,
+    details: {},
+  });
+  revalidatePath(`/clients/${companyId}`);
+  return { success: active ? "Credencial activada." : "Credencial revocada." };
+}
 
 const companyLifecycles = ["customer", "paused", "churned"] as const;
 
@@ -34,7 +171,7 @@ async function authorizeCompany(companyId: FormDataEntryValue | null) {
     return { error: "El cliente no existe o no está disponible." } as const;
   }
 
-  return { companyId, supabase } as const;
+  return { companyId, membership, supabase } as const;
 }
 
 export async function saveCompanyProducts(

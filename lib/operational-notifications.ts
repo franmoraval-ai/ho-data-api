@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 const priorities = new Set(["low", "normal", "high", "critical"]);
 
@@ -135,4 +135,16 @@ export function parseOperationalNotification(payload: unknown): ParseResult {
       sent_at: sentAt.toISOString(),
     },
   };
+}
+
+export function getOperationalNotificationCredentialHash(
+  authorization: string | null
+) {
+  const provided = authorization?.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length).trim()
+    : "";
+
+  return provided
+    ? createHash("sha256").update(provided).digest("hex")
+    : null;
 }

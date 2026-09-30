@@ -3,9 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("HO Seguridad receives a tenant-scoped delivery module", async () => {
-  const [migration, modulePage] = await Promise.all([
+  const [migration, dashboardMigration, modulePage] = await Promise.all([
     readFile(
       "supabase/migrations/202609300005_ho_seguridad_delivery_module.sql",
+      "utf8"
+    ),
+    readFile(
+      "supabase/migrations/202609300009_whatsapp_delivery_dashboard.sql",
       "utf8"
     ),
     readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
@@ -15,10 +19,11 @@ test("HO Seguridad receives a tenant-scoped delivery module", async () => {
   assert.match(migration, /'\/modules\/whatsapp-deliveries'/);
   assert.match(migration, /company\.slug = 'ho-seguridad'/);
   assert.match(modulePage, /dashboardModule\.slug === "entregas-whatsapp"/);
-  assert.match(modulePage, /from\("whatsapp_delivery_events"\)/);
-  assert.match(modulePage, /from\("whatsapp_operational_notifications"\)/);
-  assert.match(modulePage, /\.eq\("company_id", companyId\)/);
-  assert.match(modulePage, /message_text, supervisor_name, recipient_name, recipient_phone, site, category, priority/);
+  assert.match(modulePage, /rpc\("get_whatsapp_delivery_dashboard"/);
+  assert.doesNotMatch(modulePage, /from\("whatsapp_delivery_events"\)/);
+  assert.doesNotMatch(modulePage, /from\("whatsapp_operational_notifications"\)/);
+  assert.match(dashboardMigration, /is_active_company_member\(target_company_id\)/);
+  assert.match(dashboardMigration, /recipient_phone_masked/);
   assert.match(modulePage, /Detalle no registrado/);
   assert.doesNotMatch(modulePage, /recipient_id/);
 });

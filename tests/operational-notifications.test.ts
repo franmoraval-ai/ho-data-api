@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
+  getOperationalNotificationCredentialHash,
   hasValidOperationalNotificationAuthorization,
   parseOperationalNotification,
 } from "../lib/operational-notifications.ts";
@@ -51,12 +52,50 @@ test("operational notification payloads are normalized and bounded", () => {
   );
 });
 
-test("operational notification ingestion derives tenancy from server configuration", async () => {
+test("operational notification credentials use deterministic hashes", () => {
+  const first = getOperationalNotificationCredentialHash("Bearer integration-secret");
+  const second = getOperationalNotificationCredentialHash("Bearer integration-secret");
+
+  assert.equal(first, second);
+  assert.match(first ?? "", /^[a-f0-9]{64}$/);
+  assert.equal(getOperationalNotificationCredentialHash(null), null);
+});
+
+test("operational notification ingestion derives tenancy from its credential", async () => {
   const route = await readFile("app/api/operational-notifications/route.ts", "utf8");
 
-  assert.match(route, /OPERATIONAL_NOTIFICATIONS_API_KEY/);
-  assert.match(route, /OPERATIONAL_NOTIFICATIONS_PHONE_NUMBER_ID/);
+  assert.match(route, /resolve_operational_notification_phone_id/);
+  assert.match(route, /target_key_hash: credentialHash/);
   assert.match(route, /rpc\("record_operational_notification"/);
   assert.doesNotMatch(route, /payload\.company_id/);
   assert.doesNotMatch(route, /target_company_id:/);
+});
+
+test("notification integration credentials are hashed and bound to one number", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202609300008_whatsapp_number_integrations.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /key_hash text not null unique/);
+  assert.match(migration, /whatsapp_number_id uuid not null unique/);
+  assert.match(migration, /whatsapp_number\.company_id = integration\.company_id/);
+  assert.match(migration, /whatsapp_number\.mode = 'notifications'/);
+  assert.doesNotMatch(migration, /grant execute[\s\S]*to authenticated/);
+});
+
+test("delivery dashboard joins once, counts all statuses, and masks recipient phones", async () => {
+  const [migration, modulePage] = await Promise.all([
+    readFile("supabase/migrations/202609300009_whatsapp_delivery_dashboard.sql", "utf8"),
+    readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /full join public\.whatsapp_delivery_events/);
+  assert.match(migration, /group by delivery\.status/);
+  assert.match(migration, /recipient_phone_masked/);
+  assert.match(migration, /right\(regexp_replace\(notification\.recipient_phone/);
+  assert.match(migration, /is_active_company_member\(target_company_id\)/);
+  assert.match(modulePage, /rpc\("get_whatsapp_delivery_dashboard"/);
+  assert.doesNotMatch(modulePage, /\.from\("whatsapp_operational_notifications"\)/);
+  assert.doesNotMatch(modulePage, /record\.detail\?\.recipient_phone/);
 });

@@ -6,6 +6,7 @@ import {
   createWebhookEventKey,
   hasValidCronAuthorization,
 } from "../lib/webhook/inbox.ts";
+import { splitWhatsAppWebhookEvents } from "../lib/webhook/events.ts";
 
 test("webhook event keys prefer the WhatsApp message id", () => {
   assert.equal(
@@ -53,6 +54,10 @@ test("webhook inbox migration enforces durable retry contracts", async () => {
         "supabase/migrations/202609290002_webhook_reply_checkpoint.sql",
         "utf8"
       ),
+      readFile(
+        "supabase/migrations/202609300007_webhook_partition_ordering.sql",
+        "utf8"
+      ),
     ])
   ).join("\n");
 
@@ -62,6 +67,12 @@ test("webhook inbox migration enforces durable retry contracts", async () => {
   assert.match(sql, /status = 'processing'/);
   assert.match(sql, /reply_message_id text/);
   assert.match(sql, /mark_webhook_reply_sent/);
+  assert.match(sql, /partition_key text not null/);
+  assert.match(sql, /sequence_id bigint generated always as identity/);
+  assert.match(sql, /pg_advisory_xact_lock/);
+  assert.match(sql, /active\.partition_key = event\.partition_key/);
+  assert.match(sql, /earlier\.sequence_id < event\.sequence_id/);
+  assert.match(sql, /earlier\.status in \('pending', 'failed', 'processing'\)/);
   assert.match(sql, /grant execute[\s\S]*to service_role/);
   assert.doesNotMatch(sql, /grant execute[\s\S]*to authenticated/);
 });
@@ -114,4 +125,48 @@ test("delivery statuses are stored without entering the commercial flow", async 
   assert.match(operationsPage, /from\("whatsapp_delivery_events"\)/);
   assert.match(operationsPage, /Entregas de WhatsApp/);
   assert.doesNotMatch(operationsPage, /recipient_id/);
+});
+
+test("batched Meta payloads preserve every message and delivery status", () => {
+  const events = splitWhatsAppWebhookEvents({
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: "waba-1",
+        changes: [{
+          field: "messages",
+          value: {
+            metadata: { phone_number_id: "phone-1" },
+            contacts: [{ profile: { name: "Ana" } }],
+            messages: [
+              { id: "message-1", from: "50611111111", type: "text" },
+              { id: "message-2", from: "50611111111", type: "text" },
+            ],
+            statuses: [
+              { id: "outbound-1", status: "sent", timestamp: "1" },
+              { id: "outbound-2", status: "read", timestamp: "2" },
+            ],
+          },
+        }],
+      },
+      {
+        id: "waba-2",
+        changes: [{
+          field: "messages",
+          value: {
+            metadata: { phone_number_id: "phone-2" },
+            messages: [{ id: "message-3", from: "50622222222", type: "text" }],
+          },
+        }],
+      },
+    ],
+  });
+
+  assert.equal(events.length, 5);
+  assert.deepEqual(events.map((event) => event.messageId).filter(Boolean), [
+    "message-1",
+    "message-2",
+    "message-3",
+  ]);
+  assert.equal(events.filter((event) => event.partitionKey.startsWith("status:")).length, 2);
 });

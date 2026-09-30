@@ -160,10 +160,6 @@ function formatDeliveryDate(value: string) {
   }).format(new Date(value));
 }
 
-function firstRelation<T>(value: T | T[] | null | undefined) {
-  return Array.isArray(value) ? value[0] ?? null : value ?? null;
-}
-
 async function WhatsAppDeliveriesModule({
   companyId,
   dashboardModule,
@@ -172,56 +168,32 @@ async function WhatsAppDeliveriesModule({
   dashboardModule: { name: string; description: string | null; icon: string };
 }) {
   const supabase = await createClient();
-  const [deliveryResult, notificationResult] = await Promise.all([
-    supabase
-      .from("whatsapp_delivery_events")
-      .select("id, whatsapp_message_id, status, status_at, error_code, error_message, whatsapp_numbers(label)")
-      .eq("company_id", companyId)
-      .order("status_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("whatsapp_operational_notifications")
-      .select("id, whatsapp_message_id, message_text, supervisor_name, recipient_name, recipient_phone, site, category, priority, sent_at, whatsapp_numbers(label)")
-      .eq("company_id", companyId)
-      .order("sent_at", { ascending: false })
-      .limit(100),
-  ]);
-  const deliveries = deliveryResult.data ?? [];
-  const notifications = notificationResult.data ?? [];
-  const deliveriesByMessage = new Map(
-    deliveries.map((delivery) => [delivery.whatsapp_message_id, delivery])
-  );
-  const notificationMessageIds = new Set(
-    notifications.map((notification) => notification.whatsapp_message_id)
-  );
-  const records = [
-    ...notifications.map((notification) => ({
-      id: notification.id,
-      whatsapp_message_id: notification.whatsapp_message_id,
-      detail: notification,
-      delivery: deliveriesByMessage.get(notification.whatsapp_message_id) ?? null,
-    })),
-    ...deliveries
-      .filter((delivery) => !notificationMessageIds.has(delivery.whatsapp_message_id))
-      .map((delivery) => ({
-        id: delivery.id,
-        whatsapp_message_id: delivery.whatsapp_message_id,
-        detail: null,
-        delivery,
-      })),
-  ]
-    .sort((first, second) => {
-      const firstDate = first.detail?.sent_at ?? first.delivery?.status_at ?? "";
-      const secondDate = second.detail?.sent_at ?? second.delivery?.status_at ?? "";
-      return secondDate.localeCompare(firstDate);
-    })
-    .slice(0, 100);
-  const counts = Object.fromEntries(
-    ["sent", "delivered", "read", "failed"].map((status) => [
-      status,
-      deliveries.filter((delivery) => delivery.status === status).length,
-    ])
-  );
+  const dashboardResult = await supabase.rpc("get_whatsapp_delivery_dashboard", {
+    target_company_id: companyId,
+    target_limit: 100,
+  });
+  const dashboard = (dashboardResult.data ?? { counts: {}, records: [] }) as {
+    counts: Record<string, number>;
+    records: Array<{
+      id: string;
+      whatsapp_message_id: string;
+      message_text: string | null;
+      supervisor_name: string | null;
+      recipient_name: string | null;
+      recipient_phone_masked: string | null;
+      site: string | null;
+      category: string | null;
+      priority: string | null;
+      sent_at: string | null;
+      status: string | null;
+      status_at: string | null;
+      error_code: number | null;
+      error_message: string | null;
+      number_label: string | null;
+    }>;
+  };
+  const records = dashboard.records;
+  const counts = dashboard.counts;
   const labels: Record<string, string> = {
     pending: "Pendiente",
     sent: "Enviado",
@@ -249,33 +221,30 @@ async function WhatsAppDeliveriesModule({
               <thead><tr><th>Aviso</th><th>Supervisor</th><th>Destino</th><th>Sitio</th><th>Entrega</th><th>Enviado</th><th>Error</th></tr></thead>
               <tbody>
                 {records.map((record) => {
-                  const status = record.delivery?.status ?? "pending";
-                  const numberLabel = firstRelation(
-                    record.detail?.whatsapp_numbers ?? record.delivery?.whatsapp_numbers
-                  )?.label;
+                  const status = record.status ?? "pending";
 
                   return (
                     <tr key={record.id}>
                       <td className="notification-message-cell">
                         <div className="notification-meta">
-                          {record.detail?.category ? <span>{record.detail.category}</span> : null}
-                          {record.detail ? <span className={`priority-badge priority-${record.detail.priority}`}>{record.detail.priority}</span> : null}
+                          {record.category ? <span>{record.category}</span> : null}
+                          {record.priority ? <span className={`priority-badge priority-${record.priority}`}>{record.priority}</span> : null}
                         </div>
-                        <p className="notification-message">{record.detail?.message_text ?? "Detalle no registrado"}</p>
+                        <p className="notification-message">{record.message_text ?? "Detalle no registrado"}</p>
                         <code title={record.whatsapp_message_id}>{record.whatsapp_message_id.slice(-16)}</code>
                       </td>
-                      <td>{record.detail?.supervisor_name ?? "-"}</td>
+                      <td>{record.supervisor_name ?? "-"}</td>
                       <td>
-                        <strong className="notification-secondary">{record.detail?.recipient_name ?? "-"}</strong>
-                        {record.detail?.recipient_phone ? <span className="notification-secondary">{record.detail.recipient_phone}</span> : null}
+                        <strong className="notification-secondary">{record.recipient_name ?? "-"}</strong>
+                        {record.recipient_phone_masked ? <span className="notification-secondary">{record.recipient_phone_masked}</span> : null}
                       </td>
                       <td>
-                        <strong className="notification-secondary">{record.detail?.site ?? "-"}</strong>
-                        <span className="notification-secondary">{numberLabel ?? "Sin etiqueta"}</span>
+                        <strong className="notification-secondary">{record.site ?? "-"}</strong>
+                        <span className="notification-secondary">{record.number_label ?? "Sin etiqueta"}</span>
                       </td>
                       <td><span className={`status-dot delivery-${status}`}>{labels[status] ?? status}</span></td>
-                      <td>{record.detail?.sent_at ? <time dateTime={record.detail.sent_at}>{formatDeliveryDate(record.detail.sent_at)}</time> : record.delivery?.status_at ? <time dateTime={record.delivery.status_at}>{formatDeliveryDate(record.delivery.status_at)}</time> : "-"}</td>
-                      <td className="webhook-error">{record.delivery?.error_code ? `${record.delivery.error_code}: ${record.delivery.error_message ?? "Error de Meta"}` : "-"}</td>
+                      <td>{record.sent_at ? <time dateTime={record.sent_at}>{formatDeliveryDate(record.sent_at)}</time> : record.status_at ? <time dateTime={record.status_at}>{formatDeliveryDate(record.status_at)}</time> : "-"}</td>
+                      <td className="webhook-error">{record.error_code ? `${record.error_code}: ${record.error_message ?? "Error de Meta"}` : "-"}</td>
                     </tr>
                   );
                 })}

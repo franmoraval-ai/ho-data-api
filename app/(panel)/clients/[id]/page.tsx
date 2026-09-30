@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { setCompanyLifecycle } from "./actions";
 import { DashboardConfigurator } from "./dashboard-configurator";
+import { WhatsAppConfigurator } from "./whatsapp-configurator";
 
 const lifecycleLabels: Record<string, string> = {
   qualified: "Calificado",
@@ -29,6 +31,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   const { id } = await params;
   const supabase = await createClient();
+  const admin = createAdminClient();
   const { data: client } = await supabase
     .from("companies")
     .select("id, name, lifecycle, service_status, commercial_status, primary_contact_name, primary_contact_email, primary_contact_phone, started_at, next_renewal_at, notes")
@@ -49,9 +52,10 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     companyProducts,
     moduleCatalog,
     companyModules,
+    notificationIntegrations,
   ] = await Promise.all([
     supabase.from("company_members").select("company_id", { count: "exact", head: true }).eq("company_id", id).eq("active", true),
-    supabase.from("whatsapp_numbers").select("company_id", { count: "exact", head: true }).eq("company_id", id),
+    supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active").eq("company_id", id),
     supabase.from("assistants").select("company_id", { count: "exact", head: true }).eq("company_id", id),
     supabase.from("conversations").select("id, last_message_at", { count: "exact" }).eq("company_id", id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(1),
     supabase.from("notifications").select("company_id", { count: "exact", head: true }).eq("company_id", id),
@@ -59,6 +63,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     supabase.from("company_products").select("product_id, status").eq("company_id", id),
     supabase.from("dashboard_modules").select("id, name, slug, description, icon").eq("active", true).order("name"),
     supabase.from("company_dashboard_modules").select("dashboard_module_id, enabled, position, config").eq("company_id", id),
+    admin.from("whatsapp_notification_integrations").select("whatsapp_number_id, active, key_hint, rotated_at").eq("company_id", id),
   ]);
 
   const activeProductIds = new Set(
@@ -82,10 +87,31 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       config: (assignment?.config ?? {}) as Record<string, unknown>,
     };
   }).sort((first, second) => first.position - second.position);
+  const integrationByNumber = new Map(
+    (notificationIntegrations.data ?? []).map((integration) => [
+      integration.whatsapp_number_id,
+      integration,
+    ])
+  );
+  const whatsappNumbers = (numbers.data ?? []).map((number) => {
+    const integration = integrationByNumber.get(number.id);
+    return {
+      id: number.id,
+      phoneNumberId: number.phone_number_id,
+      wabaId: number.waba_id,
+      label: number.label,
+      active: number.active,
+      integration: integration ? {
+        active: integration.active,
+        keyHint: integration.key_hint,
+        rotatedAt: integration.rotated_at,
+      } : null,
+    };
+  });
 
   const metrics = [
     { label: "Usuarios", value: members.count ?? 0, icon: Users },
-    { label: "WhatsApp", value: numbers.count ?? 0, icon: Smartphone },
+    { label: "WhatsApp", value: whatsappNumbers.length, icon: Smartphone },
     { label: "Asistentes", value: assistants.count ?? 0, icon: Bot },
     { label: "Conversaciones", value: conversations.count ?? 0, icon: MessageSquareText },
   ];
@@ -124,6 +150,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <div className="alert-summary"><strong>{notifications.count ?? 0}</strong><span>alertas registradas</span></div>
         </div>
       </section>
+      <WhatsAppConfigurator companyId={id} numbers={whatsappNumbers} />
       <DashboardConfigurator companyId={id} modules={modules} products={products} />
     </div>
   );

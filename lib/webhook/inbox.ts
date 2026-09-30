@@ -64,7 +64,8 @@ export function hasValidCronAuthorization(authorization: string | null) {
 
 export async function enqueueWebhookEvent(
   eventKey: string,
-  payload: unknown
+  payload: unknown,
+  partitionKey = "webhook:unclassified"
 ) {
   const { baseUrl, headers } = getSupabaseConfig();
   const response = await fetch(
@@ -75,7 +76,11 @@ export async function enqueueWebhookEvent(
         ...headers,
         Prefer: "resolution=ignore-duplicates,return=minimal",
       },
-      body: JSON.stringify({ event_key: eventKey, payload }),
+      body: JSON.stringify({
+        event_key: eventKey,
+        partition_key: partitionKey,
+        payload,
+      }),
     }
   );
 
