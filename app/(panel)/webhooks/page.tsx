@@ -31,6 +31,10 @@ function formatDate(value: string | null) {
     : "Sin procesar";
 }
 
+function firstRelation<T>(value: T | T[] | null | undefined) {
+  return Array.isArray(value) ? value[0] ?? null : value ?? null;
+}
+
 export default async function WebhooksPage() {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
@@ -126,8 +130,8 @@ export default async function WebhooksPage() {
               <tbody>
                 {deliveries.map((delivery) => (
                   <tr key={delivery.id}>
-                    <td>{delivery.companies?.[0]?.name ?? "Sin cliente"}</td>
-                    <td>{delivery.whatsapp_numbers?.[0]?.label ?? "Sin etiqueta"}</td>
+                    <td>{firstRelation(delivery.companies)?.name ?? "Sin cliente"}</td>
+                    <td>{firstRelation(delivery.whatsapp_numbers)?.label ?? "Sin etiqueta"}</td>
                     <td><code>{delivery.whatsapp_message_id.slice(-16)}</code></td>
                     <td><span className={`status-dot delivery-${delivery.status}`}>{deliveryStatusLabels[delivery.status] ?? delivery.status}</span></td>
                     <td><time dateTime={delivery.status_at}>{formatDate(delivery.status_at)}</time></td>

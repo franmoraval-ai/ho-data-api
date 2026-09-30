@@ -87,6 +87,8 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290011_contact_permanent_deletion.sql`
 - `202609300001_whatsapp_delivery_monitoring.sql`
 - `202609300002_ho_seguridad_client_classification.sql`
+- `202609300003_backfill_whatsapp_delivery_events.sql`
+- `202609300004_fix_delivery_event_backfill.sql`
 
 ## Archivos modificados
 
@@ -104,5 +106,5 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `npm run build`: correcto; 23/23 paginas generadas.
 - `npm test`: 40 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 21 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 23 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.
