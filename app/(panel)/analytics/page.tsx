@@ -22,10 +22,10 @@ export default async function AnalyticsPage() {
 
   const supabase = await createClient();
   const [leadsResult, conversationsResult, clientsResult, recentResult] = await Promise.all([
-    supabase.from("leads").select("stage").eq("company_id", membership.companyId),
+    supabase.from("leads").select("stage").eq("company_id", membership.companyId).is("archived_at", null),
     supabase.from("conversations").select("id", { count: "exact", head: true }).eq("company_id", membership.companyId),
     supabase.from("companies").select("id", { count: "exact", head: true }).eq("is_internal", false).in("lifecycle", ["customer", "paused"]),
-    supabase.from("leads").select("id, business_name, contact_person, stage, updated_at").eq("company_id", membership.companyId).order("updated_at", { ascending: false }).limit(6),
+    supabase.from("leads").select("id, business_name, contact_person, stage, updated_at").eq("company_id", membership.companyId).is("archived_at", null).order("updated_at", { ascending: false }).limit(6),
   ]);
 
   const leads = leadsResult.data ?? [];

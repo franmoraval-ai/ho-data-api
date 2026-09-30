@@ -18,12 +18,14 @@ test("lead archiving is reversible, tenant-aware, and audited", async () => {
 });
 
 test("active commercial views exclude archived opportunities", async () => {
-  const [prospects, leads] = await Promise.all([
+  const [prospects, leads, analytics] = await Promise.all([
     readFile("app/(panel)/prospects/page.tsx", "utf8"),
     readFile("app/(panel)/leads/page.tsx", "utf8"),
+    readFile("app/(panel)/analytics/page.tsx", "utf8"),
   ]);
 
   assert.match(prospects, /\.is\("archived_at", null\)/);
   assert.match(leads, /leadsQuery\.is\("archived_at", null\)/);
   assert.match(leads, /leadsQuery\.not\("archived_at", "is", null\)/);
+  assert.equal(analytics.match(/\.is\("archived_at", null\)/g)?.length, 2);
 });
