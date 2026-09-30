@@ -2,7 +2,9 @@ import { BellRing, Mail } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { DeleteNotificationButton } from "./delete-notification-button";
 
 export default async function NotificationsPage() {
   const membership = await getCurrentMembership();
@@ -31,6 +33,7 @@ export default async function NotificationsPage() {
               <div><strong>{notification.destination}</strong><p>{notification.message}</p></div>
               <span className={notification.status === "sent" ? "status-dot active" : "status-dot"}>{notification.status}</span>
               <time dateTime={notification.sent_at ?? undefined}>{notification.sent_at ? new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(notification.sent_at)) : "Pendiente"}</time>
+              {canManageUsers(membership.role) ? <DeleteNotificationButton notificationId={notification.id} /> : null}
             </article>
           ))}
         </div> : <div className="empty-state"><BellRing aria-hidden="true" size={28} /><h2>No hay notificaciones</h2><p>Las alertas comerciales aparecerán aquí.</p></div>}

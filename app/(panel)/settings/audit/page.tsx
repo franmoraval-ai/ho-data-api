@@ -40,6 +40,7 @@ const actionLabels: Record<string, string> = {
   "contact.restored": "Contacto restaurado",
   "conversation.closed": "Conversación cerrada",
   "company.lifecycle_updated": "Estado de cliente actualizado",
+  "notification.deleted": "Notificación eliminada",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -70,12 +71,16 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
     conversation: "Conversación",
     company: "Empresa",
     lead: "Oportunidad",
+    notification: "Notificación",
   };
   const resourceName = resourceNames[event.resource_type] ?? "Recurso";
   return `${resourceName} ${event.resource_id.slice(0, 8)}`;
 }
 
 function changeLabel(event: AuditEvent) {
+  if (event.action === "notification.deleted") {
+    return { before: "Registrada", after: "Eliminada definitivamente" };
+  }
   if (event.action === "company.lifecycle_updated") {
     const lifecycleLabels: Record<string, string> = {
       customer: "Cliente activo",

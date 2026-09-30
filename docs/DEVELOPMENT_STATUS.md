@@ -23,6 +23,7 @@ Actualizado: 2026-09-29
 - Proteccion contra perdida del ultimo `owner` activo.
 - Analitica interna con leads, conversion, conversaciones y clientes activos.
 - Catalogo interno de productos e historial real de notificaciones.
+- Eliminacion definitiva de notificaciones por administradores, con confirmacion y auditoria sin contenido sensible.
 - Base RRHH multiempresa para colaboradores/candidatos, solicitudes y evaluaciones.
 - Metricas RRHH reales cuando el modulo esta habilitado.
 - Operacion RRHH para personas, solicitudes y evaluaciones con revision humana.
@@ -79,6 +80,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290007_contact_archiving.sql`
 - `202609290008_conversation_closing.sql`
 - `202609290009_company_lifecycle_management.sql`
+- `202609290010_notification_deletion.sql`
 
 ## Archivos modificados
 
@@ -94,7 +96,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 35 pruebas correctas.
+- `npm test`: 37 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 17 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 18 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

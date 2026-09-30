@@ -1362,6 +1362,61 @@ input:focus-visible {
   font-size: 11px;
 }
 
+.notification-list {
+  display: grid;
+}
+
+.notification-list > article {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto 34px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 16px;
+}
+
+.notification-list > article:last-child {
+  border-bottom: 0;
+}
+
+.notification-list > article > div {
+  min-width: 0;
+}
+
+.notification-list > article strong,
+.notification-list > article p {
+  overflow-wrap: anywhere;
+}
+
+.notification-list > article p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.notification-list time {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .notification-list > article {
+    grid-template-columns: 36px minmax(0, 1fr) 34px;
+  }
+
+  .notification-list .status-dot,
+  .notification-list time {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .notification-list > article > form {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 .lead-archive-button:hover,
 .icon-action.danger:hover {
   border-color: #e3b4b1;
