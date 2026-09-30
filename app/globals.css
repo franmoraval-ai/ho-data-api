@@ -1336,7 +1336,10 @@ input:focus-visible {
   padding: 0;
 }
 
-.contact-row-action {
+.contact-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin-left: auto;
 }
 

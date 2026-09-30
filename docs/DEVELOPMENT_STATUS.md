@@ -16,6 +16,7 @@ Actualizado: 2026-09-29
 - Pipeline de siete etapas con busqueda, filtro y cambio seguro de etapa.
 - Archivo y restauracion de oportunidades sin eliminar su historial comercial relacionado.
 - Archivo y restauracion de contactos, con reactivacion automatica al recibir un nuevo mensaje.
+- Eliminacion definitiva de contactos archivados y sus mensajes, conversaciones, oportunidades, alertas y payloads webhook vinculados.
 - Bandeja de conversaciones con lista, mensajes y contexto de contacto/lead.
 - Cierre auditado de conversaciones con bandejas separadas para operacion activa e historial.
 - Directorio de usuarios visible para `owner` y `admin` mediante RPC protegida.
@@ -81,6 +82,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290008_conversation_closing.sql`
 - `202609290009_company_lifecycle_management.sql`
 - `202609290010_notification_deletion.sql`
+- `202609290011_contact_permanent_deletion.sql`
 
 ## Archivos modificados
 
@@ -96,7 +98,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 37 pruebas correctas.
+- `npm test`: 39 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 18 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 19 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

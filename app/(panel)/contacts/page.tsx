@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
+import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { DeleteContactButton } from "./delete-contact-button";
 import { setContactArchived } from "./actions";
 
 export default async function ContactsPage({
@@ -65,11 +67,14 @@ export default async function ContactsPage({
                   <strong>{contact.name ?? "Sin nombre"}</strong>
                   <span>{contact.phone_number ?? "Sin teléfono"}</span>
                 </div>
-                <form action={setContactArchived} className="contact-row-action">
-                  <input name="contact_id" type="hidden" value={contact.id} />
-                  <input name="archived" type="hidden" value={String(!showArchived)} />
-                  <button className="icon-action danger" title={showArchived ? "Restaurar contacto" : "Archivar contacto"} type="submit">{showArchived ? <RotateCcw aria-hidden="true" size={16} /> : <Archive aria-hidden="true" size={16} />}<span className="sr-only">{showArchived ? "Restaurar contacto" : "Archivar contacto"}</span></button>
-                </form>
+                <div className="contact-row-actions">
+                  <form action={setContactArchived}>
+                    <input name="contact_id" type="hidden" value={contact.id} />
+                    <input name="archived" type="hidden" value={String(!showArchived)} />
+                    <button className="icon-action danger" title={showArchived ? "Restaurar contacto" : "Archivar contacto"} type="submit">{showArchived ? <RotateCcw aria-hidden="true" size={16} /> : <Archive aria-hidden="true" size={16} />}<span className="sr-only">{showArchived ? "Restaurar contacto" : "Archivar contacto"}</span></button>
+                  </form>
+                  {showArchived && canManageUsers(membership.role) ? <DeleteContactButton contactId={contact.id} /> : null}
+                </div>
               </article>
             ))}
           </div>

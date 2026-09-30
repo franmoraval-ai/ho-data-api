@@ -38,6 +38,7 @@ const actionLabels: Record<string, string> = {
   "lead.restored": "Oportunidad restaurada",
   "contact.archived": "Contacto archivado",
   "contact.restored": "Contacto restaurado",
+  "contact.deleted": "Contacto eliminado definitivamente",
   "conversation.closed": "Conversación cerrada",
   "company.lifecycle_updated": "Estado de cliente actualizado",
   "notification.deleted": "Notificación eliminada",
@@ -78,6 +79,9 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
 }
 
 function changeLabel(event: AuditEvent) {
+  if (event.action === "contact.deleted") {
+    return { before: "Archivado", after: "Eliminado definitivamente" };
+  }
   if (event.action === "notification.deleted") {
     return { before: "Registrada", after: "Eliminada definitivamente" };
   }
