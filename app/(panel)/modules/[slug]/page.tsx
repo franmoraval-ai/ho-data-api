@@ -1,4 +1,4 @@
-import { ClipboardList, FileCheck2, MessageCircleMore, MessagesSquare, Trophy, UserRoundSearch, UsersRound } from "lucide-react";
+import { AlertTriangle, CheckCheck, ClipboardList, Eye, FileCheck2, MessageCircleMore, MessagesSquare, Send, Trophy, UserRoundSearch, UsersRound } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { ModuleIcon } from "@/components/module-icon";
@@ -32,6 +32,10 @@ export default async function ConfiguredModulePage({
 
   if (dashboardModule.slug === "analitica") {
     return <AnalyticsModule companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "entregas-whatsapp") {
+    return <WhatsAppDeliveriesModule companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
   return (
@@ -145,6 +149,83 @@ async function AnalyticsModule({
       ) : (
         <section className="content-panel module-workspace"><div className="empty-state"><ModuleIcon name={dashboardModule.icon} size={30} /><h2>Sin widgets configurados</h2><p>El equipo HO Data puede habilitar métricas desde la ficha 360 del cliente.</p></div></section>
       )}
+    </div>
+  );
+}
+
+function formatDeliveryDate(value: string) {
+  return new Intl.DateTimeFormat("es", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function firstRelation<T>(value: T | T[] | null | undefined) {
+  return Array.isArray(value) ? value[0] ?? null : value ?? null;
+}
+
+async function WhatsAppDeliveriesModule({
+  companyId,
+  dashboardModule,
+}: {
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("whatsapp_delivery_events")
+    .select("id, whatsapp_message_id, status, status_at, error_code, error_message, whatsapp_numbers(label)")
+    .eq("company_id", companyId)
+    .order("status_at", { ascending: false })
+    .limit(100);
+  const deliveries = data ?? [];
+  const counts = Object.fromEntries(
+    ["sent", "delivered", "read", "failed"].map((status) => [
+      status,
+      deliveries.filter((delivery) => delivery.status === status).length,
+    ])
+  );
+  const labels: Record<string, string> = {
+    sent: "Enviado",
+    delivered: "Entregado",
+    read: "Leído",
+    failed: "Fallido",
+  };
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Canal operativo</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <section className="webhook-summary delivery-summary" aria-label="Resumen de entregas">
+        <article><Send aria-hidden="true" /><span>Enviados</span><strong>{counts.sent}</strong></article>
+        <article><CheckCheck aria-hidden="true" /><span>Entregados</span><strong>{counts.delivered}</strong></article>
+        <article><Eye aria-hidden="true" /><span>Leídos</span><strong>{counts.read}</strong></article>
+        <article><AlertTriangle aria-hidden="true" /><span>Fallidos</span><strong>{counts.failed}</strong></article>
+      </section>
+      <section className="data-panel">
+        {deliveries.length ? (
+          <div className="table-scroll">
+            <table className="data-table webhook-table">
+              <thead><tr><th>Número</th><th>Referencia</th><th>Entrega</th><th>Actualizado</th><th>Error</th></tr></thead>
+              <tbody>
+                {deliveries.map((delivery) => (
+                  <tr key={delivery.id}>
+                    <td>{firstRelation(delivery.whatsapp_numbers)?.label ?? "Sin etiqueta"}</td>
+                    <td><code>{delivery.whatsapp_message_id.slice(-16)}</code></td>
+                    <td><span className={`status-dot delivery-${delivery.status}`}>{labels[delivery.status] ?? delivery.status}</span></td>
+                    <td><time dateTime={delivery.status_at}>{formatDeliveryDate(delivery.status_at)}</time></td>
+                    <td className="webhook-error">{delivery.error_code ? `${delivery.error_code}: ${delivery.error_message ?? "Error de Meta"}` : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state"><CheckCheck aria-hidden="true" size={28} /><h2>Sin entregas registradas</h2><p>Los próximos avisos aparecerán aquí.</p></div>
+        )}
+      </section>
     </div>
   );
 }
