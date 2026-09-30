@@ -901,6 +901,60 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+.notification-table {
+  min-width: 1120px;
+}
+
+.notification-message-cell {
+  min-width: 300px;
+  max-width: 420px;
+}
+
+.notification-message {
+  margin: 7px 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.priority-badge {
+  border-radius: 4px;
+  background: #edf1ef;
+  padding: 3px 6px;
+  color: var(--ink-soft);
+}
+
+.priority-badge.priority-high {
+  background: #fff2d6;
+  color: #805700;
+}
+
+.priority-badge.priority-critical {
+  background: #fde8e7;
+  color: var(--danger);
+}
+
+.notification-secondary {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 .webhook-error {
   max-width: 340px;
   color: var(--muted);
@@ -929,6 +983,11 @@ input:focus-visible {
 .status-dot.delivery-sent {
   background: #e8f0f8;
   color: #315d7d;
+}
+
+.status-dot.delivery-pending {
+  background: #fff6da;
+  color: #806000;
 }
 
 .status-dot.delivery-delivered,

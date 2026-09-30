@@ -39,9 +39,10 @@ Actualizado: 2026-09-30
 - Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
 - Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
-- Monitoreo de entregas WhatsApp (`sent`, `delivered`, `read`, `failed`) sin almacenar destinatarios ni contenido.
+- Monitoreo de entregas WhatsApp (`sent`, `delivered`, `read`, `failed`) con detalle operativo enviado por la aplicacion de origen.
 - HO Seguridad incorporado como cliente con canal de notificaciones, sin asistente, respuestas automaticas ni creacion de leads.
-- Modulo privado de entregas WhatsApp para que cada cliente consulte unicamente sus propios estados.
+- Modulo privado de entregas WhatsApp con texto, supervisor, destinatario, sitio, categoria y prioridad aislados por cliente.
+- API autenticada e idempotente para registrar avisos operativos sin aceptar identificadores de empresa del consumidor.
 - Auditoria persistente y consultable de accesos empresariales y archivo comercial.
 - Server Actions compatibles con Next 16, sin exports runtime no asincronos.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
@@ -92,6 +93,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609300003_backfill_whatsapp_delivery_events.sql`
 - `202609300004_fix_delivery_event_backfill.sql`
 - `202609300005_ho_seguridad_delivery_module.sql`
+- `202609300006_operational_notification_details.sql`
 
 ## Archivos modificados
 
@@ -100,6 +102,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - Panel: `app/(panel)/**`, `components/app-sidebar.tsx`.
 - UI compartida: `components/module-icon.tsx`, `components/stat-card.tsx`, `app/globals.css`.
 - Seguridad y resiliencia webhook: `app/api/webhook/**`, `lib/webhook/**`.
+- Avisos operativos: `app/api/operational-notifications/**`, `lib/operational-notifications.ts`.
 - Base de datos: `supabase/migrations/*.sql`.
 - Configuracion: `.gitignore`.
 
@@ -107,7 +110,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 42 pruebas correctas.
+- `npm test`: 46 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 24 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 25 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.
