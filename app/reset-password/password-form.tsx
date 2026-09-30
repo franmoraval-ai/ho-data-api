@@ -1,6 +1,7 @@
 "use client";
 
-import { LoaderCircle, LockKeyhole, Save } from "lucide-react";
+import { ArrowLeft, LoaderCircle, LockKeyhole, Save } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -79,6 +80,7 @@ export function PasswordForm() {
       <div className="field-group"><label htmlFor="confirmation">Confirmar contraseña</label><div className="input-shell"><LockKeyhole aria-hidden="true" size={18} /><input autoComplete="new-password" id="confirmation" minLength={8} name="confirmation" required type="password" /></div></div>
       {error ? <p aria-live="polite" className="form-error">{error}</p> : null}
       <button className="primary-button" disabled={pending || !ready} type="submit">{pending || !ready ? <LoaderCircle aria-hidden="true" className="spin" size={18} /> : <Save aria-hidden="true" size={18} />}{pending ? "Guardando..." : ready ? "Guardar contraseña" : "Validando enlace..."}</button>
+      {error && !ready ? <Link className="auth-back-link" href="/forgot-password"><ArrowLeft aria-hidden="true" size={16} />Solicitar un enlace nuevo</Link> : null}
     </form>
   );
 }

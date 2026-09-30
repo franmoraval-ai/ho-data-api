@@ -22,7 +22,7 @@ export async function requestPasswordRecovery(
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-    redirectTo: `${protocol}://${host}/reset-password`,
+    redirectTo: `${protocol}://${host}/auth/callback`,
   });
 
   if (error?.code === "over_email_send_rate_limit" || error?.status === 429) {

@@ -5,6 +5,7 @@ Actualizado: 2026-09-30
 ## Completado
 
 - Autenticacion Supabase SSR por cookies con login, logout y proxy de sesion.
+- Recuperacion de contraseña mediante callback PKCE y renovacion clara de enlaces vencidos.
 - Autorizacion servidor mediante membresia activa, empresa, rol y tipo de panel.
 - Panel interno separado del dashboard configurable de cada cliente.
 - Prospectos, pipeline CRM y ficha 360 de clientes.
@@ -106,7 +107,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 41 pruebas correctas.
+- `npm test`: 42 pruebas correctas.
 - `npm run typecheck`: correcto.
 - `supabase migration list`: 24 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.
