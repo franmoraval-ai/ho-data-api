@@ -77,3 +77,33 @@ test("webhook retries resume duplicate incoming messages", async () => {
   assert.match(route, /context\.replyMessageId/);
   assert.match(route, /markWebhookReplySent/);
 });
+
+test("delivery statuses are stored without entering the commercial flow", async () => {
+  const [route, monitoringMigration, clientMigration, operationsPage] = await Promise.all([
+    readFile("app/api/webhook/route.ts", "utf8"),
+    readFile(
+      "supabase/migrations/202609300001_whatsapp_delivery_monitoring.sql",
+      "utf8"
+    ),
+    readFile(
+      "supabase/migrations/202609300002_ho_seguridad_client_classification.sql",
+      "utf8"
+    ),
+    readFile("app/(panel)/webhooks/page.tsx", "utf8"),
+  ]);
+
+  assert.match(route, /value\?\.statuses \?\? \[\]/);
+  assert.match(route, /rpc\/record_whatsapp_delivery_status/);
+  assert.match(route, /whatsappNumbers\[0\]\.mode === "notifications"/);
+  assert.match(monitoringMigration, /create table public\.whatsapp_delivery_events/);
+  assert.match(monitoringMigration, /on conflict \(whatsapp_message_id\) do update/);
+  assert.match(monitoringMigration, /excluded\.status_at > public\.whatsapp_delivery_events\.status_at/);
+  assert.match(monitoringMigration, /'1277605688775376'/);
+  assert.match(monitoringMigration, /'notifications'/);
+  assert.doesNotMatch(monitoringMigration, /recipient_id/);
+  assert.match(clientMigration, /is_internal = false/);
+  assert.match(clientMigration, /where slug = 'ho-seguridad'/);
+  assert.match(operationsPage, /from\("whatsapp_delivery_events"\)/);
+  assert.match(operationsPage, /Entregas de WhatsApp/);
+  assert.doesNotMatch(operationsPage, /recipient_id/);
+});

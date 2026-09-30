@@ -1,6 +1,6 @@
 # HO Data - Estado de desarrollo
 
-Actualizado: 2026-09-29
+Actualizado: 2026-09-30
 
 ## Completado
 
@@ -38,6 +38,8 @@ Actualizado: 2026-09-29
 - Reanudacion de intentos parciales con checkpoint de la respuesta WhatsApp enviada.
 - Retry de webhooks bloqueados mediante cron protegido por `CRON_SECRET`.
 - Consola interna de webhooks con estado, errores y reintento manual para roles de gestion.
+- Monitoreo de entregas WhatsApp (`sent`, `delivered`, `read`, `failed`) sin almacenar destinatarios ni contenido.
+- HO Seguridad incorporado como cliente con canal de notificaciones, sin asistente, respuestas automaticas ni creacion de leads.
 - Auditoria persistente y consultable de accesos empresariales y archivo comercial.
 - Server Actions compatibles con Next 16, sin exports runtime no asincronos.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
@@ -83,6 +85,8 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 - `202609290009_company_lifecycle_management.sql`
 - `202609290010_notification_deletion.sql`
 - `202609290011_contact_permanent_deletion.sql`
+- `202609300001_whatsapp_delivery_monitoring.sql`
+- `202609300002_ho_seguridad_client_classification.sql`
 
 ## Archivos modificados
 
@@ -98,7 +102,7 @@ Ninguna. Las siguientes migraciones estan aplicadas en el proyecto Supabase vinc
 
 - `npm run lint`: correcto.
 - `npm run build`: correcto; 23/23 paginas generadas.
-- `npm test`: 39 pruebas correctas.
+- `npm test`: 40 pruebas correctas.
 - `npm run typecheck`: correcto.
-- `supabase migration list`: 19 migraciones locales y remotas sincronizadas.
+- `supabase migration list`: 21 migraciones locales y remotas sincronizadas.
 - `supabase db push --dry-run`: ejecutar antes de cualquier migracion futura.

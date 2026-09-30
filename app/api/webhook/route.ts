@@ -28,11 +28,24 @@ type WhatsAppMessage = {
   document?: { caption?: string };
 };
 
+type WhatsAppStatus = {
+  id?: string;
+  status?: string;
+  timestamp?: string;
+  errors?: Array<{
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }>;
+};
+
 type WhatsAppWebhookBody = {
   entry?: Array<{
     changes?: Array<{
       value?: {
         messages?: WhatsAppMessage[];
+        statuses?: WhatsAppStatus[];
         metadata?: {
           phone_number_id?: string;
         };
@@ -481,7 +494,9 @@ async function processWebhook(
     const message: WhatsAppMessage | undefined =
       value?.messages?.[0];
 
-    if (!message?.id || !message.from) {
+    const statuses = value?.statuses ?? [];
+
+    if ((!message?.id || !message.from) && statuses.length === 0) {
       return Response.json(
         {
           received: true,
@@ -492,8 +507,8 @@ async function processWebhook(
     }
 
     console.log("Evento recibido de WhatsApp", {
-      messageId: message.id,
-      type: message.type ?? "unknown",
+      messageId: message?.id ?? statuses[0]?.id,
+      type: message?.type ?? "status",
     });
 
     const supabaseUrl =
@@ -547,6 +562,70 @@ async function processWebhook(
           ignored: true,
           reason: "phone_number_id missing",
         },
+        { status: 200 }
+      );
+    }
+
+    if (statuses.length > 0) {
+      let recordedStatuses = 0;
+
+      for (const status of statuses) {
+        if (!status.id || !status.status || !status.timestamp) {
+          continue;
+        }
+
+        const statusAt = new Date(Number(status.timestamp) * 1000);
+        if (Number.isNaN(statusAt.getTime())) {
+          continue;
+        }
+
+        const deliveryError = status.errors?.[0];
+        const deliveryResponse = await fetch(
+          `${supabaseUrl}/rest/v1/rpc/record_whatsapp_delivery_status`,
+          {
+            method: "POST",
+            headers: supabaseHeaders,
+            body: JSON.stringify({
+              target_phone_number_id: incomingPhoneNumberId,
+              target_message_id: status.id,
+              target_status: status.status,
+              target_status_at: statusAt.toISOString(),
+              target_error_code: deliveryError?.code ?? null,
+              target_error_message:
+                deliveryError?.message ??
+                deliveryError?.title ??
+                deliveryError?.error_data?.details ??
+                null,
+            }),
+          }
+        );
+
+        if (!deliveryResponse.ok) {
+          console.error(
+            "Error guardando estado de entrega:",
+            await deliveryResponse.text()
+          );
+
+          return Response.json(
+            { received: false, error: "Delivery status save failed" },
+            { status: 500 }
+          );
+        }
+
+        if ((await deliveryResponse.json()) === true) {
+          recordedStatuses += 1;
+        }
+      }
+
+      return Response.json(
+        { received: true, delivery_statuses: recordedStatuses },
+        { status: 200 }
+      );
+    }
+
+    if (!message?.id || !message.from) {
+      return Response.json(
+        { received: true, ignored: true },
         { status: 200 }
       );
     }
@@ -605,7 +684,7 @@ async function processWebhook(
             incomingPhoneNumberId
           )}` +
           `&active=eq.true` +
-          `&select=id,company_id,assistant_id` +
+          `&select=id,company_id,assistant_id,mode` +
           `&limit=1`,
         {
           headers: supabaseHeaders,
@@ -653,6 +732,17 @@ async function processWebhook(
 
     const assistantId =
       whatsappNumbers[0].assistant_id;
+
+    if (whatsappNumbers[0].mode === "notifications") {
+      return Response.json(
+        {
+          received: true,
+          ignored: true,
+          reason: "notification channel inbound message",
+        },
+        { status: 200 }
+      );
+    }
 
     // ==================================================
     // 2. CARGAR ASISTENTE
