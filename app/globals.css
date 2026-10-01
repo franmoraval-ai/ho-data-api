@@ -83,6 +83,74 @@ input:focus-visible {
   text-transform: uppercase;
 }
 
+.legal-page {
+  width: min(100% - 32px, 920px);
+  margin: 0 auto;
+  padding: 28px 0 56px;
+}
+
+.legal-header,
+.legal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.legal-header {
+  border-bottom: 1px solid var(--line);
+  padding: 0 4px 24px;
+}
+
+.legal-header a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.legal-header > span,
+.legal-footer {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.legal-document {
+  margin: 24px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: clamp(24px, 5vw, 52px);
+}
+
+.legal-document h1 {
+  margin: 0 0 20px;
+  font-size: clamp(30px, 5vw, 44px);
+  letter-spacing: 0;
+}
+
+.legal-document h2 {
+  margin: 30px 0 10px;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+
+.legal-document p,
+.legal-document li {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.legal-document a,
+.legal-footer a {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.legal-footer {
+  justify-content: flex-start;
+  padding: 0 4px;
+}
+
 .login-page {
   display: grid;
   min-height: 100vh;
@@ -1301,6 +1369,7 @@ input:focus-visible {
   font-size: 12px;
   font-weight: 750;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .save-button:disabled {
@@ -1311,6 +1380,71 @@ input:focus-visible {
 .whatsapp-configuration {
   display: grid;
   gap: 22px;
+}
+
+.whatsapp-section-heading {
+  align-items: center;
+}
+
+.section-heading > a.save-button {
+  color: white;
+}
+
+.compact-page-stack {
+  width: min(100%, 900px);
+}
+
+.new-client-form {
+  display: grid;
+  gap: 26px;
+}
+
+.new-client-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.new-client-fields label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.new-client-fields input,
+.new-client-fields textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fafcfb;
+  padding: 11px 12px;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.new-client-name,
+.new-client-notes {
+  grid-column: 1 / -1;
+}
+
+.new-client-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+@media (max-width: 620px) {
+  .new-client-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .new-client-name,
+  .new-client-notes {
+    grid-column: auto;
+  }
 }
 
 .whatsapp-number-form {

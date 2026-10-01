@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, KeyRound, Power, Save } from "lucide-react";
+import { Cable, Copy, KeyRound, Power, Save } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import {
@@ -25,22 +25,48 @@ type WhatsAppNumber = {
 
 type WhatsAppConfiguratorProps = {
   companyId: string;
+  connectionStatus?: string;
+  embeddedSignupEnabled: boolean;
   numbers: WhatsAppNumber[];
 };
 
 const initialState: WhatsAppIntegrationState = {};
 
-export function WhatsAppConfigurator({ companyId, numbers }: WhatsAppConfiguratorProps) {
+export function WhatsAppConfigurator({
+  companyId,
+  connectionStatus,
+  embeddedSignupEnabled,
+  numbers,
+}: WhatsAppConfiguratorProps) {
   const [state, action, pending] = useActionState(saveWhatsAppNumber, initialState);
+  const connectionMessages: Record<string, WhatsAppIntegrationState> = {
+    connected: { success: "Cuenta de WhatsApp conectada." },
+    cancelled: { error: "La conexión con Meta fue cancelada." },
+    "oauth-error": { error: "Meta rechazó el inicio de sesión. Revisa la configuración OAuth." },
+    "no-assets": { error: "Meta no devolvió cuentas de WhatsApp autorizadas." },
+    error: { error: "No fue posible completar la conexión con Meta." },
+  };
 
   return (
     <section className="content-panel whatsapp-configuration" id="whatsapp-configuration">
-      <div className="section-heading">
+      <div className="section-heading whatsapp-section-heading">
         <div>
           <p className="eyebrow">Canal operativo</p>
           <h2>WhatsApp Business</h2>
         </div>
+        {embeddedSignupEnabled ? (
+          <a
+            className="save-button"
+            href={`/api/meta/embedded-signup/start?company_id=${encodeURIComponent(companyId)}`}
+          >
+            <Cable aria-hidden="true" size={17} />
+            Conectar cuenta Meta
+          </a>
+        ) : null}
       </div>
+      {connectionStatus && connectionMessages[connectionStatus]
+        ? <StateMessage state={connectionMessages[connectionStatus]} />
+        : null}
 
       <form action={action} className="whatsapp-number-form">
         <input name="company_id" type="hidden" value={companyId} />

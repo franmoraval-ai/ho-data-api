@@ -24,12 +24,19 @@ function formatActivity(value: string | null | undefined) {
   return value ? new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Sin actividad registrada";
 }
 
-export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ whatsapp?: string }>;
+}) {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
   if (!canManageClients(membership)) redirect("/dashboard");
 
   const { id } = await params;
+  const { whatsapp } = await searchParams;
   const supabase = await createClient();
   const admin = createAdminClient();
   const { data: client } = await supabase
@@ -150,7 +157,18 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <div className="alert-summary"><strong>{notifications.count ?? 0}</strong><span>alertas registradas</span></div>
         </div>
       </section>
-      <WhatsAppConfigurator companyId={id} numbers={whatsappNumbers} />
+      <WhatsAppConfigurator
+        companyId={id}
+        connectionStatus={whatsapp}
+        embeddedSignupEnabled={Boolean(
+          process.env.META_APP_ID &&
+          process.env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
+          process.env.META_EMBEDDED_SIGNUP_REDIRECT_URI &&
+          process.env.META_OAUTH_STATE_SECRET &&
+          process.env.META_TOKEN_ENCRYPTION_KEY
+        )}
+        numbers={whatsappNumbers}
+      />
       <DashboardConfigurator companyId={id} modules={modules} products={products} />
     </div>
   );

@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, ArrowUpRight, Building2 } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, Building2, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -43,7 +43,7 @@ export default async function ClientsPage({
     <div className="page-stack">
       <header className="page-header">
         <div><p className="eyebrow">Cartera comercial</p><h1>{showEnded ? "Clientes finalizados" : "Clientes"}</h1><p>{showEnded ? "Relaciones comerciales cerradas con su historial conservado." : "Empresas que operan con productos y servicios de HO Data."}</p></div>
-        <div className="page-header-actions"><span className="record-count">{clients?.length ?? 0} empresas</span><Link className="archive-toggle" href={showEnded ? "/clients" : "/clients?ended=true"}>{showEnded ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showEnded ? "Volver a cartera" : "Ver finalizados"}</Link></div>
+        <div className="page-header-actions"><span className="record-count">{clients?.length ?? 0} empresas</span>{!showEnded ? <Link className="save-button" href="/clients/new"><Plus aria-hidden="true" size={16} />Nuevo cliente</Link> : null}<Link className="archive-toggle" href={showEnded ? "/clients" : "/clients?ended=true"}>{showEnded ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showEnded ? "Volver a cartera" : "Ver finalizados"}</Link></div>
       </header>
       <section className="data-panel">
         {clients?.length ? (

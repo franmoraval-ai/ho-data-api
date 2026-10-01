@@ -560,6 +560,8 @@ async function processWebhook(
       value?.metadata?.phone_number_id;
 
     if (!incomingPhoneNumberId) {
+      console.warn("Webhook ignorado: phone_number_id ausente");
+
       return Response.json(
         {
           received: true,
@@ -668,6 +670,10 @@ async function processWebhook(
       duplicateRows.length > 0 &&
       !context.isRetry
     ) {
+      console.warn("Webhook ignorado: mensaje duplicado", {
+        messageId: message.id,
+      });
+
       return Response.json(
         {
           received: true,
@@ -718,6 +724,10 @@ async function processWebhook(
       !Array.isArray(whatsappNumbers) ||
       whatsappNumbers.length === 0
     ) {
+      console.warn("Webhook ignorado: número no registrado", {
+        phoneNumberId: incomingPhoneNumberId,
+      });
+
       return Response.json(
         {
           received: true,
@@ -738,6 +748,11 @@ async function processWebhook(
       whatsappNumbers[0].assistant_id;
 
     if (whatsappNumbers[0].mode === "notifications") {
+      console.warn("Webhook ignorado: canal de notificaciones", {
+        phoneNumberId: incomingPhoneNumberId,
+        companyId,
+      });
+
       return Response.json(
         {
           received: true,
@@ -1357,6 +1372,12 @@ if (!conversationId) {
       Array.isArray(insertedRows) &&
       insertedRows.length === 0
     ) {
+      console.warn("Mensaje entrante no insertado: duplicado", {
+        messageId: message.id,
+        companyId,
+        conversationId,
+      });
+
       return Response.json(
         {
           received: true,
@@ -1975,6 +1996,11 @@ Revisar este lead en HO Data.`;
     // ==================================================
 
     if (!whatsappToken && !context.replyMessageId) {
+      console.warn("Respuesta de WhatsApp omitida: token ausente", {
+        phoneNumberId: incomingPhoneNumberId,
+        companyId,
+      });
+
       return Response.json(
         {
           received: true,
@@ -2043,7 +2069,20 @@ Revisar este lead en HO Data.`;
         outboundMessageId = sendResult.messages[0]?.id;
       }
 
+      if (!outboundMessageId) {
+        console.warn("Meta aceptó la respuesta sin devolver message ID", {
+          phoneNumberId: incomingPhoneNumberId,
+          companyId,
+        });
+      }
+
       if (outboundMessageId) {
+        console.log("Respuesta enviada por WhatsApp", {
+          phoneNumberId: incomingPhoneNumberId,
+          companyId,
+          messageId: outboundMessageId,
+        });
+
         await markWebhookReplySent(
           context.eventKey,
           outboundMessageId
