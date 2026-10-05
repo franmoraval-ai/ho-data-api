@@ -56,8 +56,14 @@ export async function inviteCompanyUser(
   let createdUser = !invitationError && Boolean(userId);
 
   if (invitationError) {
-    const { data: usersPage } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    userId = usersPage.users.find((user) => user.email?.toLowerCase() === normalizedEmail)?.id ?? null;
+    let page = 1;
+    while (!userId) {
+      const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (usersError) break;
+      userId = usersPage.users.find((user) => user.email?.toLowerCase() === normalizedEmail)?.id ?? null;
+      if (userId || usersPage.nextPage === null) break;
+      page = usersPage.nextPage;
+    }
     createdUser = false;
   }
 
@@ -76,7 +82,7 @@ export async function inviteCompanyUser(
   }
 
   revalidatePath("/settings/users");
-  return { success: "Invitación enviada y acceso configurado." };
+  return { success: createdUser ? "Invitación enviada y acceso configurado." : "Acceso configurado para el usuario existente." };
 }
 
 export async function updateCompanyUser(

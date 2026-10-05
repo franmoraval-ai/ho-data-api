@@ -26,3 +26,20 @@ test("notification deletion requires explicit confirmation", async () => {
   assert.match(button, /eliminará definitivamente/);
   assert.match(button, /deleteNotification/);
 });
+
+test("notification history supports search and actionable status filters", async () => {
+  const [history, page] = await Promise.all([
+    readFile("app/(panel)/notifications/notification-history.tsx", "utf8"),
+    readFile("app/(panel)/notifications/page.tsx", "utf8"),
+  ]);
+
+  assert.match(history, /normalize\("NFD"\)/);
+  assert.match(history, /notification\.status === "sent"/);
+  assert.match(history, /Requieren atención/);
+  assert.match(history, /sent: "Enviada"/);
+  assert.match(history, /failed: "Fallida"/);
+  assert.match(history, /setStatusFilter\("all"\)/);
+  assert.match(history, /canDelete \? <DeleteNotificationButton/);
+  assert.match(page, /<NotificationHistory/);
+  assert.match(page, /canDelete=\{canManageUsers\(membership\.role\)\}/);
+});

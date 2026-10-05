@@ -1,8 +1,9 @@
-import { ArrowUpRight, Check, ScrollText, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
+import { ArrowUpRight, Check, Landmark, LayoutDashboard, ScrollText, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership, type Role } from "@/lib/auth";
+import { canManageClientPortfolio } from "@/lib/permissions";
 
 const roleLabels: Record<Role, string> = {
   owner: "Propietario",
@@ -26,6 +27,8 @@ export default async function SettingsPage() {
   if (!membership) {
     redirect("/login");
   }
+  const canManageCatalog = canManageClientPortfolio(membership.role, membership.isInternal);
+  const canManageAccess = ["owner", "admin"].includes(membership.role);
 
   return (
     <div className="page-stack">
@@ -94,18 +97,28 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      {["owner", "admin"].includes(membership.role) ? (
+      {canManageAccess || canManageCatalog ? (
         <div className="settings-access-grid">
-          <Link className="settings-access-link" href="/settings/users">
+          {canManageAccess ? <Link className="settings-access-link" href="/settings/users">
             <span className="metric-icon"><UsersRound aria-hidden="true" size={21} /></span>
             <span><strong>Directorio de usuarios</strong><small>Consulta miembros, roles y estado de acceso.</small></span>
             <ArrowUpRight aria-hidden="true" size={18} />
-          </Link>
-          <Link className="settings-access-link" href="/settings/audit">
+          </Link> : null}
+          {canManageAccess ? <Link className="settings-access-link" href="/settings/audit">
             <span className="metric-icon"><ScrollText aria-hidden="true" size={21} /></span>
             <span><strong>Historial de auditoría</strong><small>Revisa invitaciones y cambios de acceso.</small></span>
             <ArrowUpRight aria-hidden="true" size={18} />
-          </Link>
+          </Link> : null}
+          {["owner", "admin", "manager"].includes(membership.role) ? <Link className="settings-access-link" href="/settings/sinpe">
+            <span className="metric-icon"><Landmark aria-hidden="true" size={21} /></span>
+            <span><strong>Correos SINPE</strong><small>Conecta el buzón que recibe comprobantes.</small></span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </Link> : null}
+          {canManageCatalog ? <Link className="settings-access-link" href="/settings/modules">
+            <span className="metric-icon"><LayoutDashboard aria-hidden="true" size={21} /></span>
+            <span><strong>Catálogo de módulos</strong><small>Controla su disponibilidad global.</small></span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </Link> : null}
         </div>
       ) : null}
     </div>

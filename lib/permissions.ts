@@ -23,3 +23,7 @@ export function canEditLeads(role: ApplicationRole) {
 export function canManageHr(role: ApplicationRole) {
   return ["owner", "admin", "manager"].includes(role);
 }
+
+export function canManageCases(role: ApplicationRole) {
+  return ["owner", "admin", "manager", "agent"].includes(role);
+}

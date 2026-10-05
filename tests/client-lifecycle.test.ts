@@ -28,3 +28,36 @@ test("the client portfolio separates current and finalized companies", async () 
   assert.match(detailPage, /setCompanyLifecycle/);
   assert.match(detailPage, /value="churned"/);
 });
+
+test("client profile updates are authorized, scoped, and audited", async () => {
+  const [actions, editor, detailPage] = await Promise.all([
+    readFile("app/(panel)/clients/[id]/actions.ts", "utf8"),
+    readFile("app/(panel)/clients/[id]/client-profile-editor.tsx", "utf8"),
+    readFile("app/(panel)/clients/[id]/page.tsx", "utf8"),
+  ]);
+
+  assert.match(actions, /saveClientProfile/);
+  assert.match(actions, /authorizeCompany\(formData\.get\("company_id"\)\)/);
+  assert.match(actions, /\.from\("companies"\)[\s\S]*\.eq\("id", authorization\.companyId\)[\s\S]*\.eq\("is_internal", false\)/);
+  assert.match(actions, /action: "company\.profile_updated"/);
+  assert.match(actions, /nextRenewalAt < startedAt/);
+  assert.match(editor, /useActionState\(saveClientProfile/);
+  assert.match(editor, /aria-live="polite"/);
+  assert.match(detailPage, /<ClientProfileEditor/);
+});
+
+test("client portfolio supports search and renewal prioritization", async () => {
+  const [portfolio, page] = await Promise.all([
+    readFile("app/(panel)/clients/client-portfolio.tsx", "utf8"),
+    readFile("app/(panel)/clients/page.tsx", "utf8"),
+  ]);
+
+  assert.match(portfolio, /30 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(portfolio, /normalize\("NFD"\)/);
+  assert.match(portfolio, /if \(ended \|\| !client\.next_renewal_at\) return null/);
+  assert.match(portfolio, /Renovación en 30 días/);
+  assert.match(portfolio, /renewalStatus === "overdue" \? "Vencida" : "Próxima"/);
+  assert.match(portfolio, /setRenewalOnly\(false\)/);
+  assert.match(page, /<ClientPortfolio/);
+  assert.match(page, /referenceDate=\{new Date\(\)\.toISOString\(\)\}/);
+});

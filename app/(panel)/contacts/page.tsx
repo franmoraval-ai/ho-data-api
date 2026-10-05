@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, ContactRound, RotateCcw } from "lucide-react";
+import { Archive, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -6,8 +6,7 @@ import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { DeleteContactButton } from "./delete-contact-button";
-import { setContactArchived } from "./actions";
+import { ContactDirectory, type ContactDirectoryItem } from "./contact-directory";
 
 export default async function ContactsPage({
   searchParams,
@@ -55,37 +54,7 @@ export default async function ContactsPage({
         </div>
       </header>
 
-      <section className="data-panel">
-        {contacts?.length ? (
-          <div className="contact-grid">
-            {contacts.map((contact) => (
-              <article className="contact-row" key={contact.id}>
-                <span className="contact-avatar" aria-hidden="true">
-                  {(contact.name ?? contact.phone_number ?? "C").charAt(0).toUpperCase()}
-                </span>
-                <div>
-                  <strong>{contact.name ?? "Sin nombre"}</strong>
-                  <span>{contact.phone_number ?? "Sin teléfono"}</span>
-                </div>
-                <div className="contact-row-actions">
-                  <form action={setContactArchived}>
-                    <input name="contact_id" type="hidden" value={contact.id} />
-                    <input name="archived" type="hidden" value={String(!showArchived)} />
-                    <button className="icon-action danger" title={showArchived ? "Restaurar contacto" : "Archivar contacto"} type="submit">{showArchived ? <RotateCcw aria-hidden="true" size={16} /> : <Archive aria-hidden="true" size={16} />}<span className="sr-only">{showArchived ? "Restaurar contacto" : "Archivar contacto"}</span></button>
-                  </form>
-                  {showArchived && canManageUsers(membership.role) ? <DeleteContactButton contactId={contact.id} /> : null}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <ContactRound aria-hidden="true" size={28} />
-            <h2>No hay contactos</h2>
-            <p>Los contactos de WhatsApp aparecerán aquí.</p>
-          </div>
-        )}
-      </section>
+      <ContactDirectory archived={showArchived} canDelete={canManageUsers(membership.role)} contacts={(contacts ?? []) as ContactDirectoryItem[]} />
     </div>
   );
 }

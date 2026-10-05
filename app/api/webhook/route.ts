@@ -1,5 +1,12 @@
 import { after } from "next/server";
 
+import { storeWhatsAppCaseMedia } from "@/lib/cases/whatsapp-media";
+import { ensureWhatsAppCase } from "@/lib/cases/whatsapp-case-service";
+import {
+  getNextWhatsAppCaseRequirement,
+  isValidSinpeReceiptMessage,
+} from "@/lib/cases/whatsapp-intake";
+import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
 import {
   claimPendingWebhookEvents,
   claimWebhookEvent,
@@ -25,8 +32,8 @@ type WhatsAppMessage = {
     button_reply?: { title?: string };
     list_reply?: { title?: string };
   };
-  image?: { caption?: string };
-  document?: { caption?: string };
+  image?: { id?: string; caption?: string; mime_type?: string };
+  document?: { id?: string; caption?: string; filename?: string; mime_type?: string };
 };
 
 type WhatsAppStatus = {
@@ -521,9 +528,6 @@ async function processWebhook(
     const supabaseSecretKey =
       process.env.SUPABASE_SECRET_KEY;
 
-    const whatsappToken =
-      process.env.WHATSAPP_ACCESS_TOKEN;
-
     const apiVersion =
       process.env.WHATSAPP_API_VERSION ??
       "v26.0";
@@ -694,7 +698,7 @@ async function processWebhook(
             incomingPhoneNumberId
           )}` +
           `&active=eq.true` +
-          `&select=id,company_id,assistant_id,mode` +
+          `&select=id,company_id,assistant_id,mode,waba_id` +
           `&limit=1`,
         {
           headers: supabaseHeaders,
@@ -747,6 +751,9 @@ async function processWebhook(
     const assistantId =
       whatsappNumbers[0].assistant_id;
 
+    const wabaId =
+      whatsappNumbers[0].waba_id;
+
     if (whatsappNumbers[0].mode === "notifications") {
       console.warn("Webhook ignorado: canal de notificaciones", {
         phoneNumberId: incomingPhoneNumberId,
@@ -762,6 +769,17 @@ async function processWebhook(
         { status: 200 }
       );
     }
+
+    const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+    const whatsappToken = wabaId && encryptionKey
+      ? await getMetaIntegrationAccessToken({
+          companyId,
+          encryptionKey,
+          headers: supabaseHeaders,
+          supabaseUrl,
+          wabaId,
+        })
+      : null;
 
     // ==================================================
     // 2. CARGAR ASISTENTE
@@ -889,7 +907,7 @@ const activeConversationResponse =
         whatsappNumberDatabaseId
       )}` +
       `&is_active=eq.true` +
-      `&select=id,topic,status,created_at` +
+      `&select=id,topic,status,automation_paused,created_at` +
       `&order=created_at.desc` +
       `&limit=1`,
     {
@@ -917,6 +935,9 @@ const activeConversations =
 
 let conversationId: string | null =
   activeConversations?.[0]?.id ?? null;
+
+let automationPaused =
+  activeConversations?.[0]?.automation_paused === true;
 
 const currentTopic =
   activeConversations?.[0]?.topic ?? null;
@@ -1199,6 +1220,7 @@ if (
   }
 
   conversationId = null;
+  automationPaused = false;
 
   console.log(
     "Nuevo tema detectado. Conversación anterior cerrada."
@@ -1387,6 +1409,127 @@ if (!conversationId) {
       );
     }
 
+    const caseFile = await ensureWhatsAppCase({
+      applicantName: contactName,
+      applicantPhone: message.from,
+      companyId,
+      contactId,
+      conversationId,
+      hasMedia: message.type === "document" || message.type === "image",
+      headers: supabaseHeaders,
+      incomingText,
+      supabaseUrl,
+    });
+
+    let mediaProgressReply: string | null = null;
+    const incomingMedia = message.document ?? message.image;
+    if (caseFile && incomingMedia?.id) {
+      const expectedRequirement = getNextWhatsAppCaseRequirement(caseFile.requirements);
+      const requiresSinpeReceipt =
+        expectedRequirement?.requirement_key === "comprobante_pago_sinpe";
+      if (requiresSinpeReceipt && !isValidSinpeReceiptMessage(message.type)) {
+        mediaProgressReply =
+          "Para continuar con el trámite, primero envíe como imagen la captura del depósito SINPE por ₡35.000.";
+      } else if (!whatsappToken) {
+        console.error("Documento de WhatsApp no almacenado: credencial tenant ausente", {
+          companyId,
+          conversationId,
+        });
+      } else {
+        try {
+          await storeWhatsAppCaseMedia({
+            accessToken: whatsappToken,
+            apiVersion,
+            caseFileId: caseFile.id,
+            companyId,
+            fileName: message.document?.filename,
+            headers: supabaseHeaders,
+            mediaId: incomingMedia.id,
+            requirementId: expectedRequirement?.id,
+            supabaseUrl,
+            whatsappMessageId: message.id,
+          });
+          if (expectedRequirement) expectedRequirement.status = "received";
+
+          if (
+            expectedRequirement?.requirement_key === "cedula_frente" &&
+            message.document?.mime_type === "application/pdf"
+          ) {
+            const reverseRequirement = caseFile.requirements.find(
+              (requirement) => requirement.requirement_key === "cedula_reverso"
+            );
+            if (reverseRequirement) {
+              const reverseResponse = await fetch(
+                `${supabaseUrl}/rest/v1/case_requirements` +
+                  `?id=eq.${encodeURIComponent(reverseRequirement.id)}` +
+                  `&company_id=eq.${encodeURIComponent(companyId)}` +
+                  `&case_file_id=eq.${encodeURIComponent(caseFile.id)}`,
+                {
+                  method: "PATCH",
+                  headers: { ...supabaseHeaders, Prefer: "return=minimal" },
+                  body: JSON.stringify({
+                    status: "received",
+                    review_note: "Cédula recibida en un solo PDF para validar ambas caras.",
+                    received_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                  }),
+                }
+              );
+              if (reverseResponse.ok) reverseRequirement.status = "received";
+            }
+          }
+
+          const nextRequirement = getNextWhatsAppCaseRequirement(caseFile.requirements);
+          if (caseFile.requirements.every(
+            (requirement) => !requirement.required || requirement.status !== "missing"
+          )) {
+            if (caseFile.status === "ready_to_submit") {
+              mediaProgressReply = `Recibimos ${expectedRequirement?.label ?? "el comprobante"}. El depósito queda pendiente de validación humana y el expediente se mantiene para tramitar.`;
+            } else {
+              const readyResponse = await fetch(
+                `${supabaseUrl}/rest/v1/case_files` +
+                  `?id=eq.${encodeURIComponent(caseFile.id)}` +
+                  `&company_id=eq.${encodeURIComponent(companyId)}`,
+                {
+                  method: "PATCH",
+                  headers: { ...supabaseHeaders, Prefer: "return=minimal" },
+                  body: JSON.stringify({
+                    status: "ready_for_review",
+                    updated_at: new Date().toISOString(),
+                  }),
+                }
+              );
+              if (readyResponse.ok) {
+                caseFile.status = "ready_for_review";
+                mediaProgressReply = `Recibimos ${expectedRequirement?.label ?? "el documento"}. El expediente está completo y pendiente de revisión.`;
+              }
+            }
+          } else if (expectedRequirement && nextRequirement) {
+            mediaProgressReply = `Recibimos ${expectedRequirement.label}. Ahora envíe ${nextRequirement.label}.`;
+          } else {
+            mediaProgressReply = "Recibimos el documento para revisión.";
+          }
+        } catch (error) {
+          console.error("Documento de WhatsApp no almacenado", {
+            companyId,
+            conversationId,
+            error: error instanceof Error ? error.message : "unknown",
+          });
+        }
+      }
+    }
+
+    if (automationPaused) {
+      console.log("Respuesta automática pausada por intervención humana", {
+        companyId,
+        conversationId,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: false, automation_paused: true },
+        { status: 200 }
+      );
+    }
+
     // ==================================================
     // 6. HISTORIAL
     // ==================================================
@@ -1454,7 +1597,15 @@ if (!conversationId) {
     // 8. IA + CALIFICACIÓN DEL LEAD
     // ==================================================
 
-    let replyText = fallbackMessage;
+    const isFirstAssistantReply = !history.some(
+      (item) => item.direction === "outbound"
+    );
+
+    let replyText = mediaProgressReply ?? (
+      isFirstAssistantReply && assistant?.welcome_message
+        ? assistant.welcome_message
+        : fallbackMessage
+    );
 
     let salesResult:
       | SalesAIResult
@@ -1463,7 +1614,9 @@ if (!conversationId) {
     if (
       openAiApiKey &&
       incomingText &&
-      assistant
+      assistant &&
+      !isFirstAssistantReply &&
+      !mediaProgressReply
     ) {
       const aiInput = history
         .filter(
@@ -1485,7 +1638,10 @@ if (!conversationId) {
       const crmInstructions = `
 ${systemPrompt}
 
-Además de responder al prospecto, debes analizar la conversación como asesor comercial de HO Data.
+Contexto del expediente activo:
+${JSON.stringify(caseFile ?? {})}
+
+Además de responder, registra el contexto de la conversación. Si el asistente gestiona trámites de ControlPAS, trata los campos de análisis como metadatos operativos y obedece primero las reglas del asistente.
 
 Información existente del lead:
 ${JSON.stringify(currentLead ?? {})}

@@ -127,6 +127,22 @@ test("delivery statuses are stored without entering the commercial flow", async 
   assert.doesNotMatch(operationsPage, /recipient_id/);
 });
 
+test("webhook operations can isolate failures without widening retry eligibility", async () => {
+  const [table, page] = await Promise.all([
+    readFile("app/(panel)/webhooks/webhook-event-table.tsx", "utf8"),
+    readFile("app/(panel)/webhooks/page.tsx", "utf8"),
+  ]);
+
+  assert.match(table, /normalize\("NFD"\)/);
+  assert.match(table, /event\.event_key/);
+  assert.match(table, /event\.last_error/);
+  assert.match(table, /\["failed", "dead"\]\.includes\(event\.status\)/);
+  assert.match(table, /\["pending", "processing"\]\.includes\(event\.status\)/);
+  assert.match(table, /form action=\{retryWebhookEvent\}/);
+  assert.match(table, /setStatusFilter\("all"\)/);
+  assert.match(page, /<WebhookEventTable/);
+});
+
 test("batched Meta payloads preserve every message and delivery status", () => {
   const events = splitWhatsAppWebhookEvents({
     object: "whatsapp_business_account",
@@ -169,4 +185,19 @@ test("batched Meta payloads preserve every message and delivery status", () => {
     "message-3",
   ]);
   assert.equal(events.filter((event) => event.partitionKey.startsWith("status:")).length, 2);
+});
+
+test("automated replies use the encrypted tenant integration token", async () => {
+  const [route, integrationToken] = await Promise.all([
+    readFile("app/api/webhook/route.ts", "utf8"),
+    readFile("lib/meta/integration-token.ts", "utf8"),
+  ]);
+
+  assert.match(route, /select=id,company_id,assistant_id,mode,waba_id/);
+  assert.match(route, /getMetaIntegrationAccessToken/);
+  assert.doesNotMatch(route, /process\.env\.WHATSAPP_ACCESS_TOKEN/);
+  assert.match(integrationToken, /whatsapp_business_integrations/);
+  assert.match(integrationToken, /company_id=eq/);
+  assert.match(integrationToken, /waba_id=eq/);
+  assert.match(integrationToken, /decryptMetaAccessToken/);
 });

@@ -54,7 +54,11 @@ export default async function LeadsPage({
           <Link className="archive-toggle" href={showArchived ? "/leads" : "/leads?archived=true"}>{showArchived ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showArchived ? "Volver al pipeline" : "Ver archivadas"}</Link>
         </div>
       </header>
-      <PipelineBoard archived={showArchived} leads={(leads ?? []) as PipelineLead[]} />
+      <PipelineBoard
+        archived={showArchived}
+        leads={(leads ?? []) as PipelineLead[]}
+        referenceDate={new Date().toISOString()}
+      />
     </div>
   );
 }

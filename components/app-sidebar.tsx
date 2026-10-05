@@ -7,6 +7,7 @@ import {
   ChartNoAxesCombined,
   Columns3,
   LayoutDashboard,
+  Landmark,
   LogOut,
   MessageSquareText,
   PackageCheck,
@@ -33,6 +34,7 @@ const internalNavigation = [
   { href: "/contacts", label: "Contactos", icon: ContactRound },
   { href: "/analytics", label: "Analítica", icon: ChartNoAxesCombined },
   { href: "/notifications", label: "Notificaciones", icon: BellRing },
+  { href: "/sinpe", label: "SINPE Checker", icon: Landmark },
   {
     href: "/webhooks",
     label: "Webhooks",
@@ -80,6 +82,7 @@ export function AppSidebar({
           icon: null,
           iconName: module.icon,
         })),
+        { href: "/sinpe", label: "SINPE Checker", icon: Landmark, iconName: null },
         { href: "/settings", label: "Ajustes", icon: Settings, iconName: null },
       ];
 

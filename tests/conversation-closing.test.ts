@@ -18,10 +18,119 @@ test("conversation closing preserves history and records an audit event", async 
 });
 
 test("the conversation workspace separates active and closed history", async () => {
-  const page = await readFile("app/(panel)/conversations/page.tsx", "utf8");
+  const [page, deleteButton] = await Promise.all([
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+    readFile("app/(panel)/conversations/delete-conversation-button.tsx", "utf8"),
+  ]);
 
   assert.match(page, /\.eq\("is_active", !showClosed\)/);
   assert.match(page, /closed=true/);
   assert.match(page, /closeConversation/);
   assert.match(page, /Historial de conversaciones/);
+  assert.match(page, /showClosed \? <DeleteConversationButton/);
+  assert.match(deleteButton, /window\.confirm/);
+  assert.match(page, /formatMessageContent\(message\.message_text, message\.message_type\)/);
+  assert.match(page, /image: "Imagen recibida"/);
+  assert.doesNotMatch(page, /message\.message_text \?\? `\[\$\{message\.message_type/);
+});
+
+test("closed conversation deletion is tenant scoped and preserves contacts and cases", async () => {
+  const actions = await readFile("app/(panel)/conversations/actions.ts", "utf8");
+  assert.match(actions, /export async function deleteClosedConversation/);
+  assert.match(actions, /\.eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /\.eq\("is_active", false\)/);
+  assert.match(actions, /from\("messages"\)[\s\S]*\.delete\(\)/);
+  assert.match(actions, /from\("leads"\)[\s\S]*\.delete\(\)/);
+  assert.match(actions, /from\("conversations"\)[\s\S]*\.delete\(\)/);
+  assert.match(actions, /action: "conversation\.deleted"/);
+  assert.doesNotMatch(actions, /from\("contacts"\)\s*\.delete\(\)/);
+  assert.doesNotMatch(actions, /from\("case_files"\)\s*\.delete\(\)/);
+});
+
+test("conversation inbox is searchable without losing active or closed navigation", async () => {
+  const [inbox, page] = await Promise.all([
+    readFile("app/(panel)/conversations/conversation-inbox.tsx", "utf8"),
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+  ]);
+
+  assert.match(inbox, /normalize\("NFD"\)/);
+  assert.match(inbox, /conversation\.contactName/);
+  assert.match(inbox, /conversation\.phoneNumber/);
+  assert.match(inbox, /conversation\.topic/);
+  assert.match(inbox, /closed \? "closed=true&" : ""/);
+  assert.match(inbox, /aria-current=\{active \? "page" : undefined\}/);
+  assert.match(inbox, /Sin coincidencias/);
+  assert.match(page, /<ConversationInbox/);
+  assert.match(page, /selectedId=\{selectedConversation\.id\}/);
+});
+
+test("active conversations identify unanswered and overdue messages", async () => {
+  const [migration, inbox, page] = await Promise.all([
+    readFile("supabase/migrations/202610020011_conversation_attention_summary.sql", "utf8"),
+    readFile("app/(panel)/conversations/conversation-inbox.tsx", "utf8"),
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /distinct on \(message\.conversation_id\)/);
+  assert.match(migration, /message\.company_id = target_company_id/);
+  assert.match(migration, /security invoker/);
+  assert.match(migration, /extract\(epoch from \(current_timestamp - message\.created_at\)\)/);
+  assert.match(page, /last_direction === "inbound"/);
+  assert.match(page, /waitMinutes >= 30/);
+  assert.match(page, /overdue: 0, unanswered: 1, clear: 2/);
+  assert.match(inbox, /Sin respuesta/);
+  assert.match(inbox, /Rezagadas/);
+  assert.match(inbox, /conversation-attention-badge/);
+});
+
+test("manual replies use the tenant credential and persist the Meta message", async () => {
+  const [actions, page, composer] = await Promise.all([
+    readFile("app/(panel)/conversations/actions.ts", "utf8"),
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+    readFile("app/(panel)/conversations/conversation-composer.tsx", "utf8"),
+  ]);
+
+  assert.match(actions, /export async function sendConversationReply/);
+  assert.match(actions, /membership\.companyId, "conversaciones"/);
+  assert.match(actions, /\.eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /whatsappNumber\.mode !== "commercial"/);
+  assert.match(actions, /decryptMetaAccessToken/);
+  assert.match(actions, /graph\.facebook\.com/);
+  assert.match(actions, /direction: "outbound"/);
+  assert.match(actions, /action: "conversation\.reply_sent"/);
+  assert.match(actions, /automation_paused: true/);
+  assert.match(actions, /automation_paused_by: membership\.userId/);
+  assert.doesNotMatch(actions, /WHATSAPP_ACCESS_TOKEN/);
+  assert.match(page, /!showClosed \? <ConversationComposer/);
+  assert.match(composer, /useActionState\(sendConversationReply/);
+  assert.match(composer, /name="message_text"/);
+  assert.match(composer, /maxLength=\{4096\}/);
+});
+
+test("human takeover can resume automation within the same company", async () => {
+  const [actions, page] = await Promise.all([
+    readFile("app/(panel)/conversations/actions.ts", "utf8"),
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+  ]);
+
+  assert.match(actions, /export async function resumeConversationAutomation/);
+  assert.match(actions, /automation_paused: false/);
+  assert.match(actions, /\.eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /action: "conversation\.automation_resumed"/);
+  assert.match(page, /selectedConversation\.automation_paused/);
+  assert.match(page, /Reanudar bot/);
+  assert.match(page, /Bot activo/);
+});
+
+test("the conversation workspace refreshes while the tab is visible", async () => {
+  const [page, liveRefresh] = await Promise.all([
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+    readFile("app/(panel)/conversations/conversation-live-refresh.tsx", "utf8"),
+  ]);
+
+  assert.match(page, /<ConversationLiveRefresh \/>/);
+  assert.match(liveRefresh, /router\.refresh\(\)/);
+  assert.match(liveRefresh, /refreshIntervalMs = 4_000/);
+  assert.match(liveRefresh, /document\.visibilityState !== "visible"/);
+  assert.match(liveRefresh, /clearInterval/);
 });

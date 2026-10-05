@@ -28,3 +28,22 @@ test("the active directory hides archived contacts and incoming messages restore
   assert.match(webhook, /archived_at: null/);
   assert.match(webhook, /archived_by: null/);
 });
+
+test("contact directory supports search and useful ordering without widening permissions", async () => {
+  const [directory, page] = await Promise.all([
+    readFile("app/(panel)/contacts/contact-directory.tsx", "utf8"),
+    readFile("app/(panel)/contacts/page.tsx", "utf8"),
+  ]);
+
+  assert.match(directory, /normalize\("NFD"\)/);
+  assert.match(directory, /Actividad reciente/);
+  assert.match(directory, /Nombre A-Z/);
+  assert.match(directory, /new Date\(second\.updated_at\)/);
+  assert.match(directory, /localeCompare\([\s\S]*"es"\)/);
+  assert.match(directory, /archived && canDelete \? <DeleteContactButton/);
+  assert.match(directory, /action=\{setContactArchived\}/);
+  assert.match(directory, /!archived && !window\.confirm/);
+  assert.match(directory, /Podrás restaurarlo desde el historial/);
+  assert.match(page, /canDelete=\{canManageUsers\(membership\.role\)\}/);
+  assert.match(page, /<ContactDirectory/);
+});

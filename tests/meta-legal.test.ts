@@ -8,7 +8,7 @@ test("Meta legal pages identify the controller and explain WhatsApp data handlin
     readFile("app/terms/page.tsx", "utf8"),
     readFile("app/api/meta/data-deletion/route.ts", "utf8"),
     readFile("app/api/meta/deauthorize/route.ts", "utf8"),
-    readFile("supabase/migrations/202609300012_meta_data_deletion.sql", "utf8"),
+    readFile("supabase/migrations/202609300019_meta_data_deletion.sql", "utf8"),
   ]);
 
   assert.match(privacy, /Los Halcones del Oriente Seguridad Internacional/);

@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  detectAgentModality,
+  detectArmedService,
+  detectWhatsAppCaseProcess,
+  getWhatsAppCaseRequirements,
+  privateSecurityAssistantPrompt,
+  simpleAgentIntakeMessage,
+} from "../lib/cases/whatsapp-intake.ts";
+
+test("case intake classifies the supported operational requests", () => {
+  assert.equal(detectWhatsAppCaseProcess("Quiero inscribir un oficial"), "inscripcion_agente_seguridad");
+  assert.equal(detectWhatsAppCaseProcess("Necesito renovar la credencial"), "renovacion_agente_seguridad");
+  assert.equal(detectWhatsAppCaseProcess("Necesito excluir un agente"), "exclusion_agente_seguridad");
+  assert.equal(detectWhatsAppCaseProcess("Consultar estado del trámite"), "seguimiento_tramite");
+  assert.equal(detectWhatsAppCaseProcess("Hola"), null);
+});
+
+test("official checklists distinguish required and conditional items", () => {
+  const registration = getWhatsAppCaseRequirements("inscripcion_agente_seguridad");
+  const exclusion = getWhatsAppCaseRequirements("exclusion_agente_seguridad");
+
+  assert.ok(registration.some((item) => item.key === "cedula_frente" && item.required));
+  assert.ok(registration.some((item) => item.key === "cedula_reverso" && item.required));
+  assert.ok(registration.some((item) => item.key === "examen_psicologico" && item.required));
+  assert.ok(registration.some((item) => item.key === "antecedentes_penales" && item.required));
+  assert.ok(registration.some((item) => item.key === "titulo_educacion" && item.required));
+  assert.ok(exclusion.some((item) => item.key === "certificacion_ccss" && item.required));
+  assert.ok(exclusion.some((item) => item.key === "credencial_agente" && item.required));
+});
+
+test("the private security prompt prevents impersonation and unsafe collection", () => {
+  assert.match(privateSecurityAssistantPrompt, /recopilar información y documentos/);
+  assert.match(privateSecurityAssistantPrompt, /No eres funcionario ni representante/);
+  assert.match(privateSecurityAssistantPrompt, /Nunca solicites contraseñas/);
+  assert.match(privateSecurityAssistantPrompt, /solicita únicamente los comprobantes faltantes del checklist/);
+  assert.match(privateSecurityAssistantPrompt, /https:\/\/www\.controlpas\.go\.cr/);
+  assert.match(simpleAgentIntakeMessage, /1\. Nombre completo/);
+  assert.match(simpleAgentIntakeMessage, /4\. \*CON ARMA\* o \*SIN ARMA\*/);
+  assert.match(simpleAgentIntakeMessage, /autorización final corresponde al Ministerio/);
+});
+
+test("conversation automation migration supports human takeover", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610020003_conversation_automation_control.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /automation_paused boolean not null default false/);
+  assert.match(migration, /automation_paused_by uuid references auth\.users/);
+  assert.match(migration, /case_files_conversation_status_idx/);
+});
+
+test("the webhook creates one tenant-scoped case and seeds its checklist", async () => {
+  const [route, service] = await Promise.all([
+    readFile("app/api/webhook/route.ts", "utf8"),
+    readFile("lib/cases/whatsapp-case-service.ts", "utf8"),
+  ]);
+
+  assert.match(route, /ensureWhatsAppCase/);
+  assert.match(route, /automationPaused/);
+  assert.match(route, /reply_sent: false, automation_paused: true/);
+  assert.match(route, /isFirstAssistantReply/);
+  assert.match(route, /assistant\?\.welcome_message/);
+  assert.match(service, /company_id=eq/);
+  assert.match(service, /conversation_id=eq/);
+  assert.match(service, /status=not\.in\.\(completed,cancelled\)/);
+  assert.match(service, /existingCases\.find\(\(caseFile\) => caseFile\.status === "ready_to_submit"\)/);
+  assert.match(service, /on_conflict=company_id,case_file_id,requirement_key/);
+  assert.match(service, /source: "whatsapp"/);
+  assert.match(service, /official_sources/);
+  assert.match(service, /requirement_key=in\.\(examen_armas,portacion_vigente\)/);
+  assert.match(service, /status: armedService \? "missing" : "not_applicable"/);
+});
+
+test("WhatsApp documents are validated and stored privately for human review", async () => {
+  const [route, media] = await Promise.all([
+    readFile("app/api/webhook/route.ts", "utf8"),
+    readFile("lib/cases/whatsapp-media.ts", "utf8"),
+  ]);
+
+  assert.match(route, /storeWhatsAppCaseMedia/);
+  assert.match(route, /document\?: \{ id\?: string/);
+  assert.match(media, /maxCaseDocumentBytes/);
+  assert.match(media, /hasValidCaseDocumentSignature/);
+  assert.match(media, /storage\/v1\/object\/case-documents/);
+  assert.match(media, /requirement_id: options\.requirementId \?\? null/);
+  assert.match(media, /source: "whatsapp"/);
+  assert.match(media, /whatsapp_message_id: options\.whatsappMessageId/);
+  assert.match(media, /method: "DELETE"/);
+  assert.match(media, /status: "received"/);
+  assert.match(route, /expectedRequirement\.status = "received"/);
+  assert.match(route, /status: "ready_for_review"/);
+  assert.match(route, /mediaProgressReply/);
+  assert.match(route, /Ahora envíe/);
+  assert.match(route, /Cédula recibida en un solo PDF para validar ambas caras/);
+});
+
+test("Siempre al Día gets only its own private-security assistant and case module", async () => {
+  const migration = (
+    await Promise.all([
+      readFile("supabase/migrations/202610020004_siempre_al_dia_case_assistant.sql", "utf8"),
+      readFile("supabase/migrations/202610020005_siempre_al_dia_agent_intake.sql", "utf8"),
+      readFile("supabase/migrations/202610020007_simplify_agent_intake.sql", "utf8"),
+    ])
+  ).join("\n");
+
+  assert.match(migration, /c4028a87-23ba-444e-8501-98e6d086bf65/);
+  assert.match(migration, /phone_number_id = '1384958634700262'/);
+  assert.match(migration, /No eres funcionario ni representante/);
+  assert.match(migration, /Nunca solicites contraseñas/);
+  assert.match(migration, /una sola pregunta breve a la vez/);
+  assert.match(migration, /module\.slug = 'expedientes'/);
+  assert.match(migration, /security_agent_registration/);
+  assert.match(migration, /inscripción, renovación, exclusión o seguimiento/);
+  assert.match(migration, /1\. Nombre completo/);
+  assert.match(migration, /Si indicó SIN ARMA/);
+  assert.doesNotMatch(migration, /update public\.whatsapp_numbers\s+set[\s\S]*where phone_number_id <>/);
+});
+
+test("obsolete personal-portation test cases are archived without deleting history", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610020006_archive_obsolete_siempre_al_dia_cases.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /c4028a87-23ba-444e-8501-98e6d086bf65/);
+  assert.match(migration, /process_type in/);
+  assert.match(migration, /status = 'cancelled'/);
+  assert.match(migration, /is_active = false/);
+  assert.doesNotMatch(migration, /delete from/);
+});
+
+test("agent intake recognizes the modality before requesting documents", () => {
+  assert.equal(detectAgentModality("Es un oficial de seguridad patrimonial"), "seguridad_patrimonial");
+  assert.equal(detectAgentModality("Custodia y transporte de valores"), "custodia_transporte_valores");
+  assert.equal(detectAgentModality("Trabajará con unidad canina"), "seguridad_canina");
+  assert.equal(detectAgentModality("Aún no sé"), null);
+});
+
+test("agent intake enables firearm documents only when needed", () => {
+  assert.equal(detectArmedService("Voy a trabajar CON ARMA"), true);
+  assert.equal(detectArmedService("El trámite es sin arma"), false);
+  assert.equal(detectArmedService("Es una renovación"), null);
+
+  const requirements = getWhatsAppCaseRequirements("inscripcion_agente_seguridad");
+  assert.ok(requirements.some((item) => item.key === "examen_armas" && !item.required));
+  assert.ok(requirements.some((item) => item.key === "portacion_vigente" && !item.required));
+});
+
+test("expanded document checklist preserves both received ID images", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610020008_expand_agent_document_checklist.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /'cedula_frente'/);
+  assert.match(migration, /'cedula_reverso'/);
+  assert.match(migration, /'antecedentes_penales'/);
+  assert.match(migration, /'titulo_educacion'/);
+  assert.match(migration, /legacy\.requirement_key = 'identificacion'/);
+  assert.match(migration, /legacy\.requirement_key = 'curso_seguridad_privada'/);
+  assert.doesNotMatch(migration, /delete from/);
+});
+
+test("Siempre al Día requires the advance SINPE receipt without resetting existing files", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610020009_require_sinpe_payment_receipt.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /'comprobante_pago_sinpe'/);
+  assert.match(migration, /'Captura del depósito SINPE por ₡35\.000'/);
+  assert.match(migration, /requirement\.position \+ 1/);
+  assert.match(migration, /se paga por adelantado mediante SINPE/);
+  assert.match(migration, /captura debe recibirse como imagen/);
+  assert.doesNotMatch(migration, /delete from/);
+  assert.doesNotMatch(migration, /on conflict[\s\S]*status = excluded\.status/);
+});
+
+test("human review enables payment only when the case is ready to process", async () => {
+  const [migration, actions, route] = await Promise.all([
+    readFile("supabase/migrations/202610020010_review_before_sinpe_payment.sql", "utf8"),
+    readFile("app/(panel)/modules/[slug]/case-actions.ts", "utf8"),
+    readFile("app/api/webhook/route.ts", "utf8"),
+  ]);
+
+  assert.match(migration, /'ready_to_submit'/);
+  assert.match(migration, /No solicites pagos durante la recopilación/);
+  assert.match(migration, /delete from public\.case_requirements/);
+  assert.match(actions, /status === "ready_to_submit"/);
+  assert.match(actions, /Recibe todos los requisitos obligatorios/);
+  assert.match(actions, /\["received", "approved", "not_applicable"\]/);
+  assert.match(actions, /controlPasValidation\?\.status !== "approved"/);
+  assert.match(actions, /Sube una imagen de ControlPAS antes de aprobar/);
+  assert.match(actions, /Debe recibirse una imagen del depósito SINPE antes de aprobar/);
+  assert.match(actions, /paymentRequestMessage/);
+  assert.match(actions, /controlPasApplicantCaption/);
+  assert.match(actions, /\/media/);
+  assert.match(actions, /type: "image"/);
+  assert.match(actions, /Captura de ControlPAS y solicitud de depósito enviadas/);
+  assert.match(actions, /let deliveryConversationId = conversation\.id/);
+  assert.match(actions, /\.eq\("contact_id", contactId\)/);
+  assert.match(actions, /status: "open"/);
+  assert.match(actions, /conversation_id: deliveryConversationId/);
+  assert.match(actions, /caseFile\.status !== "ready_to_submit"/);
+  assert.match(route, /caseFile\.status === "ready_to_submit"/);
+  assert.match(route, /depósito queda pendiente de validación humana/);
+  assert.match(migration, /'validacion_controlpas'/);
+  assert.match(migration, /Nunca solicites validacion_controlpas al cliente/);
+});

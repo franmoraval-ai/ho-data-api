@@ -12,6 +12,7 @@ type MemberDirectoryRow = {
   display_name: string | null;
   role: Role;
   active: boolean;
+  email_confirmed: boolean;
 };
 
 export default async function UsersPage() {

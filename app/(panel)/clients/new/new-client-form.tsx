@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Save } from "lucide-react";
+import { Building2, LayoutDashboard, PackageCheck, Save } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
@@ -8,7 +8,9 @@ import { createClientCompany, type CreateClientState } from "../actions";
 
 const initialState: CreateClientState = {};
 
-export function NewClientForm() {
+type CatalogOption = { id: string; name: string; description: string | null };
+
+export function NewClientForm({ products, modules }: { products: CatalogOption[]; modules: CatalogOption[] }) {
   const [state, action, pending] = useActionState(createClientCompany, initialState);
 
   return (
@@ -23,6 +25,20 @@ export function NewClientForm() {
         <label>Correo<input maxLength={254} name="contact_email" placeholder="contacto@empresa.com" type="email" /></label>
         <label>Teléfono<input maxLength={40} name="contact_phone" placeholder="+506 0000 0000" type="tel" /></label>
         <label className="new-client-notes">Notas<textarea maxLength={4000} name="notes" placeholder="Contexto comercial u operativo" rows={4} /></label>
+      </div>
+      <div className="onboarding-configuration">
+        <fieldset>
+          <legend><PackageCheck aria-hidden="true" size={18} /><span><strong>Productos</strong><small>Contratación inicial</small></span></legend>
+          <div className="onboarding-options">
+            {products.map((product) => <label key={product.id}><input name="product_id" type="checkbox" value={product.id} /><span className="switch-control" aria-hidden="true" /><span><strong>{product.name}</strong><small>{product.description}</small></span></label>)}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend><LayoutDashboard aria-hidden="true" size={18} /><span><strong>Módulos</strong><small>Dashboard inicial</small></span></legend>
+          <div className="onboarding-options">
+            {modules.map((module) => <label key={module.id}><input name="module_id" type="checkbox" value={module.id} /><span className="switch-control" aria-hidden="true" /><span><strong>{module.name}</strong><small>{module.description}</small></span></label>)}
+          </div>
+        </fieldset>
       </div>
       <footer className="configuration-footer">
         <span className={state.error ? "form-message error" : "form-message"}>{state.error ?? ""}</span>

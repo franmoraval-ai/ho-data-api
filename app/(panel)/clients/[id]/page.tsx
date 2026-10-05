@@ -6,6 +6,7 @@ import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { setCompanyLifecycle } from "./actions";
+import { ClientProfileEditor } from "./client-profile-editor";
 import { DashboardConfigurator } from "./dashboard-configurator";
 import { WhatsAppConfigurator } from "./whatsapp-configurator";
 
@@ -62,37 +63,50 @@ export default async function ClientDetailPage({
     notificationIntegrations,
   ] = await Promise.all([
     supabase.from("company_members").select("company_id", { count: "exact", head: true }).eq("company_id", id).eq("active", true),
-    supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active").eq("company_id", id),
+    supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active, mode").eq("company_id", id),
     supabase.from("assistants").select("company_id", { count: "exact", head: true }).eq("company_id", id),
     supabase.from("conversations").select("id, last_message_at", { count: "exact" }).eq("company_id", id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(1),
     supabase.from("notifications").select("company_id", { count: "exact", head: true }).eq("company_id", id),
-    supabase.from("products").select("id, name, description").eq("active", true).order("name"),
-    supabase.from("company_products").select("product_id, status").eq("company_id", id),
-    supabase.from("dashboard_modules").select("id, name, slug, description, icon").eq("active", true).order("name"),
+    supabase.from("products").select("id, name, description, active").order("name"),
+    supabase.from("company_products").select("product_id, status, started_at, ends_at").eq("company_id", id),
+    supabase.from("dashboard_modules").select("id, name, slug, description, icon, active").order("name"),
     supabase.from("company_dashboard_modules").select("dashboard_module_id, enabled, position, config").eq("company_id", id),
     admin.from("whatsapp_notification_integrations").select("whatsapp_number_id, active, key_hint, rotated_at").eq("company_id", id),
   ]);
 
-  const activeProductIds = new Set(
-    companyProducts.data
-      ?.filter((product) => product.status === "active")
-      .map((product) => product.product_id)
+  const productAssignments = new Map(
+    companyProducts.data?.map((product) => [product.product_id, product])
   );
   const moduleAssignments = new Map(
     companyModules.data?.map((module) => [module.dashboard_module_id, module])
   );
-  const products = (productCatalog.data ?? []).map((product) => ({
-    ...product,
-    enabled: activeProductIds.has(product.id),
-  }));
-  const modules = (moduleCatalog.data ?? []).map((module, index) => {
+  const products = (productCatalog.data ?? []).flatMap((product) => {
+    const assignment = productAssignments.get(product.id);
+    if (!product.active && !assignment) return [];
+    return [{
+      id: product.id,
+      name: product.name,
+      description: product.description,
+      catalogActive: product.active,
+      status: assignment?.status ?? "paused",
+      startedAt: assignment?.started_at ?? null,
+      endsAt: assignment?.ends_at ?? null,
+    }];
+  });
+  const modules = (moduleCatalog.data ?? []).flatMap((module, index) => {
     const assignment = moduleAssignments.get(module.id);
-    return {
-      ...module,
+    if (!module.active && !assignment) return [];
+    return [{
+      id: module.id,
+      name: module.name,
+      slug: module.slug,
+      description: module.description,
+      icon: module.icon,
+      catalogActive: module.active,
       enabled: assignment?.enabled ?? false,
       position: assignment?.position ?? index,
       config: (assignment?.config ?? {}) as Record<string, unknown>,
-    };
+    }];
   }).sort((first, second) => first.position - second.position);
   const integrationByNumber = new Map(
     (notificationIntegrations.data ?? []).map((integration) => [
@@ -108,6 +122,7 @@ export default async function ClientDetailPage({
       wabaId: number.waba_id,
       label: number.label,
       active: number.active,
+      mode: number.mode,
       integration: integration ? {
         active: integration.active,
         keyHint: integration.key_hint,
@@ -140,6 +155,15 @@ export default async function ClientDetailPage({
       <section className="metric-grid client-metrics" aria-label="Métricas del cliente">
         {metrics.map(({ label, value, icon: Icon }) => <article className="metric-card" key={label}><div className="metric-icon"><Icon aria-hidden="true" size={21} /></div><span>{label}</span><strong>{value.toLocaleString("es")}</strong></article>)}
       </section>
+      <ClientProfileEditor client={{
+        id: client.id,
+        primaryContactName: client.primary_contact_name,
+        primaryContactEmail: client.primary_contact_email,
+        primaryContactPhone: client.primary_contact_phone,
+        startedAt: client.started_at,
+        nextRenewalAt: client.next_renewal_at,
+        notes: client.notes,
+      }} />
       <section className="client-detail-grid">
         <div className="content-panel">
           <div className="section-heading"><div><p className="eyebrow">Relación comercial</p><h2>Resumen del servicio</h2></div><CalendarClock aria-hidden="true" size={22} /></div>

@@ -9,7 +9,8 @@ begin
   where lower(trim(company.name)) = 'ho seguridad';
 
   if internal_company_id is null then
-    raise exception 'HO Seguridad company not found';
+    raise notice 'Skipping internal company bootstrap: HO Seguridad company not found';
+    return;
   end if;
 
   update public.companies
@@ -22,7 +23,8 @@ begin
   where lower(auth_user.email) = 'francisco@hodatalab.com';
 
   if administrator_user_id is null then
-    raise exception 'francisco@hodatalab.com auth user not found';
+    raise notice 'Skipping internal company membership: administrator auth user not found';
+    return;
   end if;
 
   insert into public.company_members (company_id, user_id, role, active)

@@ -12,12 +12,82 @@ export type ConfigurationState = {
   success?: string;
 };
 
+export type ClientProfileState = ConfigurationState;
+
 export type WhatsAppIntegrationState = ConfigurationState & {
   apiKey?: string;
 };
 
 function validMetaId(value: string) {
   return /^\d{5,30}$/.test(value);
+}
+
+function optionalFormValue(formData: FormData, key: string) {
+  const value = String(formData.get(key) ?? "").trim();
+  return value || null;
+}
+
+export async function saveClientProfile(
+  _previousState: ClientProfileState,
+  formData: FormData
+): Promise<ClientProfileState> {
+  const authorization = await authorizeCompany(formData.get("company_id"));
+  if ("error" in authorization) return { error: authorization.error };
+
+  const primaryContactName = optionalFormValue(formData, "primary_contact_name");
+  const primaryContactEmail = optionalFormValue(formData, "primary_contact_email");
+  const primaryContactPhone = optionalFormValue(formData, "primary_contact_phone");
+  const startedAt = optionalFormValue(formData, "started_at");
+  const nextRenewalAt = optionalFormValue(formData, "next_renewal_at");
+  const notes = optionalFormValue(formData, "notes");
+
+  if (
+    (primaryContactName?.length ?? 0) > 160 ||
+    (primaryContactEmail?.length ?? 0) > 254 ||
+    (primaryContactPhone?.length ?? 0) > 40 ||
+    (notes?.length ?? 0) > 4000
+  ) {
+    return { error: "Revisa la longitud de los datos ingresados." };
+  }
+  if (primaryContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryContactEmail)) {
+    return { error: "Ingresa un correo electrónico válido." };
+  }
+  if (startedAt && nextRenewalAt && nextRenewalAt < startedAt) {
+    return { error: "La renovación no puede ser anterior al inicio del servicio." };
+  }
+
+  const admin = createAdminClient();
+  const updated = await admin
+    .from("companies")
+    .update({
+      primary_contact_name: primaryContactName,
+      primary_contact_email: primaryContactEmail,
+      primary_contact_phone: primaryContactPhone,
+      started_at: startedAt,
+      next_renewal_at: nextRenewalAt,
+      notes,
+    })
+    .eq("id", authorization.companyId)
+    .eq("is_internal", false)
+    .select("id")
+    .maybeSingle();
+
+  if (updated.error || !updated.data) {
+    return { error: "No fue posible actualizar la ficha del cliente." };
+  }
+
+  await admin.from("audit_events").insert({
+    company_id: authorization.companyId,
+    actor_id: authorization.membership.userId,
+    action: "company.profile_updated",
+    resource_type: "company",
+    resource_id: authorization.companyId,
+    details: {},
+  });
+
+  revalidatePath(`/clients/${authorization.companyId}`);
+  revalidatePath("/clients");
+  return { success: "Ficha del cliente actualizada." };
 }
 
 export async function saveWhatsAppNumber(
@@ -28,11 +98,15 @@ export async function saveWhatsAppNumber(
   const phoneNumberId = String(formData.get("phone_number_id") ?? "").trim();
   const wabaId = String(formData.get("waba_id") ?? "").trim();
   const label = String(formData.get("label") ?? "").trim();
+  const mode = String(formData.get("mode") ?? "commercial");
   const authorization = await authorizeCompany(companyId);
 
   if ("error" in authorization) return { error: authorization.error };
   if (!validMetaId(phoneNumberId) || (wabaId && !validMetaId(wabaId))) {
     return { error: "Los identificadores de Meta deben contener solo dígitos." };
+  }
+  if (!(["commercial", "notifications"] as const).includes(mode as "commercial" | "notifications")) {
+    return { error: "Selecciona un uso válido para el canal." };
   }
   if (label.length > 120) return { error: "El nombre supera 120 caracteres." };
 
@@ -54,7 +128,7 @@ export async function saveWhatsAppNumber(
       phone_number_id: phoneNumberId,
       waba_id: wabaId || null,
       label: label || null,
-      mode: "notifications",
+      mode,
       active: true,
     }, { onConflict: "phone_number_id" })
     .select("id")
@@ -189,24 +263,30 @@ export async function saveCompanyProducts(
 
   if (catalogError) return { error: "No se pudo cargar el catálogo." };
 
-  const selectedIds = new Set(
-    formData.getAll("product_id").filter((value): value is string => typeof value === "string")
-  );
-  const rows = (products ?? []).map((product) => ({
-    company_id: companyId,
-    product_id: product.id,
-    status: selectedIds.has(product.id) ? "active" : "paused",
-  }));
-
-  if (rows.length) {
-    const { error } = await supabase
-      .from("company_products")
-      .upsert(rows, { onConflict: "company_id,product_id" });
-    if (error) return { error: "No se pudieron guardar los productos." };
+  const allowedStatuses = ["active", "paused", "cancelled", "expired"] as const;
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  try {
+    const subscriptions = (products ?? []).map((product) => {
+      const status = String(formData.get(`status_${product.id}`) ?? "");
+      const startedAt = optionalFormValue(formData, `started_at_${product.id}`);
+      const endsAt = optionalFormValue(formData, `ends_at_${product.id}`);
+      if (!allowedStatuses.includes(status as (typeof allowedStatuses)[number])) throw new Error("invalid_status");
+      if ((startedAt && !datePattern.test(startedAt)) || (endsAt && !datePattern.test(endsAt))) throw new Error("invalid_date");
+      if (startedAt && endsAt && endsAt < startedAt) throw new Error("invalid_range");
+      if (status === "expired" && !endsAt) throw new Error("missing_end_date");
+      return { product_id: product.id, status, started_at: startedAt, ends_at: endsAt };
+    });
+    const { error } = await supabase.rpc("save_company_product_subscriptions", {
+      target_company_id: companyId,
+      target_subscriptions: subscriptions,
+    });
+    if (error) return { error: "No se pudieron guardar las suscripciones." };
+  } catch {
+    return { error: "Revisa los estados y las fechas de contratación." };
   }
 
   revalidatePath(`/clients/${companyId}`);
-  return { success: "Productos actualizados." };
+  return { success: "Suscripciones actualizadas." };
 }
 
 export async function saveCompanyModules(

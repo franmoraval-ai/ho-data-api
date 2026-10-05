@@ -52,3 +52,19 @@ test("member access audit avoids PostgreSQL current_role collisions", async () =
   assert.match(sql, /'role', previous_member_role/);
   assert.doesNotMatch(sql, /\bcurrent_role\b/);
 });
+
+test("audit history is searchable from server-summarized non-sensitive rows", async () => {
+  const [page, history] = await Promise.all([
+    readFile("app/(panel)/settings/audit/page.tsx", "utf8"),
+    readFile("app/(panel)/settings/audit/audit-history.tsx", "utf8"),
+  ]);
+
+  assert.match(page, /"company\.profile_updated": "Ficha de cliente actualizada"/);
+  assert.match(page, /"whatsapp_integration\.key_rotated": "Credencial de integración rotada"/);
+  assert.match(page, /satisfies AuditHistoryItem/);
+  assert.match(page, /<AuditHistory events=\{history\}/);
+  assert.match(history, /normalize\("NFD"\)/);
+  assert.match(history, /event\.resourceType !== resourceType/);
+  assert.match(history, /setResourceType\("all"\)/);
+  assert.doesNotMatch(history, /details|previous_lifecycle|resource_id/);
+});

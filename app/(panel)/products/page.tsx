@@ -2,12 +2,15 @@ import { PackageCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { canManageClientPortfolio } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { ProductStatusControl } from "./product-status-control";
 
 export default async function ProductsPage() {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
   if (!membership.isInternal) redirect("/dashboard");
+  const canManageProducts = canManageClientPortfolio(membership.role, membership.isInternal);
 
   const supabase = await createClient();
   const [catalogResult, assignmentsResult] = await Promise.all([
@@ -32,8 +35,8 @@ export default async function ProductsPage() {
             <div><h2>{product.name}</h2><code>{product.slug}</code></div>
             <p>{product.description ?? "Sin descripción."}</p>
             <footer>
-              <span className={product.active ? "status-dot active" : "status-dot"}>{product.active ? "Activo" : "Inactivo"}</span>
-              <strong>{assignmentCounts.get(product.id) ?? 0} clientes</strong>
+              <div><span className={product.active ? "status-dot active" : "status-dot"}>{product.active ? "Activo" : "Inactivo"}</span><strong>{assignmentCounts.get(product.id) ?? 0} clientes</strong></div>
+              {canManageProducts ? <ProductStatusControl active={product.active} id={product.id} /> : null}
             </footer>
           </article>
         ))}

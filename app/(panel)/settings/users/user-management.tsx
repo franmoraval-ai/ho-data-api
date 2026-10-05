@@ -1,6 +1,6 @@
 "use client";
 
-import { Send, ShieldCheck } from "lucide-react";
+import { MailCheck, MailClock, Send, ShieldCheck } from "lucide-react";
 import { useActionState } from "react";
 
 import type { Role } from "@/lib/auth";
@@ -26,6 +26,7 @@ export type ManagedUser = {
   display_name: string | null;
   role: Role;
   active: boolean;
+  email_confirmed: boolean;
 };
 
 export function UserManagement({ members }: { members: ManagedUser[] }) {
@@ -63,6 +64,10 @@ function ManagedUserRow({ member }: { member: ManagedUser }) {
       <input name="user_id" type="hidden" value={member.user_id} />
       <span className="contact-avatar"><ShieldCheck aria-hidden="true" size={17} /></span>
       <div><strong>{member.display_name ?? member.email.split("@")[0]}</strong><span>{member.email}</span></div>
+      <span className={member.email_confirmed ? "invitation-status confirmed" : "invitation-status pending"} title={member.email_confirmed ? "Correo confirmado" : "La invitación aún no ha sido aceptada"}>
+        {member.email_confirmed ? <MailCheck aria-hidden="true" size={14} /> : <MailClock aria-hidden="true" size={14} />}
+        {member.email_confirmed ? "Confirmado" : "Invitación pendiente"}
+      </span>
       <select defaultValue={member.role} name="role" title="Rol">{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select>
       <select defaultValue={String(member.active)} name="active" title="Estado"><option value="true">Activo</option><option value="false">Inactivo</option></select>
       <button disabled={pending} type="submit">{pending ? "..." : "Guardar"}</button>

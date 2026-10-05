@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentMembership, type Role } from "@/lib/auth";
 import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { AuditHistory, type AuditHistoryItem } from "./audit-history";
 
 type AuditSnapshot = {
   role: Role | null;
@@ -21,6 +22,8 @@ type AuditEvent = {
     after?: AuditSnapshot;
     previous_lifecycle?: string;
     lifecycle?: string;
+    previous_active?: boolean;
+    active?: boolean;
   };
   created_at: string;
 };
@@ -41,7 +44,16 @@ const actionLabels: Record<string, string> = {
   "contact.deleted": "Contacto eliminado definitivamente",
   "conversation.closed": "Conversación cerrada",
   "company.lifecycle_updated": "Estado de cliente actualizado",
+  "company.created": "Cliente creado",
+  "company.profile_updated": "Ficha de cliente actualizada",
   "notification.deleted": "Notificación eliminada",
+  "whatsapp_number.upserted": "Número de WhatsApp guardado",
+  "whatsapp_integration.key_rotated": "Credencial de integración rotada",
+  "whatsapp_integration.activated": "Integración activada",
+  "whatsapp_integration.revoked": "Integración revocada",
+  "product.status_updated": "Estado de producto actualizado",
+  "company_products.configured": "Suscripciones configuradas",
+  "dashboard_module.status_updated": "Estado de módulo actualizado",
 };
 
 const roleLabels: Partial<Record<Role, string>> = {
@@ -73,17 +85,42 @@ function resourceLabel(event: AuditEvent, member: DirectoryMember | undefined) {
     company: "Empresa",
     lead: "Oportunidad",
     notification: "Notificación",
+    whatsapp_number: "Número de WhatsApp",
+    product: "Producto",
+    dashboard_module: "Módulo",
   };
   const resourceName = resourceNames[event.resource_type] ?? "Recurso";
   return `${resourceName} ${event.resource_id.slice(0, 8)}`;
 }
 
 function changeLabel(event: AuditEvent) {
+  const fixedChanges: Record<string, { before: string; after: string }> = {
+    "company.created": { before: "No existía", after: "Cliente creado" },
+    "company.profile_updated": { before: "Datos anteriores", after: "Ficha actualizada" },
+    "whatsapp_number.upserted": { before: "Configuración anterior", after: "Número guardado" },
+    "whatsapp_integration.key_rotated": { before: "Credencial anterior", after: "Credencial rotada" },
+    "whatsapp_integration.activated": { before: "Inactiva", after: "Activa" },
+    "whatsapp_integration.revoked": { before: "Activa", after: "Revocada" },
+    "company_products.configured": { before: "Configuración anterior", after: "Suscripciones actualizadas" },
+  };
+  if (fixedChanges[event.action]) return fixedChanges[event.action];
   if (event.action === "contact.deleted") {
     return { before: "Archivado", after: "Eliminado definitivamente" };
   }
   if (event.action === "notification.deleted") {
     return { before: "Registrada", after: "Eliminada definitivamente" };
+  }
+  if (event.action === "product.status_updated") {
+    return {
+      before: event.details.previous_active ? "Activo" : "Inactivo",
+      after: event.details.active ? "Activo" : "Inactivo",
+    };
+  }
+  if (event.action === "dashboard_module.status_updated") {
+    return {
+      before: event.details.previous_active ? "Activo" : "Inactivo",
+      after: event.details.active ? "Activo" : "Inactivo",
+    };
   }
   if (event.action === "company.lifecycle_updated") {
     const lifecycleLabels: Record<string, string> = {
@@ -111,13 +148,6 @@ function changeLabel(event: AuditEvent) {
   };
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("es", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
 export default async function AuditPage() {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
@@ -139,6 +169,19 @@ export default async function AuditPage() {
   const events = (auditData ?? []) as AuditEvent[];
   const members = (directoryData ?? []) as DirectoryMember[];
   const memberById = new Map(members.map((member) => [member.user_id, member]));
+  const history = events.map((event) => {
+    const change = changeLabel(event);
+    return {
+      id: event.id,
+      action: actionLabels[event.action] ?? event.action,
+      actor: memberLabel(memberById.get(event.actor_id), event.actor_id),
+      resource: resourceLabel(event, memberById.get(event.resource_id ?? "")),
+      resourceType: event.resource_type,
+      before: change.before,
+      after: change.after,
+      createdAt: event.created_at,
+    } satisfies AuditHistoryItem;
+  });
 
   return (
     <div className="page-stack">
@@ -151,31 +194,15 @@ export default async function AuditPage() {
         <span className="role-pill"><ShieldCheck aria-hidden="true" size={17} />Solo administradores</span>
       </header>
 
-      <section className="data-panel">
-        {error ? (
+      {error ? (
+        <section className="data-panel">
           <div className="empty-state"><ScrollText aria-hidden="true" size={28} /><h2>No se pudo cargar el historial</h2><p>Verifica tu acceso y vuelve a intentarlo.</p></div>
-        ) : events.length ? (
-          <div className="table-scroll">
-            <table className="data-table audit-table">
-              <thead><tr><th>Acción</th><th>Responsable</th><th>Recurso afectado</th><th>Cambio</th><th>Fecha</th></tr></thead>
-              <tbody>
-                {events.map((event) => {
-                  const change = changeLabel(event);
-                  return <tr key={event.id}>
-                    <td><strong>{actionLabels[event.action] ?? event.action}</strong></td>
-                    <td>{memberLabel(memberById.get(event.actor_id), event.actor_id)}</td>
-                    <td>{resourceLabel(event, memberById.get(event.resource_id ?? ""))}</td>
-                    <td className="audit-change"><span>{change.before}</span><strong>{change.after}</strong></td>
-                    <td><time dateTime={event.created_at}>{formatDate(event.created_at)}</time></td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
+        </section>
+      ) : events.length ? <AuditHistory events={history} /> : (
+        <section className="data-panel">
           <div className="empty-state"><ScrollText aria-hidden="true" size={28} /><h2>Aún no hay eventos</h2><p>Las próximas invitaciones y modificaciones de acceso aparecerán aquí.</p></div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

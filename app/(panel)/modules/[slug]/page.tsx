@@ -6,8 +6,9 @@ import { StatCard } from "@/components/stat-card";
 import { getCurrentMembership } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { getConfiguredWidgetKeys } from "@/lib/module-analytics";
-import { canManageHr } from "@/lib/permissions";
+import { canManageCases, canManageHr } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { CaseWorkspace, type CaseFile } from "./case-workspace";
 import { HrWorkspace, type HrEvaluation, type HrPerson, type HrRequest } from "./hr-workspace";
 
 export default async function ConfiguredModulePage({
@@ -38,6 +39,10 @@ export default async function ConfiguredModulePage({
     return <WhatsAppDeliveriesModule companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
+  if (dashboardModule.slug === "expedientes") {
+    return <CaseModule canManage={canManageCases(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
@@ -55,6 +60,38 @@ export default async function ConfiguredModulePage({
           <p>La operación de este módulo está lista para recibir sus widgets y métricas.</p>
         </div>
       </section>
+    </div>
+  );
+}
+
+async function CaseModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("case_files")
+    .select("id, applicant_name, applicant_phone, process_type, status, priority, created_at")
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+
+  if (error) {
+    console.error("Case file lookup failed", { code: error.code, message: error.message });
+  }
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Operación documental</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <CaseWorkspace canManage={canManage} records={(data ?? []) as CaseFile[]} />
     </div>
   );
 }

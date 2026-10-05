@@ -1,19 +1,8 @@
-import { Archive, CircleUserRound } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { setLeadArchived } from "../leads/actions";
-
-const stageLabels: Record<string, string> = {
-  new: "Nuevo",
-  qualified: "Calificado",
-  follow_up: "Seguimiento",
-  demo: "Demo",
-  proposal: "Propuesta",
-  won: "Ganado",
-  lost: "Perdido",
-};
+import { ProspectTable, type ProspectTableItem } from "./prospect-table";
 
 export default async function ProspectsPage() {
   const membership = await getCurrentMembership();
@@ -39,29 +28,7 @@ export default async function ProspectsPage() {
         </div>
         <span className="record-count">{prospects?.length ?? 0} prospectos</span>
       </header>
-      <section className="data-panel">
-        {prospects?.length ? (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead><tr><th>Contacto</th><th>Empresa</th><th>Necesidad</th><th>Etapa</th><th>Seguimiento</th><th><span className="sr-only">Acciones</span></th></tr></thead>
-              <tbody>
-                {prospects.map((prospect) => (
-                  <tr key={prospect.id}>
-                    <td><div className="table-identity"><CircleUserRound aria-hidden="true" size={18} /><strong>{prospect.contact_person ?? "Sin nombre"}</strong></div></td>
-                    <td>{prospect.business_name ?? "No indicada"}</td>
-                    <td className="table-summary">{prospect.need_summary ?? "Sin resumen"}</td>
-                    <td><span className={`stage-badge stage-${prospect.stage ?? "new"}`}>{stageLabels[prospect.stage ?? "new"] ?? prospect.stage}</span></td>
-                    <td>{prospect.human_followup ? "Requerido" : "Automático"}</td>
-                    <td><form action={setLeadArchived}><input name="lead_id" type="hidden" value={prospect.id} /><input name="archived" type="hidden" value="true" /><button className="icon-action danger" title="Archivar prospecto" type="submit"><Archive aria-hidden="true" size={16} /><span className="sr-only">Archivar prospecto</span></button></form></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty-state"><CircleUserRound aria-hidden="true" size={28} /><h2>No hay prospectos</h2><p>Los nuevos leads comerciales aparecerán aquí.</p></div>
-        )}
-      </section>
+      <ProspectTable prospects={(prospects ?? []) as ProspectTableItem[]} />
     </div>
   );
 }

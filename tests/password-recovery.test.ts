@@ -15,3 +15,13 @@ test("password recovery exchanges credentials through the auth callback", async 
   assert.match(passwordForm, /href="\/forgot-password"/);
   assert.match(passwordForm, /Solicitar un enlace nuevo/);
 });
+
+test("hosted auth redirects use the canonical production domain", async () => {
+  const config = await readFile("supabase/config.toml", "utf8");
+
+  assert.match(config, /site_url = "https:\/\/app\.hodatalab\.com"/);
+  assert.match(config, /"https:\/\/app\.hodatalab\.com\/auth\/callback"/);
+  assert.match(config, /"https:\/\/app\.hodatalab\.com\/reset-password"/);
+  assert.match(config, /"https:\/\/hodatalab\.com\/auth\/callback"/);
+  assert.match(config, /"https:\/\/hodatalab\.com\/reset-password"/);
+});

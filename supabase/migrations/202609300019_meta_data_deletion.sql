@@ -5,17 +5,15 @@ create index if not exists whatsapp_business_integrations_meta_user_idx
 on public.whatsapp_business_integrations (meta_user_id)
 where meta_user_id is not null;
 
-create table public.meta_data_deletion_requests (
+create table if not exists public.meta_data_deletion_requests (
   id uuid primary key default gen_random_uuid(),
   confirmation_code text not null unique,
   status text not null default 'completed',
   integrations_removed integer not null default 0,
   requested_at timestamptz not null default now(),
   completed_at timestamptz not null default now(),
-  constraint meta_data_deletion_requests_code_check
-    check (confirmation_code ~ '^[a-f0-9]{32}$'),
-  constraint meta_data_deletion_requests_status_check
-    check (status in ('pending', 'completed', 'failed'))
+  constraint meta_data_deletion_requests_code_check check (confirmation_code ~ '^[a-f0-9]{32}$'),
+  constraint meta_data_deletion_requests_status_check check (status in ('pending', 'completed', 'failed'))
 );
 
 alter table public.meta_data_deletion_requests enable row level security;
@@ -68,9 +66,7 @@ begin
 end;
 $$;
 
-create or replace function public.revoke_meta_user_integrations(
-  target_meta_user_id text
-)
+create or replace function public.revoke_meta_user_integrations(target_meta_user_id text)
 returns integer
 language plpgsql
 security definer

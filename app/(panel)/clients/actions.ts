@@ -29,13 +29,26 @@ export async function createClientCompany(
     return { error: "Revisa la longitud de los datos ingresados." };
   }
 
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const productIds = [...new Set(formData.getAll("product_id").filter(
+    (value): value is string => typeof value === "string" && uuidPattern.test(value)
+  ))];
+  const moduleIds = [...new Set(formData.getAll("module_id").filter(
+    (value): value is string => typeof value === "string" && uuidPattern.test(value)
+  ))];
+  if (productIds.length !== formData.getAll("product_id").length || moduleIds.length !== formData.getAll("module_id").length) {
+    return { error: "La configuración seleccionada no es válida." };
+  }
+
   const supabase = await createClient();
-  const result = await supabase.rpc("create_client_company", {
+  const result = await supabase.rpc("create_client_company_with_configuration", {
     target_name: name,
     target_contact_name: contactName || null,
     target_contact_email: contactEmail || null,
     target_contact_phone: contactPhone || null,
     target_notes: notes || null,
+    target_product_ids: productIds,
+    target_module_ids: moduleIds,
   });
   if (result.error || typeof result.data !== "string") {
     console.error("Client creation failed", {

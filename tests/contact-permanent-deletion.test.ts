@@ -21,12 +21,14 @@ test("permanent contact deletion removes every structured personal record", asyn
 });
 
 test("permanent deletion is only exposed for archived contacts with confirmation", async () => {
-  const [page, button] = await Promise.all([
+  const [page, directory, button] = await Promise.all([
     readFile("app/(panel)/contacts/page.tsx", "utf8"),
+    readFile("app/(panel)/contacts/contact-directory.tsx", "utf8"),
     readFile("app/(panel)/contacts/delete-contact-button.tsx", "utf8"),
   ]);
 
-  assert.match(page, /showArchived && canManageUsers\(membership\.role\)/);
+  assert.match(page, /canDelete=\{canManageUsers\(membership\.role\)\}/);
+  assert.match(directory, /archived && canDelete \? <DeleteContactButton/);
   assert.match(button, /window\.confirm/);
   assert.match(button, /no se puede deshacer/);
   assert.match(button, /deleteContactPermanently/);

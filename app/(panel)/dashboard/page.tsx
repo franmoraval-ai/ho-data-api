@@ -72,7 +72,8 @@ export default async function DashboardPage() {
       supabase
         .from("leads")
         .select("id", { count: "exact", head: true })
-        .eq("company_id", membership.companyId),
+        .eq("company_id", membership.companyId)
+        .is("archived_at", null),
       supabase
         .from("conversations")
         .select("id", { count: "exact", head: true })
@@ -81,12 +82,13 @@ export default async function DashboardPage() {
       supabase
         .from("leads")
         .select("stage")
-        .eq("company_id", membership.companyId),
+        .eq("company_id", membership.companyId)
+        .is("archived_at", null),
       supabase
         .from("companies")
         .select("id", { count: "exact", head: true })
         .eq("is_internal", false)
-        .in("lifecycle", ["customer", "paused"]),
+        .eq("lifecycle", "customer"),
     ]);
 
   const pipeline = stages.map((stage) => ({

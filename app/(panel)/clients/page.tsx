@@ -1,22 +1,10 @@
-import { Archive, ArrowLeft, ArrowUpRight, Building2, Plus } from "lucide-react";
+import { Archive, ArrowLeft, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-
-const lifecycleLabels: Record<string, string> = {
-  qualified: "Calificado",
-  customer: "Cliente",
-  paused: "Pausado",
-  churned: "Finalizado",
-};
-
-function formatDate(value: string | null) {
-  return value
-    ? new Intl.DateTimeFormat("es", { dateStyle: "medium" }).format(new Date(`${value}T00:00:00`))
-    : "Sin definir";
-}
+import { ClientPortfolio, type ClientPortfolioItem } from "./client-portfolio";
 
 export default async function ClientsPage({
   searchParams,
@@ -45,23 +33,7 @@ export default async function ClientsPage({
         <div><p className="eyebrow">Cartera comercial</p><h1>{showEnded ? "Clientes finalizados" : "Clientes"}</h1><p>{showEnded ? "Relaciones comerciales cerradas con su historial conservado." : "Empresas que operan con productos y servicios de HO Data."}</p></div>
         <div className="page-header-actions"><span className="record-count">{clients?.length ?? 0} empresas</span>{!showEnded ? <Link className="save-button" href="/clients/new"><Plus aria-hidden="true" size={16} />Nuevo cliente</Link> : null}<Link className="archive-toggle" href={showEnded ? "/clients" : "/clients?ended=true"}>{showEnded ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showEnded ? "Volver a cartera" : "Ver finalizados"}</Link></div>
       </header>
-      <section className="data-panel">
-        {clients?.length ? (
-          <div className="client-list">
-            {clients.map((client) => (
-              <Link className="client-row" href={`/clients/${client.id}`} key={client.id}>
-                <span className="row-icon"><Building2 aria-hidden="true" size={19} /></span>
-                <div className="client-main"><strong>{client.name}</strong><span>{client.primary_contact_name ?? "Contacto por definir"}</span></div>
-                <div className="client-status"><span className={`stage-badge lifecycle-${client.lifecycle}`}>{lifecycleLabels[client.lifecycle] ?? client.lifecycle}</span><small>{client.service_status}</small></div>
-                <div className="client-date"><span>Renovación</span><strong>{formatDate(client.next_renewal_at)}</strong></div>
-                <ArrowUpRight aria-hidden="true" size={18} />
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state"><Building2 aria-hidden="true" size={28} /><h2>{showEnded ? "No hay clientes finalizados" : "No hay clientes activos"}</h2><p>{showEnded ? "Las relaciones finalizadas aparecerán aquí." : "Las empresas promovidas a cliente aparecerán aquí."}</p></div>
-        )}
-      </section>
+      <ClientPortfolio clients={(clients ?? []) as ClientPortfolioItem[]} ended={showEnded} referenceDate={new Date().toISOString()} />
     </div>
   );
 }

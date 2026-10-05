@@ -16,6 +16,7 @@ type WhatsAppNumber = {
   wabaId: string | null;
   label: string | null;
   active: boolean;
+  mode: "commercial" | "notifications";
   integration: {
     active: boolean;
     keyHint: string;
@@ -82,6 +83,13 @@ export function WhatsAppConfigurator({
           Phone Number ID
           <input inputMode="numeric" name="phone_number_id" placeholder="ID del número en Meta" required />
         </label>
+        <label>
+          Uso del canal
+          <select defaultValue="commercial" name="mode">
+            <option value="commercial">Conversaciones y respuestas</option>
+            <option value="notifications">Avisos operativos</option>
+          </select>
+        </label>
         <button className="save-button" disabled={pending} type="submit">
           <Save aria-hidden="true" size={17} />
           {pending ? "Guardando..." : "Registrar número"}
@@ -96,7 +104,11 @@ export function WhatsAppConfigurator({
               <strong>{number.label || "Número sin nombre"}</strong>
               <small>Phone ID {number.phoneNumberId}{number.wabaId ? ` · WABA ${number.wabaId}` : ""}</small>
             </div>
-            <CredentialControls companyId={companyId} number={number} />
+            {number.mode === "notifications" ? (
+              <CredentialControls companyId={companyId} number={number} />
+            ) : (
+              <span className="status-pill success">Conversaciones</span>
+            )}
           </article>
         )) : <p className="empty-state">No hay números de WhatsApp configurados.</p>}
       </div>

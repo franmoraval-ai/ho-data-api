@@ -1,19 +1,11 @@
-import { AlertTriangle, CheckCheck, CheckCircle2, Clock3, Eye, RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, CheckCheck, CheckCircle2, Clock3, Eye, Send } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { canManageClientPortfolio } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { retryWebhookEvent } from "./actions";
-
-const statusLabels: Record<string, string> = {
-  pending: "Pendiente",
-  processing: "Procesando",
-  processed: "Procesado",
-  failed: "Fallido",
-  dead: "Agotado",
-};
+import { WebhookEventTable, type WebhookEventItem } from "./webhook-event-table";
 
 const deliveryStatusLabels: Record<string, string> = {
   sent: "Enviado",
@@ -146,38 +138,7 @@ export default async function WebhooksPage() {
         )}
       </section>
 
-      <section className="data-panel">
-        {records.length ? (
-          <div className="table-scroll">
-            <table className="data-table webhook-table">
-              <thead>
-                <tr><th>Evento</th><th>Estado</th><th>Intentos</th><th>Última actividad</th><th>Error</th><th><span className="sr-only">Acciones</span></th></tr>
-              </thead>
-              <tbody>
-                {records.map((event) => (
-                  <tr key={event.id}>
-                    <td><code>{event.event_key.replace(/^whatsapp:/, "")}</code></td>
-                    <td><span className={`status-dot webhook-${event.status}`}>{statusLabels[event.status] ?? event.status}</span></td>
-                    <td>{event.attempts}</td>
-                    <td><time dateTime={event.updated_at}>{formatDate(event.processed_at ?? event.updated_at)}</time></td>
-                    <td className="webhook-error">{event.last_error ?? "-"}</td>
-                    <td>
-                      {["failed", "dead"].includes(event.status) ? (
-                        <form action={retryWebhookEvent}>
-                          <input name="event_id" type="hidden" value={event.id} />
-                          <button className="table-action-button" type="submit"><RefreshCw aria-hidden="true" size={15} />Reintentar</button>
-                        </form>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty-state"><RefreshCw aria-hidden="true" size={28} /><h2>No hay eventos</h2><p>Los webhooks recibidos aparecerán aquí.</p></div>
-        )}
-      </section>
+      <WebhookEventTable events={records as WebhookEventItem[]} />
     </div>
   );
 }

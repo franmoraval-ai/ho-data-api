@@ -17,7 +17,10 @@ type ProductOption = {
   id: string;
   name: string;
   description: string | null;
-  enabled: boolean;
+  catalogActive: boolean;
+  status: string;
+  startedAt: string | null;
+  endsAt: string | null;
 };
 
 type ModuleOption = {
@@ -26,6 +29,7 @@ type ModuleOption = {
   slug: string;
   description: string | null;
   icon: string;
+  catalogActive: boolean;
   enabled: boolean;
   position: number;
   config: Record<string, unknown>;
@@ -61,21 +65,19 @@ export function DashboardConfigurator({
             <h2>Productos</h2>
           </div>
         </div>
-        <div className="configuration-list">
+        <div className="configuration-list product-subscription-list">
           {products.map((product) => (
-            <label className="configuration-option" key={product.id}>
-              <input
-                defaultChecked={product.enabled}
-                name="product_id"
-                type="checkbox"
-                value={product.id}
-              />
-              <span className="switch-control" aria-hidden="true" />
-              <span>
-                <strong>{product.name}</strong>
+            <article className="product-subscription" key={product.id}>
+              <div>
+                <strong>{product.name}{product.catalogActive ? null : <span className="catalog-retired">Retirado</span>}</strong>
                 <small>{product.description}</small>
-              </span>
-            </label>
+              </div>
+              <div className="product-subscription-fields">
+                <label>Estado<select defaultValue={product.status} disabled={!product.catalogActive} name={`status_${product.id}`}><option value="active">Activo</option><option value="paused">Pausado</option><option value="cancelled">Cancelado</option><option value="expired">Vencido</option></select></label>
+                <label>Inicio<input defaultValue={product.startedAt ?? ""} disabled={!product.catalogActive} name={`started_at_${product.id}`} type="date" /></label>
+                <label>Fin<input defaultValue={product.endsAt ?? ""} disabled={!product.catalogActive} name={`ends_at_${product.id}`} type="date" /></label>
+              </div>
+            </article>
           ))}
         </div>
         <ConfigurationFooter pending={productsPending} state={productState} />
@@ -95,6 +97,7 @@ export function DashboardConfigurator({
               <label className="configuration-option">
                 <input
                   defaultChecked={module.enabled}
+                  disabled={!module.catalogActive}
                   name="module_id"
                   type="checkbox"
                   value={module.id}
@@ -105,7 +108,7 @@ export function DashboardConfigurator({
                     <ModuleIcon name={module.icon} />
                   </span>
                   <span>
-                    <strong>{module.name}</strong>
+                    <strong>{module.name}{module.catalogActive ? null : <span className="catalog-retired">Retirado</span>}</strong>
                     <small>{module.description}</small>
                   </span>
                 </span>
@@ -156,20 +159,20 @@ function ModuleSettings({ dashboardModule }: { dashboardModule: ModuleOption }) 
 
   return (
     <div className="module-settings">
-      <label>Orden<input defaultValue={dashboardModule.position} min="0" name={`position_${dashboardModule.id}`} type="number" /></label>
+      <label>Orden<input defaultValue={dashboardModule.position} disabled={!dashboardModule.catalogActive} min="0" name={`position_${dashboardModule.id}`} type="number" /></label>
       {widgets.length ? (
         <fieldset className="widget-selector">
           <legend>Widgets analíticos</legend>
           {widgets.map((widget) => (
             <label key={widget.key}>
-              <input checked={selectedWidgets.includes(widget.key)} onChange={() => toggleWidget(widget.key)} type="checkbox" />
+              <input checked={selectedWidgets.includes(widget.key)} disabled={!dashboardModule.catalogActive} onChange={() => toggleWidget(widget.key)} type="checkbox" />
               <span>{widget.label}</span>
             </label>
           ))}
-          <input name={`config_${dashboardModule.id}`} type="hidden" value={JSON.stringify(config)} />
+          <input disabled={!dashboardModule.catalogActive} name={`config_${dashboardModule.id}`} type="hidden" value={JSON.stringify(config)} />
         </fieldset>
       ) : (
-        <label>Configuración JSON<textarea defaultValue={JSON.stringify(dashboardModule.config)} name={`config_${dashboardModule.id}`} rows={2} /></label>
+        <label>Configuración JSON<textarea defaultValue={JSON.stringify(dashboardModule.config)} disabled={!dashboardModule.catalogActive} name={`config_${dashboardModule.id}`} rows={2} /></label>
       )}
     </div>
   );
