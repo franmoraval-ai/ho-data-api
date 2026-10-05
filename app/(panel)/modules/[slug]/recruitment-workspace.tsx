@@ -1,0 +1,217 @@
+"use client";
+
+import {
+  BriefcaseBusiness, CalendarClock, ChevronRight, CirclePlus, Clock3,
+  Settings2, UserRoundPlus, UsersRound, X,
+} from "lucide-react";
+import { useActionState, useState } from "react";
+import {
+  changeApplicationStage, createCandidateApplication, createRecruitmentFollowup,
+  createRecruitmentJob, createRecruitmentStage, scheduleRecruitmentInterview,
+  type RecruitmentActionState,
+} from "./recruitment-actions";
+
+export type RecruitmentStage = {
+  id: string; name: string; category: string; color: string; position: number;
+};
+export type RecruitmentJob = {
+  id: string; title: string; department: string | null; location: string | null;
+  status: string; openings_count: number; created_at: string;
+};
+export type RecruitmentCandidate = {
+  id: string; first_name: string; last_name: string | null; phone: string | null;
+  email: string | null; province: string | null; source: string; status: string;
+  profile_completion_percentage: number;
+};
+export type RecruitmentApplication = {
+  id: string; candidate_id: string; job_id: string; stage_id: string;
+  applied_at: string; updated_at: string; priority: string; next_followup_at: string | null;
+  interview_at: string | null; score: number | null; notes: string | null;
+};
+export type RecruitmentInterview = {
+  id: string; application_id: string; scheduled_at: string; status: string; location: string | null;
+};
+export type RecruitmentFollowup = {
+  id: string; application_id: string; due_at: string; status: string; note: string | null;
+};
+
+type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
+type Composer = "candidate" | "job" | null;
+const initialState: RecruitmentActionState = {};
+
+export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups }: {
+  canManage: boolean;
+  stages: RecruitmentStage[];
+  jobs: RecruitmentJob[];
+  candidates: RecruitmentCandidate[];
+  applications: RecruitmentApplication[];
+  interviews: RecruitmentInterview[];
+  followups: RecruitmentFollowup[];
+}) {
+  const [view, setView] = useState<View>("pipeline");
+  const [composer, setComposer] = useState<Composer>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [jobState, jobAction, jobPending] = useActionState(createRecruitmentJob, initialState);
+  const [candidateState, candidateAction, candidatePending] = useActionState(createCandidateApplication, initialState);
+  const [stageState, stageAction, stagePending] = useActionState(changeApplicationStage, initialState);
+  const [interviewState, interviewAction, interviewPending] = useActionState(scheduleRecruitmentInterview, initialState);
+  const [followupState, followupAction, followupPending] = useActionState(createRecruitmentFollowup, initialState);
+  const [customStageState, customStageAction, customStagePending] = useActionState(createRecruitmentStage, initialState);
+
+  const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
+  const jobById = new Map(jobs.map((job) => [job.id, job]));
+  const selected = applications.find((application) => application.id === selectedId) ?? null;
+  const activeJobs = jobs.filter((job) => job.status === "published");
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled");
+  const pendingFollowups = followups.filter((followup) => followup.status === "pending");
+
+  return (
+    <section className="ats-shell">
+      <div className="ats-summary-strip">
+        <Summary icon={<BriefcaseBusiness size={17} />} value={activeJobs.length} label="Vacantes activas" />
+        <Summary icon={<UsersRound size={17} />} value={applications.length} label="Postulaciones" />
+        <Summary icon={<CalendarClock size={17} />} value={upcomingInterviews.filter((item) => item.scheduled_at.slice(0, 10) === today).length} label="Entrevistas hoy" />
+        <Summary icon={<Clock3 size={17} />} value={pendingFollowups.filter((item) => item.due_at <= new Date().toISOString()).length} label="Seguimientos vencidos" alert />
+      </div>
+
+      <div className="ats-toolbar">
+        <nav className="ats-tabs" aria-label="Vistas de reclutamiento">
+          <Tab active={view === "pipeline"} onClick={() => setView("pipeline")}>Pipeline</Tab>
+          <Tab active={view === "jobs"} onClick={() => setView("jobs")}>Vacantes</Tab>
+          <Tab active={view === "talent"} onClick={() => setView("talent")}>Talento</Tab>
+          <Tab active={view === "agenda"} onClick={() => setView("agenda")}>Agenda</Tab>
+          {canManage && <Tab active={view === "settings"} onClick={() => setView("settings")} icon={<Settings2 size={14} />}>Etapas</Tab>}
+        </nav>
+        {canManage && <div className="ats-toolbar-actions">
+          <button className="secondary-button" type="button" onClick={() => setComposer("job")}><CirclePlus size={15} /> Vacante</button>
+          <button className="save-button" type="button" onClick={() => setComposer("candidate")}><UserRoundPlus size={15} /> Postulación</button>
+        </div>}
+      </div>
+
+      {view === "pipeline" && <div className="ats-pipeline">
+        {stages.map((stage) => {
+          const rows = applications.filter((application) => application.stage_id === stage.id);
+          return <section className="ats-stage" key={stage.id}>
+            <header><span className={`ats-stage-dot ${stage.color}`} /><strong>{stage.name}</strong><small>{rows.length}</small></header>
+            <div className="ats-stage-list">
+              {rows.map((application) => {
+                const candidate = candidateById.get(application.candidate_id);
+                const job = jobById.get(application.job_id);
+                return <button className="ats-application-card" type="button" key={application.id} onClick={() => setSelectedId(application.id)}>
+                  <span className="ats-source">{sourceLabel(candidate?.source)}</span>
+                  <strong>{fullName(candidate)}</strong>
+                  <span>{job?.title ?? "Vacante"}</span>
+                  <footer><span>{candidate?.profile_completion_percentage ?? 0}% perfil</span><ChevronRight size={14} /></footer>
+                </button>;
+              })}
+              {!rows.length && <p className="ats-column-empty">Sin postulaciones</p>}
+            </div>
+          </section>;
+        })}
+      </div>}
+
+      {view === "jobs" && <DataView title="Vacantes" empty="No hay vacantes creadas.">
+        {jobs.map((job) => <article className="ats-data-row" key={job.id}>
+          <div><strong>{job.title}</strong><span>{[job.department, job.location].filter(Boolean).join(" · ") || "Sin ubicación"}</span></div>
+          <span className={`ats-status ${job.status}`}>{job.status === "published" ? "Publicada" : job.status}</span>
+          <span>{applications.filter((item) => item.job_id === job.id).length} postulaciones</span>
+        </article>)}
+      </DataView>}
+
+      {view === "talent" && <DataView title="Banco de talento" empty="No hay perfiles registrados.">
+        {candidates.map((candidate) => <article className="ats-data-row" key={candidate.id}>
+          <div><strong>{fullName(candidate)}</strong><span>{candidate.phone ?? candidate.email ?? "Sin contacto"}</span></div>
+          <span>{candidate.province ?? "Ubicación pendiente"}</span>
+          <span>{candidate.profile_completion_percentage}% completo</span>
+        </article>)}
+      </DataView>}
+
+      {view === "agenda" && <div className="ats-agenda-grid">
+        <DataView title="Entrevistas" empty="No hay entrevistas programadas.">
+          {upcomingInterviews.map((interview) => <AgendaRow key={interview.id} date={interview.scheduled_at} applicationId={interview.application_id} applications={applications} candidates={candidateById} detail={interview.location ?? "Ubicación por confirmar"} />)}
+        </DataView>
+        <DataView title="Seguimientos" empty="No hay seguimientos pendientes.">
+          {pendingFollowups.map((followup) => <AgendaRow key={followup.id} date={followup.due_at} applicationId={followup.application_id} applications={applications} candidates={candidateById} detail={followup.note ?? "Seguimiento"} />)}
+        </DataView>
+      </div>}
+
+      {view === "settings" && canManage && <DataView title="Etapas del proceso" empty="No hay etapas configuradas.">
+        {stages.map((stage) => <article className="ats-data-row" key={stage.id}><div><strong>{stage.name}</strong><span>{stage.category}</span></div><span className={`ats-stage-dot ${stage.color}`} /><span>Orden {stage.position}</span></article>)}
+        <form action={customStageAction} className="ats-inline-form">
+          <input name="name" placeholder="Nueva etapa" required />
+          <select name="category" defaultValue="screening"><option value="screening">Preselección</option><option value="interview">Entrevista</option><option value="offer">Oferta</option><option value="rejected">Descartado</option></select>
+          <select name="color" defaultValue="cyan"><option value="cyan">Cian</option><option value="green">Verde</option><option value="amber">Ámbar</option><option value="red">Rojo</option><option value="violet">Violeta</option><option value="gray">Gris</option></select>
+          <button className="save-button" disabled={customStagePending}>Agregar</button>
+          <ActionMessage state={customStageState} />
+        </form>
+      </DataView>}
+
+      {composer && <div className="ats-overlay" onMouseDown={() => setComposer(null)}>
+        <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
+          <header><div><p className="eyebrow">Nuevo registro</p><h2>{composer === "job" ? "Publicar vacante" : "Crear postulación"}</h2></div><button className="icon-button" onClick={() => setComposer(null)} aria-label="Cerrar"><X size={18} /></button></header>
+          {composer === "job" ? <JobForm action={jobAction} pending={jobPending} state={jobState} /> : <CandidateForm action={candidateAction} pending={candidatePending} state={candidateState} jobs={activeJobs} />}
+        </aside>
+      </div>}
+
+      {selected && <div className="ats-overlay" onMouseDown={() => setSelectedId(null)}>
+        <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
+          <header><div><p className="eyebrow">Expediente de talento</p><h2>{fullName(candidateById.get(selected.candidate_id))}</h2><span>{jobById.get(selected.job_id)?.title}</span></div><button className="icon-button" onClick={() => setSelectedId(null)} aria-label="Cerrar"><X size={18} /></button></header>
+          <CandidateDetail candidate={candidateById.get(selected.candidate_id)} />
+          {canManage && <>
+            <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
+              <input type="hidden" name="application_id" value={selected.id} />
+              <select name="stage_id" defaultValue={selected.stage_id}>{stages.map((stage) => <option value={stage.id} key={stage.id}>{stage.name}</option>)}</select>
+              <textarea name="note" placeholder="Nota del cambio" rows={2} />
+            </DrawerForm>
+            <DrawerForm title="Programar entrevista" action={interviewAction} pending={interviewPending} state={interviewState}>
+              <input type="hidden" name="application_id" value={selected.id} />
+              <input type="datetime-local" name="scheduled_at" required />
+              <div className="ats-form-pair"><input type="number" name="duration_minutes" defaultValue="30" min="10" max="480" /><input name="location" placeholder="Lugar o enlace" /></div>
+            </DrawerForm>
+            <DrawerForm title="Crear seguimiento" action={followupAction} pending={followupPending} state={followupState}>
+              <input type="hidden" name="application_id" value={selected.id} />
+              <input type="datetime-local" name="due_at" required />
+              <input name="note" placeholder="Motivo" />
+            </DrawerForm>
+          </>}
+        </aside>
+      </div>}
+    </section>
+  );
+}
+
+function Summary({ icon, value, label, alert = false }: { icon: React.ReactNode; value: number; label: string; alert?: boolean }) {
+  return <div className={`ats-summary ${alert && value ? "alert" : ""}`}><span>{icon}</span><strong>{value}</strong><small>{label}</small></div>;
+}
+function Tab({ active, onClick, children, icon }: { active: boolean; onClick: () => void; children: React.ReactNode; icon?: React.ReactNode }) {
+  return <button type="button" className={active ? "active" : ""} onClick={onClick}>{icon}{children}</button>;
+}
+function DataView({ title, empty, children }: { title: string; empty: string; children: React.ReactNode }) {
+  const rows = Array.isArray(children) ? children.length : children ? 1 : 0;
+  return <section className="ats-data-view"><header><h2>{title}</h2></header><div className="ats-data-list">{rows ? children : <p className="ats-empty">{empty}</p>}</div></section>;
+}
+function AgendaRow({ date, applicationId, applications, candidates, detail }: { date: string; applicationId: string; applications: RecruitmentApplication[]; candidates: Map<string, RecruitmentCandidate>; detail: string }) {
+  const application = applications.find((item) => item.id === applicationId);
+  const candidate = application ? candidates.get(application.candidate_id) : undefined;
+  return <article className="ats-agenda-row"><time>{formatDate(date)}</time><div><strong>{fullName(candidate)}</strong><span>{detail}</span></div></article>;
+}
+function CandidateDetail({ candidate }: { candidate?: RecruitmentCandidate }) {
+  if (!candidate) return null;
+  return <div className="ats-profile-summary"><div><span>Teléfono</span><strong>{candidate.phone ?? "Pendiente"}</strong></div><div><span>Correo</span><strong>{candidate.email ?? "Pendiente"}</strong></div><div><span>Provincia</span><strong>{candidate.province ?? "Pendiente"}</strong></div><div><span>Expediente</span><strong>{candidate.profile_completion_percentage}%</strong></div></div>;
+}
+function DrawerForm({ title, action, pending, state, children }: { title: string; action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; children: React.ReactNode }) {
+  return <form action={action} className="ats-drawer-form"><h3>{title}</h3>{children}<button className="save-button" disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;
+}
+function JobForm({ action, pending, state }: { action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState }) {
+  return <form action={action} className="ats-main-form"><label>Nombre<input name="title" required /></label><div className="ats-form-pair"><label>Departamento<input name="department" /></label><label>Ubicación<input name="location" /></label></div><label>Jornada<select name="employment_type" defaultValue="full_time"><option value="full_time">Tiempo completo</option><option value="part_time">Medio tiempo</option><option value="temporary">Temporal</option><option value="contract">Contrato</option><option value="internship">Pasantía</option></select></label><label>Descripción<textarea name="description" rows={5} /></label><button className="save-button" disabled={pending}>Publicar vacante</button><ActionMessage state={state} /></form>;
+}
+function CandidateForm({ action, pending, state, jobs }: { action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; jobs: RecruitmentJob[] }) {
+  return <form action={action} className="ats-main-form"><label>Vacante<select name="job_id" required defaultValue=""><option value="" disabled>Seleccionar vacante</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.title}</option>)}</select></label><div className="ats-form-pair"><label>Nombre<input name="first_name" required /></label><label>Apellidos<input name="last_name" /></label></div><div className="ats-form-pair"><label>Teléfono<input name="phone" /></label><label>Identificación<input name="identification" /></label></div><label>Correo<input type="email" name="email" /></label><div className="ats-form-pair"><label>Provincia<input name="province" /></label><label>Disponibilidad<input name="availability" /></label></div><label>Experiencia<textarea name="experience_summary" rows={4} /></label><label>Origen<select name="source" defaultValue="manual"><option value="manual">Registro manual</option><option value="whatsapp">WhatsApp</option><option value="form">Formulario</option><option value="referral">Referido</option><option value="import">Importación</option></select></label><button className="save-button" disabled={pending || !jobs.length}>Crear postulación</button><ActionMessage state={state} /></form>;
+}
+function ActionMessage({ state }: { state: RecruitmentActionState }) {
+  return state.error ? <p className="form-message error">{state.error}</p> : state.success ? <p className="form-message success">{state.success}</p> : null;
+}
+function fullName(candidate?: RecruitmentCandidate) { return candidate ? `${candidate.first_name} ${candidate.last_name ?? ""}`.trim() : "Talento"; }
+function sourceLabel(source?: string) { return source === "whatsapp" ? "WhatsApp" : source === "referral" ? "Referido" : source === "form" ? "Formulario" : "Manual"; }
+function formatDate(value: string) { return new Intl.DateTimeFormat("es-CR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }

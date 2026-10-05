@@ -1,5 +1,6 @@
 import {
   Blocks,
+  BriefcaseBusiness,
   CalendarDays,
   ChartNoAxesCombined,
   ContactRound,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
+  BriefcaseBusiness,
   CalendarDays,
   ChartNoAxesCombined,
   ContactRound,

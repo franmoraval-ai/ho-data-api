@@ -6,10 +6,19 @@ import { StatCard } from "@/components/stat-card";
 import { getCurrentMembership } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { getConfiguredWidgetKeys } from "@/lib/module-analytics";
-import { canManageCases, canManageHr } from "@/lib/permissions";
+import { canManageCases, canManageHr, canManageRecruitment } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CaseWorkspace, type CaseFile } from "./case-workspace";
 import { HrWorkspace, type HrEvaluation, type HrPerson, type HrRequest } from "./hr-workspace";
+import {
+  RecruitmentWorkspace,
+  type RecruitmentApplication,
+  type RecruitmentCandidate,
+  type RecruitmentFollowup,
+  type RecruitmentInterview,
+  type RecruitmentJob,
+  type RecruitmentStage,
+} from "./recruitment-workspace";
 
 export default async function ConfiguredModulePage({
   params,
@@ -43,6 +52,10 @@ export default async function ConfiguredModulePage({
     return <CaseModule canManage={canManageCases(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
+  if (dashboardModule.slug === "reclutamiento") {
+    return <RecruitmentModule canManage={canManageRecruitment(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
@@ -60,6 +73,62 @@ export default async function ConfiguredModulePage({
           <p>La operación de este módulo está lista para recibir sus widgets y métricas.</p>
         </div>
       </section>
+    </div>
+  );
+}
+
+async function RecruitmentModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows] = await Promise.all([
+    supabase.from("recruitment_stage_definitions")
+      .select("id, name, category, color, position")
+      .eq("company_id", companyId).eq("active", true).order("position"),
+    supabase.from("recruitment_job_openings")
+      .select("id, title, department, location, status, openings_count, created_at")
+      .eq("company_id", companyId).order("created_at", { ascending: false }),
+    supabase.from("recruitment_candidate_profiles")
+      .select("id, first_name, last_name, phone, email, province, source, status, profile_completion_percentage")
+      .eq("company_id", companyId).neq("status", "archived").order("created_at", { ascending: false }).limit(500),
+    supabase.from("recruitment_job_applications")
+      .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
+      .eq("company_id", companyId).order("updated_at", { ascending: false }).limit(500),
+    supabase.from("recruitment_interviews")
+      .select("id, application_id, scheduled_at, status, location")
+      .eq("company_id", companyId).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(100),
+    supabase.from("recruitment_followups")
+      .select("id, application_id, due_at, status, note")
+      .eq("company_id", companyId).eq("status", "pending").order("due_at").limit(100),
+  ]);
+
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows]
+    .find((result) => result.error)?.error;
+  if (queryError) {
+    console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
+  }
+
+  return (
+    <div className="page-stack ats-page">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Talento y selección</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <RecruitmentWorkspace
+        canManage={canManage}
+        stages={(stageRows.data ?? []) as RecruitmentStage[]}
+        jobs={(jobRows.data ?? []) as RecruitmentJob[]}
+        candidates={(candidateRows.data ?? []) as RecruitmentCandidate[]}
+        applications={(applicationRows.data ?? []) as RecruitmentApplication[]}
+        interviews={(interviewRows.data ?? []) as RecruitmentInterview[]}
+        followups={(followupRows.data ?? []) as RecruitmentFollowup[]}
+      />
     </div>
   );
 }
