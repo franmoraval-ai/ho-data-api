@@ -1409,7 +1409,8 @@ if (!conversationId) {
 
     if (
       Array.isArray(insertedRows) &&
-      insertedRows.length === 0
+      insertedRows.length === 0 &&
+      !context.isRetry
     ) {
       console.warn("Mensaje entrante no insertado: duplicado", {
         messageId: message.id,

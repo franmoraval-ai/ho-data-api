@@ -82,10 +82,10 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
 }
 
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
-  const migration = await readFile(
-    "supabase/migrations/202610050008_recruitment_whatsapp_intake.sql",
-    "utf8"
-  );
+  const [migration, completionFix] = await Promise.all([
+    readFile("supabase/migrations/202610050008_recruitment_whatsapp_intake.sql", "utf8"),
+    readFile("supabase/migrations/202610050010_fix_recruitment_whatsapp_completion.sql", "utf8"),
+  ]);
 
   assert.match(migration, /unique \(company_id, conversation_id\)/);
   assert.match(migration, /foreign key \(selected_job_id, company_id\)/);
@@ -94,6 +94,9 @@ test("recruitment WhatsApp persistence is tenant scoped and service-only", async
   assert.match(migration, /create_recruitment_whatsapp_application/);
   assert.match(migration, /grant execute[\s\S]*to service_role/);
   assert.doesNotMatch(migration, /grant execute[\s\S]*to authenticated/);
+  assert.match(completionFix, /v_candidate_id uuid/);
+  assert.match(completionFix, /application\.candidate_id = v_candidate_id/);
+  assert.doesNotMatch(completionFix, /application\.candidate_id = candidate_id/);
 });
 
 test("webhook routes recruitment before case and sales processing", async () => {
@@ -120,4 +123,5 @@ test("webhook routes recruitment before case and sales processing", async () => 
     "recruitment must be handled before case intake"
   );
   assert.match(route, /flow: "recruitment"/);
+  assert.match(route, /insertedRows\.length === 0 &&[\s\S]*!context\.isRetry/);
 });
