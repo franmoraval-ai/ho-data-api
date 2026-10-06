@@ -137,10 +137,11 @@ test("webhook routes recruitment before case and sales processing", async () => 
 });
 
 test("recruitment preselection creates a progressive document checklist", async () => {
-  const migration = await readFile(
-    "supabase/migrations/202610050011_recruitment_profile_documents.sql",
-    "utf8"
-  );
+  const [migration, deliveryMigration, actions] = await Promise.all([
+    readFile("supabase/migrations/202610050011_recruitment_profile_documents.sql", "utf8"),
+    readFile("supabase/migrations/202610050013_recruitment_document_request_delivery.sql", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+  ]);
 
   assert.match(migration, /create table public\.recruitment_document_requirements/);
   assert.match(migration, /create table public\.recruitment_candidate_documents/);
@@ -151,4 +152,8 @@ test("recruitment preselection creates a progressive document checklist", async 
   assert.match(migration, /create_recruitment_whatsapp_application_v2/);
   assert.match(migration, /target_weekend_availability/);
   assert.match(migration, /bucket_id = 'recruitment-documents'/);
+  assert.match(deliveryMigration, /document_request_sent_at timestamptz/);
+  assert.match(actions, /sendRecruitmentDocumentRequest/);
+  assert.match(actions, /document_request_sent_at: new Date\(\)\.toISOString\(\)/);
+  assert.match(actions, /guardar nuevamente para reintentar/);
 });

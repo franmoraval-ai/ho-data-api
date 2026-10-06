@@ -86,6 +86,9 @@ export async function changeApplicationStage(
   if (!applicationId || !stageId) return { error: "Postulación o etapa inválida." };
 
   const supabase = await createClient();
+  const { data: applicationBefore } = await supabase.from("recruitment_job_applications")
+    .select("document_request_sent_at")
+    .eq("id", applicationId).eq("company_id", membership.companyId).maybeSingle();
   const { error } = await supabase.rpc("change_recruitment_application_stage", {
     target_company_id: membership.companyId,
     target_application_id: applicationId,
@@ -98,16 +101,25 @@ export async function changeApplicationStage(
     .select("stage_key").eq("id", stageId).eq("company_id", membership.companyId).maybeSingle();
   let documentsRequested = false;
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
-    const { data: insertedCount, error: requirementError } = await supabase.rpc(
+    const { error: requirementError } = await supabase.rpc(
       "request_recruitment_documents",
       { target_company_id: membership.companyId, target_application_id: applicationId }
     );
     if (requirementError) return { error: "Etapa actualizada, pero no se pudo crear el checklist documental." };
-    if ((insertedCount ?? 0) > 0) {
+    if (!applicationBefore?.document_request_sent_at) {
       documentsRequested = await sendRecruitmentDocumentRequest(membership.companyId, applicationId);
+      if (documentsRequested) {
+        await supabase.from("recruitment_job_applications")
+          .update({ document_request_sent_at: new Date().toISOString() })
+          .eq("id", applicationId).eq("company_id", membership.companyId);
+      }
     }
   }
   revalidatePath(recruitmentPath);
+  if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key) &&
+      !applicationBefore?.document_request_sent_at && !documentsRequested) {
+    return { error: "Etapa actualizada y checklist creado, pero WhatsApp no pudo enviar la solicitud. Puedes guardar nuevamente para reintentar." };
+  }
   return {
     success: documentsRequested
       ? "Etapa actualizada y documentos solicitados por WhatsApp."
