@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageRecruitment } from "@/lib/permissions";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
@@ -84,6 +85,59 @@ export async function createCandidateApplication(
   if (error) return { error: "No se pudo registrar la postulación." };
   revalidatePath(recruitmentPath);
   return { success: "Postulación creada." };
+}
+
+export async function deleteRecruitmentJob(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const jobId = requiredText(formData, "job_id");
+  if (!jobId) return { error: "La vacante es inválida." };
+
+  const supabase = await createClient();
+  const { data: applications } = await supabase.from("recruitment_job_applications")
+    .select("id").eq("company_id", membership.companyId).eq("job_id", jobId);
+  const applicationIds = (applications ?? []).map((application) => application.id);
+  if (applicationIds.length) {
+    const { count } = await supabase.from("employee_profiles").select("id", { count: "exact", head: true })
+      .eq("company_id", membership.companyId).in("application_id", applicationIds);
+    if (count) return { error: "No se puede eliminar una vacante vinculada a personal contratado." };
+  }
+  const cleanupError = await removeRecruitmentDocuments(membership.companyId, { applicationIds });
+  if (cleanupError) return { error: cleanupError };
+  const { error } = await supabase.rpc("delete_recruitment_job", {
+    target_company_id: membership.companyId,
+    target_job_id: jobId,
+  });
+  if (error) return { error: "No se pudo eliminar la vacante." };
+  revalidatePath(recruitmentPath);
+  return { success: "Vacante eliminada definitivamente." };
+}
+
+export async function deleteRecruitmentCandidate(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const candidateId = requiredText(formData, "candidate_id");
+  if (!candidateId) return { error: "El postulante es inválido." };
+
+  const supabase = await createClient();
+  const { count } = await supabase.from("employee_profiles").select("id", { count: "exact", head: true })
+    .eq("company_id", membership.companyId).eq("candidate_id", candidateId);
+  if (count) return { error: "No se puede eliminar un postulante que ya forma parte del personal." };
+  const cleanupError = await removeRecruitmentDocuments(membership.companyId, { candidateId });
+  if (cleanupError) return { error: cleanupError };
+  const { error } = await supabase.rpc("delete_recruitment_candidate", {
+    target_company_id: membership.companyId,
+    target_candidate_id: candidateId,
+  });
+  if (error) return { error: "No se pudo eliminar el postulante." };
+  revalidatePath(recruitmentPath);
+  return { success: "Postulante eliminado definitivamente." };
 }
 
 export async function changeApplicationStage(
@@ -228,4 +282,27 @@ function optionalText(formData: FormData, name: string) {
 function normalizeKey(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+async function removeRecruitmentDocuments(
+  companyId: string,
+  target: { applicationIds?: string[]; candidateId?: string }
+) {
+  const supabase = await createClient();
+  let query = supabase.from("recruitment_candidate_documents")
+    .select("storage_path").eq("company_id", companyId);
+  query = target.candidateId
+    ? query.eq("candidate_id", target.candidateId)
+    : query.in("application_id", target.applicationIds ?? []);
+  const { data: documents, error } = await query;
+  if (error) return "No se pudieron consultar los documentos asociados.";
+  const paths = (documents ?? []).map((document) => document.storage_path);
+  if (!paths.length) return null;
+  try {
+    const admin = createAdminClient();
+    const { error: storageError } = await admin.storage.from("recruitment-documents").remove(paths);
+    return storageError ? "No se pudieron eliminar los documentos asociados." : null;
+  } catch {
+    return "No se pudieron eliminar los documentos asociados.";
+  }
 }

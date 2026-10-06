@@ -189,3 +189,23 @@ test("vacancy registration captures and exposes operational job details", async 
   assert.match(workspace, /Requisitos del candidato/);
   assert.match(workspace, /Detalle de vacante/);
 });
+
+test("recruitment records can be permanently deleted without orphaning documents", async () => {
+  const [migration, actions, workspace] = await Promise.all([
+    readFile("supabase/migrations/202610050015_recruitment_permanent_deletion.sql", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /delete_recruitment_job/);
+  assert.match(migration, /delete_recruitment_candidate/);
+  assert.match(migration, /job_has_employee/);
+  assert.match(migration, /candidate_is_employee/);
+  assert.match(migration, /grant execute[\s\S]*to authenticated/);
+  assert.match(actions, /storage\.from\("recruitment-documents"\)\.remove\(paths\)/);
+  assert.match(actions, /No se puede eliminar una vacante vinculada a personal contratado/);
+  assert.match(actions, /No se puede eliminar un postulante que ya forma parte del personal/);
+  assert.match(workspace, /Eliminar vacante definitivamente/);
+  assert.match(workspace, /Eliminar postulante definitivamente/);
+  assert.match(workspace, /window\.confirm/);
+});

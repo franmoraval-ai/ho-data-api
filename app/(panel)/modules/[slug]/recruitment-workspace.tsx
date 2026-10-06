@@ -2,12 +2,13 @@
 
 import {
   BriefcaseBusiness, CalendarClock, Check, ChevronRight, CirclePlus, Clock3, FileText,
-  Settings2, UserRoundPlus, UsersRound, X,
+  Settings2, Trash2, UserRoundPlus, UsersRound, X,
 } from "lucide-react";
 import { useActionState, useState } from "react";
 import {
   changeApplicationStage, createCandidateApplication, createRecruitmentFollowup,
-  createRecruitmentJob, createRecruitmentStage, scheduleRecruitmentInterview,
+  createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
+  deleteRecruitmentJob, scheduleRecruitmentInterview,
   type RecruitmentActionState,
 } from "./recruitment-actions";
 
@@ -131,10 +132,11 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
       </DataView>}
 
       {view === "talent" && <DataView title="Banco de talento" empty="No hay perfiles registrados.">
-        {candidates.map((candidate) => <article className="ats-data-row" key={candidate.id}>
+        {candidates.map((candidate) => <article className="ats-data-row ats-talent-row" key={candidate.id}>
           <div><strong>{fullName(candidate)}</strong><span>{candidate.phone ?? candidate.email ?? "Sin contacto"}</span></div>
           <span>{candidate.province ?? "Ubicación pendiente"}</span>
           <span>{candidate.profile_completion_percentage}% completo</span>
+          {canManage && <DeleteRecordForm action={deleteRecruitmentCandidate} id={candidate.id} field="candidate_id" compact label={`Eliminar definitivamente a ${fullName(candidate)}`} confirmation={`Se eliminarán definitivamente ${fullName(candidate)}, todas sus postulaciones y documentos. Esta acción no se puede deshacer. ¿Continuar?`} />}
         </article>)}
       </DataView>}
 
@@ -169,6 +171,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Detalle de vacante</p><h2>{selectedJob.title}</h2><span>{selectedJob.department ?? "Sin departamento"}</span></div><button className="icon-button" onClick={() => setSelectedJobId(null)} aria-label="Cerrar"><X size={18} /></button></header>
           <JobDetail job={selectedJob} applications={applications.filter((item) => item.job_id === selectedJob.id).length} />
+          {canManage && <DeleteRecordForm action={deleteRecruitmentJob} id={selectedJob.id} field="job_id" label="Eliminar vacante definitivamente" confirmation={`Se eliminarán definitivamente la vacante ${selectedJob.title}, sus postulaciones y documentos. Los perfiles del banco de talento se conservarán. ¿Continuar?`} />}
         </aside>
       </div>}
 
@@ -193,6 +196,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
               <input type="datetime-local" name="due_at" required />
               <input name="note" placeholder="Motivo" />
             </DrawerForm>
+            <DeleteRecordForm action={deleteRecruitmentCandidate} id={selected.candidate_id} field="candidate_id" label="Eliminar postulante definitivamente" confirmation={`Se eliminarán definitivamente ${fullName(candidateById.get(selected.candidate_id))}, todas sus postulaciones y documentos. Esta acción no se puede deshacer. ¿Continuar?`} />
           </>}
         </aside>
       </div>}
@@ -255,6 +259,19 @@ function JobDetail({ job, applications }: { job: RecruitmentJob; applications: n
     <section className="ats-job-detail"><h3>Descripción del puesto</h3><p>{job.description || "Sin descripción."}</p></section>
     <section className="ats-job-detail"><h3>Requisitos</h3><p>{job.requirements || "Sin requisitos registrados."}</p></section>
   </>;
+}
+function DeleteRecordForm({ action, id, field, label, confirmation, compact = false }: {
+  action: (state: RecruitmentActionState, payload: FormData) => Promise<RecruitmentActionState>;
+  id: string; field: "job_id" | "candidate_id"; label: string; confirmation: string; compact?: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(action, initialState);
+  return <form action={formAction} className={compact ? "ats-row-delete" : "ats-danger-form"} onSubmit={(event) => {
+    if (!window.confirm(confirmation)) event.preventDefault();
+  }}>
+    <input type="hidden" name={field} value={id} />
+    <button type="submit" disabled={pending} title={label}><Trash2 aria-hidden="true" size={15} />{compact ? <span className="sr-only">{label}</span> : label}</button>
+    {!compact && <ActionMessage state={state} />}
+  </form>;
 }
 function DrawerForm({ title, action, pending, state, children }: { title: string; action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; children: React.ReactNode }) {
   return <form action={action} className="ats-drawer-form"><h3>{title}</h3>{children}<button className="save-button" disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;

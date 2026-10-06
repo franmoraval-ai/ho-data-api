@@ -62,6 +62,10 @@
 .ats-job-row { width: 100%; border-width: 0 0 1px; background: white; color: inherit; text-align: left; cursor: pointer; }
 .ats-job-row:hover { background: #f7faf8; }
 .ats-job-row-count { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ats-talent-row { grid-template-columns: minmax(220px, 1.7fr) minmax(120px, 1fr) minmax(120px, 0.7fr) 36px; }
+.ats-row-delete button { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #e3b4b1; border-radius: 6px; background: #fff7f6; color: var(--danger); cursor: pointer; }
+.ats-row-delete button:hover { border-color: var(--danger); background: #fff1f0; }
+.ats-row-delete button:disabled { cursor: wait; opacity: 0.55; }
 .ats-status { width: fit-content; border-radius: 3px; padding: 4px 6px; background: #ecefed; text-transform: capitalize; }
 .ats-status.published { background: #e1f3e9; color: #17633d; }
 .ats-agenda-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
@@ -95,6 +99,9 @@
 .ats-job-detail { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding: 20px 22px; }
 .ats-job-detail h3 { margin: 0; font-size: 12px; }
 .ats-job-detail p { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }
+.ats-danger-form { display: grid; gap: 8px; border-top: 1px solid #e6c8c5; padding: 20px 22px; }
+.ats-danger-form button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; border: 1px solid #d9aaa7; border-radius: 6px; background: #fff7f6; color: var(--danger); font-size: 10px; font-weight: 800; cursor: pointer; }
+.ats-danger-form button:disabled { cursor: wait; opacity: 0.55; }
 .ats-shell .form-message { margin: 0; font-size: 9px; }
 
 @media (max-width: 860px) {
@@ -104,6 +111,7 @@
   .ats-toolbar { align-items: stretch; flex-direction: column; }
   .ats-toolbar-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .ats-data-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ats-talent-row { grid-template-columns: minmax(0, 1fr) auto; }
   .ats-data-row > span:last-child { grid-column: 1 / -1; }
   .ats-agenda-grid { grid-template-columns: 1fr; }
   .ats-inline-form { grid-template-columns: 1fr 1fr; }
