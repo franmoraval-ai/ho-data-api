@@ -2,17 +2,40 @@
 
 import { ArrowRight, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 
 import { login, type LoginState } from "./actions";
 
 const initialState: LoginState = {};
+const rememberedEmailKey = "ho-data.remembered-email";
 
 export function LoginForm() {
   const [state, formAction, pending] = useActionState(login, initialState);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const rememberRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const rememberedEmail = window.localStorage.getItem(rememberedEmailKey);
+    if (!rememberedEmail || !emailRef.current || !rememberRef.current) return;
+    emailRef.current.value = rememberedEmail;
+    rememberRef.current.checked = true;
+  }, []);
+
+  function rememberEmail(formData: FormData) {
+    const email = formData.get("email");
+    if (formData.get("remember_email") === "on" && typeof email === "string") {
+      window.localStorage.setItem(rememberedEmailKey, email.trim());
+      return;
+    }
+    window.localStorage.removeItem(rememberedEmailKey);
+  }
 
   return (
-    <form action={formAction} className="login-form">
+    <form
+      action={formAction}
+      className="login-form"
+      onSubmit={(event) => rememberEmail(new FormData(event.currentTarget))}
+    >
       <div className="field-group">
         <label htmlFor="email">Correo electrónico</label>
         <div className="input-shell">
@@ -23,6 +46,7 @@ export function LoginForm() {
             id="email"
             name="email"
             placeholder="nombre@empresa.com"
+            ref={emailRef}
             required
             type="email"
           />
@@ -47,6 +71,21 @@ export function LoginForm() {
           />
         </div>
       </div>
+
+      <label className="remember-user-control">
+        <input
+          name="remember_email"
+          onChange={(event) => {
+            if (!event.currentTarget.checked) {
+              window.localStorage.removeItem(rememberedEmailKey);
+            }
+          }}
+          ref={rememberRef}
+          type="checkbox"
+        />
+        <span aria-hidden="true" className="remember-user-checkbox" />
+        <span>Recordar usuario</span>
+      </label>
 
       {state.error ? (
         <p aria-live="polite" className="form-error">

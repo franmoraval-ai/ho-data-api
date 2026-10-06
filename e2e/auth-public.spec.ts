@@ -6,7 +6,26 @@ test("login exposes the expected access controls", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Bienvenido de nuevo" })).toBeVisible();
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
   await expect(page.getByLabel("Contraseña")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Recordar usuario" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+});
+
+test("login remembers only the email when the user opts in", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Correo electrónico").fill("rrhh@empresa.com");
+  await page.getByLabel("Contraseña").fill("incorrecta");
+  await page.getByRole("checkbox", { name: "Recordar usuario" }).check();
+  await page.getByRole("button", { name: "Ingresar" }).click();
+  await expect(page.getByText("Correo o contraseña incorrectos.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("Correo electrónico")).toHaveValue("rrhh@empresa.com");
+  await expect(page.getByRole("checkbox", { name: "Recordar usuario" })).toBeChecked();
+
+  await page.getByRole("checkbox", { name: "Recordar usuario" }).uncheck();
+  await page.reload();
+  await expect(page.getByLabel("Correo electrónico")).toHaveValue("");
+  await expect(page.getByRole("checkbox", { name: "Recordar usuario" })).not.toBeChecked();
 });
 
 test("login prevents an empty submission in the browser", async ({ page }) => {

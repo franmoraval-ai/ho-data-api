@@ -545,6 +545,54 @@ input:focus-visible {
   color: #9ca69f;
 }
 
+.remember-user-control {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.remember-user-control input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.remember-user-checkbox {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1px solid #aebbb3;
+  border-radius: 4px;
+  background: white;
+}
+
+.remember-user-control input:checked + .remember-user-checkbox {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.remember-user-control input:checked + .remember-user-checkbox::after {
+  width: 8px;
+  height: 4px;
+  border-bottom: 2px solid white;
+  border-left: 2px solid white;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.remember-user-control input:focus-visible + .remember-user-checkbox {
+  outline: 3px solid rgba(22, 137, 87, 0.16);
+  outline-offset: 2px;
+}
+
 .primary-button {
   display: flex;
   min-height: 50px;
