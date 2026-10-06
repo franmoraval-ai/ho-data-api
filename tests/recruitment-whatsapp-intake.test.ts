@@ -168,6 +168,7 @@ test("production cron sends queued document requests idempotently", async () => 
   assert.match(migration, /unique \(company_id, application_id\)/);
   assert.match(migration, /claim_recruitment_document_requests/);
   assert.match(migration, /complete_recruitment_document_request/);
+  assert.match(processor, /SUPABASE_URL \?\? process\.env\.NEXT_PUBLIC_SUPABASE_URL/);
   assert.match(processor, /whatsapp_message_id: messageId/);
   assert.match(processor, /document_request_sent_at/);
   assert.match(route, /processRecruitmentDocumentRequests\(10\)/);

@@ -6,7 +6,7 @@ type OutboxRequest = {
 };
 
 export async function processRecruitmentDocumentRequests(limit = 10) {
-  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
   if (!supabaseUrl || !secret || !accessToken) return { claimed: 0, processed: 0, failed: 0 };
