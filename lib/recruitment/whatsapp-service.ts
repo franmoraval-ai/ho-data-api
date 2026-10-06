@@ -43,7 +43,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     `${args.supabaseUrl}/rest/v1/recruitment_job_openings` +
       `?company_id=eq.${encodeURIComponent(args.companyId)}` +
       `&status=eq.published&or=(closes_at.is.null,closes_at.gte.${encodeURIComponent(new Date().toISOString())})` +
-      `&select=id,title,department,location&order=created_at.asc`,
+      `&select=id,title,department,location,employment_type,openings_count,description,requirements,closes_at&order=created_at.asc`,
     { headers: args.headers }
   );
   if (!jobsResponse.ok) throw new Error("Recruitment jobs lookup failed");

@@ -21,6 +21,11 @@ export type RecruitmentWhatsAppJob = {
   title: string;
   department?: string | null;
   location?: string | null;
+  employment_type?: string | null;
+  openings_count?: number | null;
+  description?: string | null;
+  requirements?: string | null;
+  closes_at?: string | null;
 };
 
 export type RecruitmentWhatsAppSession = {
@@ -93,7 +98,7 @@ export function getRecruitmentWhatsAppTransition({
       );
     }
     return transition(
-      `Seleccionó *${selectedJob.title}*. Para iniciar su postulación, ¿cuál es su nombre?`,
+      selectedJobMessage(selectedJob),
       "first_name",
       selectedJob.id,
       current.data
@@ -190,6 +195,24 @@ function jobListMessage(jobs: RecruitmentWhatsAppJob[]) {
   return `Estas son nuestras vacantes activas:\n\n${options.join("\n")}\n\nResponda con el número de la vacante que le interesa.`;
 }
 
+function selectedJobMessage(job: RecruitmentWhatsAppJob) {
+  const facts = [
+    job.department ? `*Departamento:* ${job.department}` : null,
+    job.location ? `*Ubicación:* ${job.location}` : null,
+    job.employment_type ? `*Jornada:* ${employmentTypeLabel(job.employment_type)}` : null,
+    job.openings_count ? `*Plazas disponibles:* ${job.openings_count}` : null,
+    job.closes_at ? `*Fecha límite:* ${formatJobDate(job.closes_at)}` : null,
+  ].filter(Boolean);
+  const sections = [
+    `Seleccionó *${job.title}*.`,
+    facts.length ? facts.join("\n") : null,
+    job.description ? `*Descripción del puesto:*\n${truncateDetail(job.description)}` : null,
+    job.requirements ? `*Requisitos:*\n${truncateDetail(job.requirements)}` : null,
+    "Para iniciar su postulación, ¿cuál es su nombre?",
+  ];
+  return sections.filter(Boolean).join("\n\n");
+}
+
 function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
   const option = Number.parseInt(normalized, 10);
   if (Number.isInteger(option) && option >= 1 && option <= jobs.length) return jobs[option - 1];
@@ -211,6 +234,28 @@ function isOptionalAnswer(value: string) {
 
 function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function employmentTypeLabel(value: string) {
+  return ({
+    full_time: "Tiempo completo",
+    part_time: "Medio tiempo",
+    temporary: "Temporal",
+    contract: "Contrato",
+    internship: "Pasantía",
+  } as Record<string, string>)[value] ?? value;
+}
+
+function formatJobDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("es-CR", { dateStyle: "long", timeZone: "America/Costa_Rica" }).format(date);
+}
+
+function truncateDetail(value: string, maxLength = 1200) {
+  const cleaned = value.replace(/\r/g, "").trim();
+  return cleaned.length <= maxLength ? cleaned : `${cleaned.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 function normalize(value: string) {

@@ -8,7 +8,17 @@ import {
 } from "../lib/recruitment/whatsapp-intake.ts";
 
 const jobs = [
-  { id: "job-1", title: "Oficial de seguridad", department: "Operaciones", location: "San José" },
+  {
+    id: "job-1",
+    title: "Oficial de seguridad",
+    department: "Operaciones",
+    location: "San José",
+    employment_type: "full_time",
+    openings_count: 2,
+    description: "Control de acceso y rondas preventivas.",
+    requirements: "Carnet de portación al día.\nCartas de servicio.",
+    closes_at: "2026-10-31T05:59:59.999Z",
+  },
   { id: "job-2", title: "Asistente administrativo", department: "Administración", location: "Heredia" },
 ];
 
@@ -88,7 +98,23 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
     data: transition.data,
   };
 }
+  test("selected WhatsApp vacancy includes its complete job information", () => {
+    const selected = getRecruitmentWhatsAppTransition({
+      jobs,
+      message: "1",
+      session: { step: "job_selection", selected_job_id: null, data: {} },
+    });
 
+    assert.match(selected.replyText, /Oficial de seguridad/);
+    assert.match(selected.replyText, /Departamento:\* Operaciones/);
+    assert.match(selected.replyText, /Ubicación:\* San José/);
+    assert.match(selected.replyText, /Jornada:\* Tiempo completo/);
+    assert.match(selected.replyText, /Plazas disponibles:\* 2/);
+    assert.match(selected.replyText, /Descripción del puesto:[\s\S]*Control de acceso/);
+    assert.match(selected.replyText, /Requisitos:[\s\S]*Carnet de portación/);
+    assert.match(selected.replyText, /Fecha límite/);
+    assert.match(selected.replyText, /¿cuál es su nombre\?/);
+  });
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
   const [migration, completionFix] = await Promise.all([
     readFile("supabase/migrations/202610050008_recruitment_whatsapp_intake.sql", "utf8"),
@@ -115,6 +141,7 @@ test("webhook routes recruitment before case and sales processing", async () => 
   ]);
 
   assert.match(service, /status=eq\.published/);
+  assert.match(service, /employment_type,openings_count,description,requirements,closes_at/);
   assert.match(service, /create_recruitment_whatsapp_application_v2/);
   assert.match(service, /target_weekend_availability/);
   assert.match(service, /recruitment_candidate_documents[\s\S]*whatsapp_message_id=eq/);
