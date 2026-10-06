@@ -16,7 +16,8 @@ export type RecruitmentStage = {
 };
 export type RecruitmentJob = {
   id: string; title: string; department: string | null; location: string | null;
-  status: string; openings_count: number; created_at: string;
+  employment_type: string; description: string | null; requirements: string | null;
+  status: string; openings_count: number; closes_at: string | null; created_at: string;
 };
 export type RecruitmentCandidate = {
   id: string; first_name: string; last_name: string | null; phone: string | null;
@@ -59,6 +60,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const [view, setView] = useState<View>("pipeline");
   const [composer, setComposer] = useState<Composer>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [jobState, jobAction, jobPending] = useActionState(createRecruitmentJob, initialState);
   const [candidateState, candidateAction, candidatePending] = useActionState(createCandidateApplication, initialState);
   const [stageState, stageAction, stagePending] = useActionState(changeApplicationStage, initialState);
@@ -69,6 +71,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const selected = applications.find((application) => application.id === selectedId) ?? null;
+  const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null;
   const activeJobs = jobs.filter((job) => job.status === "published");
   const today = new Date().toISOString().slice(0, 10);
   const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled");
@@ -120,11 +123,11 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
       </div>}
 
       {view === "jobs" && <DataView title="Vacantes" empty="No hay vacantes creadas.">
-        {jobs.map((job) => <article className="ats-data-row" key={job.id}>
+        {jobs.map((job) => <button className="ats-data-row ats-job-row" type="button" key={job.id} onClick={() => setSelectedJobId(job.id)}>
           <div><strong>{job.title}</strong><span>{[job.department, job.location].filter(Boolean).join(" · ") || "Sin ubicación"}</span></div>
           <span className={`ats-status ${job.status}`}>{job.status === "published" ? "Publicada" : job.status}</span>
-          <span>{applications.filter((item) => item.job_id === job.id).length} postulaciones</span>
-        </article>)}
+          <span className="ats-job-row-count">{job.openings_count} {job.openings_count === 1 ? "plaza" : "plazas"} · {applications.filter((item) => item.job_id === job.id).length} postulaciones <ChevronRight size={14} /></span>
+        </button>)}
       </DataView>}
 
       {view === "talent" && <DataView title="Banco de talento" empty="No hay perfiles registrados.">
@@ -159,6 +162,13 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Nuevo registro</p><h2>{composer === "job" ? "Publicar vacante" : "Crear postulación"}</h2></div><button className="icon-button" onClick={() => setComposer(null)} aria-label="Cerrar"><X size={18} /></button></header>
           {composer === "job" ? <JobForm action={jobAction} pending={jobPending} state={jobState} /> : <CandidateForm action={candidateAction} pending={candidatePending} state={candidateState} jobs={activeJobs} />}
+        </aside>
+      </div>}
+
+      {selectedJob && <div className="ats-overlay" onMouseDown={() => setSelectedJobId(null)}>
+        <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
+          <header><div><p className="eyebrow">Detalle de vacante</p><h2>{selectedJob.title}</h2><span>{selectedJob.department ?? "Sin departamento"}</span></div><button className="icon-button" onClick={() => setSelectedJobId(null)} aria-label="Cerrar"><X size={18} /></button></header>
+          <JobDetail job={selectedJob} applications={applications.filter((item) => item.job_id === selectedJob.id).length} />
         </aside>
       </div>}
 
@@ -232,11 +242,34 @@ function DocumentChecklist({ requirements }: { requirements: RecruitmentDocument
     </div>)}
   </div></section>;
 }
+function JobDetail({ job, applications }: { job: RecruitmentJob; applications: number }) {
+  return <>
+    <div className="ats-profile-summary">
+      <ProfileValue label="Ubicación" value={job.location} />
+      <ProfileValue label="Jornada" value={employmentTypeLabel(job.employment_type)} />
+      <ProfileValue label="Plazas" value={String(job.openings_count)} />
+      <ProfileValue label="Postulaciones" value={String(applications)} />
+      <ProfileValue label="Cierre" value={job.closes_at ? formatDateOnly(job.closes_at) : "Sin fecha"} />
+      <ProfileValue label="Estado" value={job.status === "published" ? "Publicada" : job.status} />
+    </div>
+    <section className="ats-job-detail"><h3>Descripción del puesto</h3><p>{job.description || "Sin descripción."}</p></section>
+    <section className="ats-job-detail"><h3>Requisitos</h3><p>{job.requirements || "Sin requisitos registrados."}</p></section>
+  </>;
+}
 function DrawerForm({ title, action, pending, state, children }: { title: string; action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; children: React.ReactNode }) {
   return <form action={action} className="ats-drawer-form"><h3>{title}</h3>{children}<button className="save-button" disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;
 }
 function JobForm({ action, pending, state }: { action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState }) {
-  return <form action={action} className="ats-main-form"><label>Nombre<input name="title" required /></label><div className="ats-form-pair"><label>Departamento<input name="department" /></label><label>Ubicación<input name="location" /></label></div><label>Jornada<select name="employment_type" defaultValue="full_time"><option value="full_time">Tiempo completo</option><option value="part_time">Medio tiempo</option><option value="temporary">Temporal</option><option value="contract">Contrato</option><option value="internship">Pasantía</option></select></label><label>Descripción<textarea name="description" rows={5} /></label><button className="save-button" disabled={pending}>Publicar vacante</button><ActionMessage state={state} /></form>;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date());
+  return <form action={action} className="ats-main-form">
+    <label>Nombre del puesto<input name="title" placeholder="Ej. Oficial de seguridad privada" required /></label>
+    <div className="ats-form-pair"><label>Departamento<input name="department" placeholder="Ej. Operaciones" /></label><label>Ubicación<input name="location" placeholder="Ej. Zapote" /></label></div>
+    <div className="ats-form-pair"><label>Jornada<select name="employment_type" defaultValue="full_time"><option value="full_time">Tiempo completo</option><option value="part_time">Medio tiempo</option><option value="temporary">Temporal</option><option value="contract">Contrato</option><option value="internship">Pasantía</option></select></label><label>Cantidad de plazas<input name="openings_count" type="number" min="1" max="999" defaultValue="1" required /></label></div>
+    <label>Fecha límite de postulación<input name="closes_on" type="date" min={today} /></label>
+    <label>Descripción del puesto<textarea name="description" rows={4} placeholder="Responsabilidades, horario, lugar de trabajo y condiciones relevantes." /></label>
+    <label>Requisitos del candidato<textarea name="requirements" rows={5} placeholder={"Ej. Carnet de portación al día\nCartas de servicio en seguridad privada\nDisponibilidad para el horario indicado"} /></label>
+    <button className="save-button" disabled={pending}>Publicar vacante</button><ActionMessage state={state} />
+  </form>;
 }
 function CandidateForm({ action, pending, state, jobs }: { action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; jobs: RecruitmentJob[] }) {
   return <form action={action} className="ats-main-form"><label>Vacante<select name="job_id" required defaultValue=""><option value="" disabled>Seleccionar vacante</option>{jobs.map((job) => <option value={job.id} key={job.id}>{job.title}</option>)}</select></label><div className="ats-form-pair"><label>Nombre<input name="first_name" required /></label><label>Apellidos<input name="last_name" /></label></div><div className="ats-form-pair"><label>Teléfono<input name="phone" /></label><label>Identificación<input name="identification" /></label></div><label>Correo<input type="email" name="email" /></label><div className="ats-form-pair"><label>Provincia<input name="province" /></label><label>Disponibilidad<input name="availability" /></label></div><label>Experiencia<textarea name="experience_summary" rows={4} /></label><label>Origen<select name="source" defaultValue="manual"><option value="manual">Registro manual</option><option value="whatsapp">WhatsApp</option><option value="form">Formulario</option><option value="referral">Referido</option><option value="import">Importación</option></select></label><button className="save-button" disabled={pending || !jobs.length}>Crear postulación</button><ActionMessage state={state} /></form>;
@@ -247,3 +280,5 @@ function ActionMessage({ state }: { state: RecruitmentActionState }) {
 function fullName(candidate?: RecruitmentCandidate) { return candidate ? `${candidate.first_name} ${candidate.last_name ?? ""}`.trim() : "Talento"; }
 function sourceLabel(source?: string) { return source === "whatsapp" ? "WhatsApp" : source === "referral" ? "Referido" : source === "form" ? "Formulario" : "Manual"; }
 function formatDate(value: string) { return new Intl.DateTimeFormat("es-CR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+function formatDateOnly(value: string) { return new Intl.DateTimeFormat("es-CR", { dateStyle: "medium" }).format(new Date(value)); }
+function employmentTypeLabel(value: string) { return ({ full_time: "Tiempo completo", part_time: "Medio tiempo", temporary: "Temporal", contract: "Contrato", internship: "Pasantía" } as Record<string, string>)[value] ?? value; }

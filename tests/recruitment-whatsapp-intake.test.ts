@@ -173,3 +173,19 @@ test("production cron sends queued document requests idempotently", async () => 
   assert.match(processor, /document_request_sent_at/);
   assert.match(route, /processRecruitmentDocumentRequests\(10\)/);
 });
+
+test("vacancy registration captures and exposes operational job details", async () => {
+  const [actions, page, workspace] = await Promise.all([
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
+  ]);
+
+  assert.match(actions, /requirements: optionalText\(formData, "requirements"\)/);
+  assert.match(actions, /openings_count: openingsCount/);
+  assert.match(actions, /T23:59:59\.999-06:00/);
+  assert.match(actions, /La fecha límite debe ser válida y no puede estar vencida/);
+  assert.match(page, /employment_type, description, requirements/);
+  assert.match(workspace, /Requisitos del candidato/);
+  assert.match(workspace, /Detalle de vacante/);
+});

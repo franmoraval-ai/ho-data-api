@@ -24,6 +24,15 @@ export async function createRecruitmentJob(
   if (!membership) return forbidden();
   const title = requiredText(formData, "title");
   if (!title) return { error: "El nombre de la vacante es obligatorio." };
+  const openingsCount = Number(requiredText(formData, "openings_count") ?? "1");
+  if (!Number.isInteger(openingsCount) || openingsCount < 1 || openingsCount > 999) {
+    return { error: "La cantidad de plazas debe estar entre 1 y 999." };
+  }
+  const closesOn = optionalText(formData, "closes_on");
+  const closesAt = closesOn ? new Date(`${closesOn}T23:59:59.999-06:00`) : null;
+  if (closesAt && (Number.isNaN(closesAt.getTime()) || closesAt <= new Date())) {
+    return { error: "La fecha límite debe ser válida y no puede estar vencida." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("recruitment_job_openings").insert({
@@ -33,8 +42,11 @@ export async function createRecruitmentJob(
     location: optionalText(formData, "location"),
     employment_type: requiredText(formData, "employment_type") ?? "full_time",
     description: optionalText(formData, "description"),
+    requirements: optionalText(formData, "requirements"),
+    openings_count: openingsCount,
     status: "published",
     published_at: new Date().toISOString(),
+    closes_at: closesAt?.toISOString() ?? null,
     created_by: membership.userId,
   });
   if (error) return { error: "No se pudo crear la vacante." };

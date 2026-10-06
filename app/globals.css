@@ -59,6 +59,9 @@
 .ats-data-row strong, .ats-data-row div span { display: block; }
 .ats-data-row strong { font-size: 11px; }
 .ats-data-row div span, .ats-data-row > span { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.ats-job-row { width: 100%; border-width: 0 0 1px; background: white; color: inherit; text-align: left; cursor: pointer; }
+.ats-job-row:hover { background: #f7faf8; }
+.ats-job-row-count { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ats-status { width: fit-content; border-radius: 3px; padding: 4px 6px; background: #ecefed; text-transform: capitalize; }
 .ats-status.published { background: #e1f3e9; color: #17633d; }
 .ats-agenda-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
@@ -89,6 +92,9 @@
 .ats-document-list > div { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; font-size: 10px; }
 .ats-document-list > div.received { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
 .ats-document-list small { color: inherit; }
+.ats-job-detail { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding: 20px 22px; }
+.ats-job-detail h3 { margin: 0; font-size: 12px; }
+.ats-job-detail p { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }
 .ats-shell .form-message { margin: 0; font-size: 9px; }
 
 @media (max-width: 860px) {

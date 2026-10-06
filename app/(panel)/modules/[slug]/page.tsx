@@ -93,7 +93,7 @@ async function RecruitmentModule({
       .select("id, name, category, color, position")
       .eq("company_id", companyId).eq("active", true).order("position"),
     supabase.from("recruitment_job_openings")
-      .select("id, title, department, location, status, openings_count, created_at")
+      .select("id, title, department, location, employment_type, description, requirements, status, openings_count, closes_at, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
     supabase.from("recruitment_candidate_profiles")
       .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage")
