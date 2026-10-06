@@ -14,6 +14,7 @@ import {
   RecruitmentWorkspace,
   type RecruitmentApplication,
   type RecruitmentCandidate,
+  type RecruitmentDocumentRequirement,
   type RecruitmentFollowup,
   type RecruitmentInterview,
   type RecruitmentJob,
@@ -87,7 +88,7 @@ async function RecruitmentModule({
   dashboardModule: { name: string; description: string | null; icon: string };
 }) {
   const supabase = await createClient();
-  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows] = await Promise.all([
+  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows] = await Promise.all([
     supabase.from("recruitment_stage_definitions")
       .select("id, name, category, color, position")
       .eq("company_id", companyId).eq("active", true).order("position"),
@@ -95,7 +96,7 @@ async function RecruitmentModule({
       .select("id, title, department, location, status, openings_count, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
     supabase.from("recruitment_candidate_profiles")
-      .select("id, first_name, last_name, phone, email, province, source, status, profile_completion_percentage")
+      .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage")
       .eq("company_id", companyId).neq("status", "archived").order("created_at", { ascending: false }).limit(500),
     supabase.from("recruitment_job_applications")
       .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
@@ -106,9 +107,12 @@ async function RecruitmentModule({
     supabase.from("recruitment_followups")
       .select("id, application_id, due_at, status, note")
       .eq("company_id", companyId).eq("status", "pending").order("due_at").limit(100),
+    supabase.from("recruitment_document_requirements")
+      .select("id, application_id, document_kind, label, position, required, status, received_at")
+      .eq("company_id", companyId).order("position"),
   ]);
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -128,6 +132,7 @@ async function RecruitmentModule({
         applications={(applicationRows.data ?? []) as RecruitmentApplication[]}
         interviews={(interviewRows.data ?? []) as RecruitmentInterview[]}
         followups={(followupRows.data ?? []) as RecruitmentFollowup[]}
+        requirements={(requirementRows.data ?? []) as RecruitmentDocumentRequirement[]}
       />
     </div>
   );

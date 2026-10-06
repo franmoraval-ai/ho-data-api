@@ -1428,13 +1428,21 @@ if (!conversationId) {
     }
 
     const recruitmentIntake = await handleRecruitmentWhatsAppIntake({
+      accessToken: whatsappToken,
+      apiVersion,
       companyId,
       contactId,
       conversationId,
       incomingText: incomingText ?? "",
+      media: message.image?.id
+        ? { id: message.image.id }
+        : message.document?.id
+          ? { id: message.document.id, fileName: message.document.filename }
+          : null,
       phone: message.from,
       headers: supabaseHeaders,
       supabaseUrl,
+      whatsappMessageId: message.id,
     });
 
     if (recruitmentIntake.handled) {

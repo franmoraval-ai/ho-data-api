@@ -3,6 +3,7 @@ import {
   type RecruitmentWhatsAppJob,
   type RecruitmentWhatsAppSession,
 } from "@/lib/recruitment/whatsapp-intake";
+import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
 
 type IntakeArgs = {
   companyId: string;
@@ -10,6 +11,10 @@ type IntakeArgs = {
   conversationId: string;
   incomingText: string;
   phone: string;
+  accessToken: string | null;
+  apiVersion: string;
+  media?: { id: string; fileName?: string } | null;
+  whatsappMessageId: string;
   headers: Record<string, string>;
   supabaseUrl: string;
 };
@@ -48,7 +53,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     `${args.supabaseUrl}/rest/v1/recruitment_whatsapp_sessions` +
       `?company_id=eq.${encodeURIComponent(args.companyId)}` +
       `&conversation_id=eq.${encodeURIComponent(args.conversationId)}` +
-      `&select=step,selected_job_id,data&limit=1`,
+      `&select=step,selected_job_id,application_id,data&limit=1`,
     { headers: args.headers }
   );
   if (!sessionResponse.ok) throw new Error("Recruitment session lookup failed");
@@ -62,19 +67,24 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     session = null;
   }
 
+  if (session?.step === "complete" && session.application_id) {
+    const documentReply = await handleCandidateDocuments(args, session.application_id);
+    if (documentReply) return { handled: true, replyText: documentReply };
+  }
+
   const transition = getRecruitmentWhatsAppTransition({
     jobs,
     message: args.incomingText,
     session,
   });
 
-  let applicationId: string | null = null;
+  let applicationId: string | null = session?.application_id ?? null;
   if (transition.complete) {
     if (!transition.selectedJobId || !transition.data.first_name) {
       throw new Error("Recruitment intake is incomplete");
     }
     const applicationResponse = await fetch(
-      `${args.supabaseUrl}/rest/v1/rpc/create_recruitment_whatsapp_application`,
+      `${args.supabaseUrl}/rest/v1/rpc/create_recruitment_whatsapp_application_v2`,
       {
         method: "POST",
         headers: args.headers,
@@ -89,6 +99,12 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
           target_phone: args.phone,
           target_email: transition.data.email,
           target_province: transition.data.province,
+          target_canton: transition.data.canton,
+          target_district: transition.data.district,
+          target_preferred_schedule: transition.data.preferred_schedule,
+          target_transportation: transition.data.transportation,
+          target_driver_license: transition.data.driver_license,
+          target_weekend_availability: transition.data.weekend_availability,
           target_experience_summary: transition.data.experience_summary,
           target_availability: transition.data.availability,
         }),
@@ -120,4 +136,68 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   if (!saveSessionResponse.ok) throw new Error("Recruitment session save failed");
 
   return { handled: true, replyText: transition.replyText };
+}
+
+async function handleCandidateDocuments(args: IntakeArgs, applicationId: string) {
+  const requirementsResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_document_requirements` +
+      `?company_id=eq.${encodeURIComponent(args.companyId)}` +
+      `&application_id=eq.${encodeURIComponent(applicationId)}` +
+      `&select=id,label,status,position&order=position.asc`,
+    { headers: args.headers }
+  );
+  if (!requirementsResponse.ok) throw new Error("Recruitment requirements lookup failed");
+  const requirements = await requirementsResponse.json() as Array<{
+    id: string; label: string; status: string; position: number;
+  }>;
+  if (!requirements.length) return null;
+
+  const pending = requirements.find((requirement) => requirement.status === "pending");
+  if (!pending) return "¡Gracias! Su expediente documental está completo y listo para revisión de RR.HH.";
+  if (!args.media) {
+    return `Para continuar con su expediente, envíe ahora: *${pending.label}*. Puede ser una foto clara o un archivo PDF.`;
+  }
+  const existingDocumentResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_candidate_documents` +
+      `?whatsapp_message_id=eq.${encodeURIComponent(args.whatsappMessageId)}` +
+      `&select=id&limit=1`,
+    { headers: args.headers }
+  );
+  if (!existingDocumentResponse.ok) throw new Error("Recruitment document retry lookup failed");
+  if (((await existingDocumentResponse.json()) as unknown[]).length) {
+    return `Documento recibido. Ahora envíe: *${pending.label}*.`;
+  }
+  if (!args.accessToken) throw new Error("Recruitment document token missing");
+
+  const applicationResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_job_applications` +
+      `?id=eq.${encodeURIComponent(applicationId)}` +
+      `&company_id=eq.${encodeURIComponent(args.companyId)}` +
+      `&select=candidate_id&limit=1`,
+    { headers: args.headers }
+  );
+  if (!applicationResponse.ok) throw new Error("Recruitment application lookup failed");
+  const applications = await applicationResponse.json() as Array<{ candidate_id: string }>;
+  if (!applications[0]) throw new Error("Recruitment application missing");
+
+  await storeRecruitmentWhatsAppDocument({
+    accessToken: args.accessToken,
+    apiVersion: args.apiVersion,
+    applicationId,
+    candidateId: applications[0].candidate_id,
+    companyId: args.companyId,
+    fileName: args.media.fileName,
+    headers: args.headers,
+    mediaId: args.media.id,
+    requirementId: pending.id,
+    supabaseUrl: args.supabaseUrl,
+    whatsappMessageId: args.whatsappMessageId,
+  });
+
+  const next = requirements.find(
+    (requirement) => requirement.status === "pending" && requirement.id !== pending.id
+  );
+  return next
+    ? `Documento recibido. Ahora envíe: *${next.label}*.`
+    : "¡Gracias! Recibimos todos los documentos solicitados. RR.HH. revisará su expediente.";
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BriefcaseBusiness, CalendarClock, ChevronRight, CirclePlus, Clock3,
+  BriefcaseBusiness, CalendarClock, Check, ChevronRight, CirclePlus, Clock3, FileText,
   Settings2, UserRoundPlus, UsersRound, X,
 } from "lucide-react";
 import { useActionState, useState } from "react";
@@ -21,6 +21,9 @@ export type RecruitmentJob = {
 export type RecruitmentCandidate = {
   id: string; first_name: string; last_name: string | null; phone: string | null;
   email: string | null; province: string | null; source: string; status: string;
+  canton: string | null; district: string | null; preferred_schedule: string | null;
+  transportation: string | null; driver_license: string | null; weekend_availability: string | null;
+  experience_summary: string | null; availability: string | null;
   profile_completion_percentage: number;
 };
 export type RecruitmentApplication = {
@@ -34,12 +37,16 @@ export type RecruitmentInterview = {
 export type RecruitmentFollowup = {
   id: string; application_id: string; due_at: string; status: string; note: string | null;
 };
+export type RecruitmentDocumentRequirement = {
+  id: string; application_id: string; document_kind: string; label: string;
+  position: number; required: boolean; status: string; received_at: string | null;
+};
 
 type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
 type Composer = "candidate" | "job" | null;
 const initialState: RecruitmentActionState = {};
 
-export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups }: {
+export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements }: {
   canManage: boolean;
   stages: RecruitmentStage[];
   jobs: RecruitmentJob[];
@@ -47,6 +54,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   applications: RecruitmentApplication[];
   interviews: RecruitmentInterview[];
   followups: RecruitmentFollowup[];
+  requirements: RecruitmentDocumentRequirement[];
 }) {
   const [view, setView] = useState<View>("pipeline");
   const [composer, setComposer] = useState<Composer>(null);
@@ -158,6 +166,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Expediente de talento</p><h2>{fullName(candidateById.get(selected.candidate_id))}</h2><span>{jobById.get(selected.job_id)?.title}</span></div><button className="icon-button" onClick={() => setSelectedId(null)} aria-label="Cerrar"><X size={18} /></button></header>
           <CandidateDetail candidate={candidateById.get(selected.candidate_id)} />
+          <DocumentChecklist requirements={requirements.filter((item) => item.application_id === selected.id)} />
           {canManage && <>
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
               <input type="hidden" name="application_id" value={selected.id} />
@@ -198,7 +207,30 @@ function AgendaRow({ date, applicationId, applications, candidates, detail }: { 
 }
 function CandidateDetail({ candidate }: { candidate?: RecruitmentCandidate }) {
   if (!candidate) return null;
-  return <div className="ats-profile-summary"><div><span>Teléfono</span><strong>{candidate.phone ?? "Pendiente"}</strong></div><div><span>Correo</span><strong>{candidate.email ?? "Pendiente"}</strong></div><div><span>Provincia</span><strong>{candidate.province ?? "Pendiente"}</strong></div><div><span>Expediente</span><strong>{candidate.profile_completion_percentage}%</strong></div></div>;
+  return <div className="ats-profile-summary">
+    <ProfileValue label="Teléfono" value={candidate.phone} />
+    <ProfileValue label="Correo" value={candidate.email} />
+    <ProfileValue label="Ubicación" value={[candidate.province, candidate.canton, candidate.district].filter(Boolean).join(" · ")} />
+    <ProfileValue label="Horario" value={candidate.preferred_schedule} />
+    <ProfileValue label="Transporte" value={candidate.transportation} />
+    <ProfileValue label="Licencia" value={candidate.driver_license ?? "No indicada"} />
+    <ProfileValue label="Fines de semana" value={candidate.weekend_availability} />
+    <ProfileValue label="Disponibilidad" value={candidate.availability} />
+    <ProfileValue label="Expediente" value={`${candidate.profile_completion_percentage}%`} />
+  </div>;
+}
+function ProfileValue({ label, value }: { label: string; value?: string | null }) {
+  return <div><span>{label}</span><strong>{value || "Pendiente"}</strong></div>;
+}
+function DocumentChecklist({ requirements }: { requirements: RecruitmentDocumentRequirement[] }) {
+  if (!requirements.length) return <section className="ats-drawer-form"><h3>Documentos</h3><p className="ats-column-empty">Se solicitarán al avanzar a preselección.</p></section>;
+  return <section className="ats-drawer-form"><h3>Documentos</h3><div className="ats-document-list">
+    {requirements.map((requirement) => <div key={requirement.id} className={requirement.status === "received" ? "received" : "pending"}>
+      {requirement.status === "received" ? <Check size={15} /> : <FileText size={15} />}
+      <span>{requirement.label}</span>
+      <small>{requirement.status === "received" ? "Recibido" : "Pendiente"}</small>
+    </div>)}
+  </div></section>;
 }
 function DrawerForm({ title, action, pending, state, children }: { title: string; action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; children: React.ReactNode }) {
   return <form action={action} className="ats-drawer-form"><h3>{title}</h3>{children}<button className="save-button" disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;

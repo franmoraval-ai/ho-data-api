@@ -6,6 +6,12 @@ export type RecruitmentWhatsAppStep =
   | "identification"
   | "email"
   | "province"
+  | "canton"
+  | "district"
+  | "preferred_schedule"
+  | "transportation"
+  | "driver_license"
+  | "weekend_availability"
   | "experience_summary"
   | "availability"
   | "complete";
@@ -20,6 +26,7 @@ export type RecruitmentWhatsAppJob = {
 export type RecruitmentWhatsAppSession = {
   step: RecruitmentWhatsAppStep;
   selected_job_id: string | null;
+  application_id?: string | null;
   data: Record<string, string | null>;
 };
 
@@ -119,6 +126,35 @@ export function getRecruitmentWhatsAppTransition({
   }
   if (current.step === "province") {
     data.province = value;
+    return transition("¿En cuál cantón reside?", "canton", current.selected_job_id, data);
+  }
+  if (current.step === "canton") {
+    data.canton = value;
+    return transition("¿En cuál distrito reside?", "district", current.selected_job_id, data);
+  }
+  if (current.step === "district") {
+    data.district = value;
+    return transition(
+      "¿Cuál horario prefiere? Responda *diurno*, *nocturno* o *rotativo*.",
+      "preferred_schedule",
+      current.selected_job_id,
+      data
+    );
+  }
+  if (current.step === "preferred_schedule") {
+    data.preferred_schedule = value;
+    return transition("¿Cuenta con transporte propio o facilidad de traslado?", "transportation", current.selected_job_id, data);
+  }
+  if (current.step === "transportation") {
+    data.transportation = value;
+    return transition("¿Cuenta con licencia de conducir? Indique el tipo o responda *no*.", "driver_license", current.selected_job_id, data);
+  }
+  if (current.step === "driver_license") {
+    data.driver_license = optionalAnswer(value);
+    return transition("¿Tiene disponibilidad para trabajar fines de semana?", "weekend_availability", current.selected_job_id, data);
+  }
+  if (current.step === "weekend_availability") {
+    data.weekend_availability = value;
     return transition("Cuéntenos brevemente sobre su experiencia laboral.", "experience_summary", current.selected_job_id, data);
   }
   if (current.step === "experience_summary") {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageRecruitment } from "@/lib/permissions";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
@@ -93,8 +94,25 @@ export async function changeApplicationStage(
     target_hire_date: optionalText(formData, "hire_date"),
   });
   if (error) return { error: "No se pudo cambiar la etapa." };
+  const { data: stage } = await supabase.from("recruitment_stage_definitions")
+    .select("stage_key").eq("id", stageId).eq("company_id", membership.companyId).maybeSingle();
+  let documentsRequested = false;
+  if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
+    const { data: insertedCount, error: requirementError } = await supabase.rpc(
+      "request_recruitment_documents",
+      { target_company_id: membership.companyId, target_application_id: applicationId }
+    );
+    if (requirementError) return { error: "Etapa actualizada, pero no se pudo crear el checklist documental." };
+    if ((insertedCount ?? 0) > 0) {
+      documentsRequested = await sendRecruitmentDocumentRequest(membership.companyId, applicationId);
+    }
+  }
   revalidatePath(recruitmentPath);
-  return { success: "Etapa actualizada." };
+  return {
+    success: documentsRequested
+      ? "Etapa actualizada y documentos solicitados por WhatsApp."
+      : "Etapa actualizada.",
+  };
 }
 
 export async function scheduleRecruitmentInterview(
@@ -188,4 +206,58 @@ function optionalText(formData: FormData, name: string) {
 function normalizeKey(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+async function sendRecruitmentDocumentRequest(companyId: string, applicationId: string) {
+  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!accessToken) return false;
+  const admin = createAdminClient();
+  const { data: application } = await admin.from("recruitment_job_applications")
+    .select("candidate_id").eq("id", applicationId).eq("company_id", companyId).maybeSingle();
+  if (!application) return false;
+  const { data: candidate } = await admin.from("recruitment_candidate_profiles")
+    .select("contact_id, whatsapp_conversation_id, phone, first_name, last_name")
+    .eq("id", application.candidate_id).eq("company_id", companyId).maybeSingle();
+  if (!candidate?.phone || !candidate.contact_id || !candidate.whatsapp_conversation_id) return false;
+  const { data: conversation } = await admin.from("conversations")
+    .select("whatsapp_number_id").eq("id", candidate.whatsapp_conversation_id).maybeSingle();
+  if (!conversation?.whatsapp_number_id) return false;
+  const { data: channel } = await admin.from("whatsapp_numbers")
+    .select("phone_number_id").eq("id", conversation.whatsapp_number_id).maybeSingle();
+  if (!channel?.phone_number_id) return false;
+
+  const replyText =
+    "¡Buenas noticias! Su postulación avanzó a preselección. Para completar su expediente, envíe los documentos uno por uno.\n\nPrimero: *Cédula por delante*.\n\nPuede enviar una foto clara o un archivo PDF.";
+  const response = await fetch(
+    `https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${channel.phone_number_id}/messages`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: candidate.phone,
+        type: "text",
+        text: { preview_url: false, body: replyText },
+      }),
+    }
+  );
+  const result = await response.json() as { messages?: Array<{ id?: string }> };
+  const messageId = result.messages?.[0]?.id;
+  if (!response.ok || !messageId) return false;
+
+  await admin.from("messages").upsert({
+    company_id: companyId,
+    contact_id: candidate.contact_id,
+    conversation_id: candidate.whatsapp_conversation_id,
+    whatsapp_message_id: messageId,
+    phone_number: candidate.phone,
+    contact_name: `${candidate.first_name} ${candidate.last_name ?? ""}`.trim(),
+    message_type: "text",
+    message_text: replyText,
+    direction: "outbound",
+    status: "sent",
+    raw_payload: result,
+  }, { onConflict: "whatsapp_message_id", ignoreDuplicates: true });
+  return true;
 }

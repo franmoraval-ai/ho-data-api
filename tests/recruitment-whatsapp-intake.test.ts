@@ -42,6 +42,12 @@ test("recruitment WhatsApp intake captures a complete application one answer at 
     "1-1111-1111",
     "ana@example.com",
     "Heredia",
+    "Heredia",
+    "Mercedes",
+    "Rotativo",
+    "Transporte propio",
+    "B1",
+    "Sí",
     "Tres años en administración",
     "Inmediata",
   ]) {
@@ -51,6 +57,8 @@ test("recruitment WhatsApp intake captures a complete application one answer at 
   assert.equal(current.complete, true);
   assert.equal(current.step, "complete");
   assert.equal(current.data.first_name, "Ana");
+  assert.equal(current.data.preferred_schedule, "Rotativo");
+  assert.equal(current.data.weekend_availability, "Sí");
   assert.equal(current.data.availability, "Inmediata");
   assert.match(current.replyText, /postulación fue registrada/);
 });
@@ -107,7 +115,9 @@ test("webhook routes recruitment before case and sales processing", async () => 
   ]);
 
   assert.match(service, /status=eq\.published/);
-  assert.match(service, /create_recruitment_whatsapp_application/);
+  assert.match(service, /create_recruitment_whatsapp_application_v2/);
+  assert.match(service, /target_weekend_availability/);
+  assert.match(service, /recruitment_candidate_documents[\s\S]*whatsapp_message_id=eq/);
   assert.match(channelMigration, /recruitment_company_id uuid/);
   assert.match(channelMigration, /phone_number_id = '1277605688775376'/);
   assert.match(channelMigration, /recruitment_company_id = '9f567fe9-4ab7-41de-826b-5ceb1c8cdc47'/);
@@ -124,4 +134,21 @@ test("webhook routes recruitment before case and sales processing", async () => 
   );
   assert.match(route, /flow: "recruitment"/);
   assert.match(route, /insertedRows\.length === 0 &&[\s\S]*!context\.isRetry/);
+});
+
+test("recruitment preselection creates a progressive document checklist", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610050011_recruitment_profile_documents.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /create table public\.recruitment_document_requirements/);
+  assert.match(migration, /create table public\.recruitment_candidate_documents/);
+  assert.match(migration, /'identity_front'.*'Cédula por delante'/);
+  assert.match(migration, /'identity_back'.*'Cédula por detrás'/);
+  assert.match(migration, /'criminal_record'.*'Hoja de delincuencia vigente'/);
+  assert.match(migration, /'resume'.*'Currículum'/);
+  assert.match(migration, /create_recruitment_whatsapp_application_v2/);
+  assert.match(migration, /target_weekend_availability/);
+  assert.match(migration, /bucket_id = 'recruitment-documents'/);
 });
