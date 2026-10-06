@@ -7,6 +7,7 @@ import {
   isValidSinpeReceiptMessage,
 } from "@/lib/cases/whatsapp-intake";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
 import { handleRecruitmentWhatsAppIntake } from "@/lib/recruitment/whatsapp-service";
 import {
   claimPendingWebhookEvents,
@@ -417,11 +418,13 @@ export async function PUT(request: Request) {
     const results = await Promise.all(
       events.map(processClaimedWebhookEvent)
     );
+    const documentRequests = await processRecruitmentDocumentRequests(10);
 
     return Response.json({
       claimed: events.length,
       processed: results.filter(Boolean).length,
       failed: results.filter((result) => !result).length,
+      document_requests: documentRequests,
     });
   } catch (error) {
     console.error(

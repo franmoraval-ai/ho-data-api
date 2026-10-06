@@ -153,7 +153,22 @@ test("recruitment preselection creates a progressive document checklist", async 
   assert.match(migration, /target_weekend_availability/);
   assert.match(migration, /bucket_id = 'recruitment-documents'/);
   assert.match(deliveryMigration, /document_request_sent_at timestamptz/);
-  assert.match(actions, /sendRecruitmentDocumentRequest/);
-  assert.match(actions, /document_request_sent_at: new Date\(\)\.toISOString\(\)/);
+  assert.match(actions, /enqueue_recruitment_document_request/);
+  assert.match(actions, /solicitud de documentos fue programada/);
   assert.match(actions, /guardar nuevamente para reintentar/);
+});
+
+test("production cron sends queued document requests idempotently", async () => {
+  const [migration, processor, route] = await Promise.all([
+    readFile("supabase/migrations/202610050014_recruitment_document_request_outbox.sql", "utf8"),
+    readFile("lib/recruitment/document-request-outbox.ts", "utf8"),
+    readFile("app/api/webhook/route.ts", "utf8"),
+  ]);
+
+  assert.match(migration, /unique \(company_id, application_id\)/);
+  assert.match(migration, /claim_recruitment_document_requests/);
+  assert.match(migration, /complete_recruitment_document_request/);
+  assert.match(processor, /whatsapp_message_id: messageId/);
+  assert.match(processor, /document_request_sent_at/);
+  assert.match(route, /processRecruitmentDocumentRequests\(10\)/);
 });
