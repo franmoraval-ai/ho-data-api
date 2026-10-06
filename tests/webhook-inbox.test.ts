@@ -187,15 +187,18 @@ test("batched Meta payloads preserve every message and delivery status", () => {
   assert.equal(events.filter((event) => event.partitionKey.startsWith("status:")).length, 2);
 });
 
-test("automated replies use the encrypted tenant integration token", async () => {
+test("automated replies use tenant tokens with a recruitment-only legacy fallback", async () => {
   const [route, integrationToken] = await Promise.all([
     readFile("app/api/webhook/route.ts", "utf8"),
     readFile("lib/meta/integration-token.ts", "utf8"),
   ]);
 
-  assert.match(route, /select=id,company_id,assistant_id,mode,waba_id/);
+  assert.match(route, /select=id,company_id,recruitment_company_id,assistant_id,mode,waba_id/);
   assert.match(route, /getMetaIntegrationAccessToken/);
-  assert.doesNotMatch(route, /process\.env\.WHATSAPP_ACCESS_TOKEN/);
+  assert.match(
+    route,
+    /integrationToken \?\?[\s\S]*recruitmentCompanyId[\s\S]*process\.env\.WHATSAPP_ACCESS_TOKEN/
+  );
   assert.match(integrationToken, /whatsapp_business_integrations/);
   assert.match(integrationToken, /company_id=eq/);
   assert.match(integrationToken, /waba_id=eq/);

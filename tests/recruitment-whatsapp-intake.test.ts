@@ -97,13 +97,22 @@ test("recruitment WhatsApp persistence is tenant scoped and service-only", async
 });
 
 test("webhook routes recruitment before case and sales processing", async () => {
-  const [route, service] = await Promise.all([
+  const [route, service, channelMigration] = await Promise.all([
     readFile("app/api/webhook/route.ts", "utf8"),
     readFile("lib/recruitment/whatsapp-service.ts", "utf8"),
+    readFile("supabase/migrations/202610050009_recruitment_whatsapp_channel.sql", "utf8"),
   ]);
 
   assert.match(service, /status=eq\.published/);
   assert.match(service, /create_recruitment_whatsapp_application/);
+  assert.match(channelMigration, /recruitment_company_id uuid/);
+  assert.match(channelMigration, /phone_number_id = '1277605688775376'/);
+  assert.match(channelMigration, /recruitment_company_id = '9f567fe9-4ab7-41de-826b-5ceb1c8cdc47'/);
+  assert.match(route, /recruitmentCompanyId \?\? channelCompanyId/);
+  assert.match(
+    route,
+    /integrationToken \?\?[\s\S]*recruitmentCompanyId[\s\S]*process\.env\.WHATSAPP_ACCESS_TOKEN/
+  );
   assert.match(route, /handleRecruitmentWhatsAppIntake/);
   assert.ok(
     route.indexOf("const recruitmentIntake = await handleRecruitmentWhatsAppIntake") <

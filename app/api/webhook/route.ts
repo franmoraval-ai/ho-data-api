@@ -700,7 +700,7 @@ async function processWebhook(
             incomingPhoneNumberId
           )}` +
           `&active=eq.true` +
-          `&select=id,company_id,assistant_id,mode,waba_id` +
+          `&select=id,company_id,recruitment_company_id,assistant_id,mode,waba_id` +
           `&limit=1`,
         {
           headers: supabaseHeaders,
@@ -744,19 +744,29 @@ async function processWebhook(
       );
     }
 
-    const companyId =
+    const channelCompanyId =
       whatsappNumbers[0].company_id;
+
+    const recruitmentCompanyId =
+      whatsappNumbers[0].recruitment_company_id;
+
+    const companyId =
+      recruitmentCompanyId ?? channelCompanyId;
 
     const whatsappNumberDatabaseId =
       whatsappNumbers[0].id;
 
-    const assistantId =
-      whatsappNumbers[0].assistant_id;
+    const assistantId = recruitmentCompanyId
+      ? null
+      : whatsappNumbers[0].assistant_id;
 
     const wabaId =
       whatsappNumbers[0].waba_id;
 
-    if (whatsappNumbers[0].mode === "notifications") {
+    if (
+      whatsappNumbers[0].mode === "notifications" &&
+      !recruitmentCompanyId
+    ) {
       console.warn("Webhook ignorado: canal de notificaciones", {
         phoneNumberId: incomingPhoneNumberId,
         companyId,
@@ -773,15 +783,20 @@ async function processWebhook(
     }
 
     const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
-    const whatsappToken = wabaId && encryptionKey
+    const integrationToken = wabaId && encryptionKey
       ? await getMetaIntegrationAccessToken({
-          companyId,
+          companyId: channelCompanyId,
           encryptionKey,
           headers: supabaseHeaders,
           supabaseUrl,
           wabaId,
         })
       : null;
+    const whatsappToken =
+      integrationToken ??
+      (recruitmentCompanyId
+        ? process.env.WHATSAPP_ACCESS_TOKEN ?? null
+        : null);
 
     // ==================================================
     // 2. CARGAR ASISTENTE
