@@ -1,0 +1,182 @@
+export type RecruitmentWhatsAppStep =
+  | "menu"
+  | "job_selection"
+  | "first_name"
+  | "last_name"
+  | "identification"
+  | "email"
+  | "province"
+  | "experience_summary"
+  | "availability"
+  | "complete";
+
+export type RecruitmentWhatsAppJob = {
+  id: string;
+  title: string;
+  department?: string | null;
+  location?: string | null;
+};
+
+export type RecruitmentWhatsAppSession = {
+  step: RecruitmentWhatsAppStep;
+  selected_job_id: string | null;
+  data: Record<string, string | null>;
+};
+
+export type RecruitmentWhatsAppTransition = {
+  replyText: string;
+  step: RecruitmentWhatsAppStep;
+  selectedJobId: string | null;
+  data: Record<string, string | null>;
+  complete: boolean;
+};
+
+const menuMessage =
+  "¡Bienvenidos a Grupo HO! ¿En qué le podemos ayudar?\n\n1. Vacantes activas\n\nResponda con el número de la opción.";
+
+export function getRecruitmentWhatsAppTransition({
+  jobs,
+  message,
+  session,
+}: {
+  jobs: RecruitmentWhatsAppJob[];
+  message: string;
+  session: RecruitmentWhatsAppSession | null;
+}): RecruitmentWhatsAppTransition {
+  const value = message.trim();
+  const normalized = normalize(value);
+  const current = session ?? { step: "menu" as const, selected_job_id: null, data: {} };
+
+  if (!session || normalized === "menu" || normalized === "inicio") {
+    return transition(menuMessage, "menu", null, {});
+  }
+
+  if (current.step === "complete") {
+    return transition(
+      "Su postulación ya fue registrada. Escriba *menú* para consultar otras vacantes.",
+      "complete",
+      current.selected_job_id,
+      current.data
+    );
+  }
+
+  if (current.step === "menu") {
+    if (!isVacancyOption(normalized)) {
+      return transition(menuMessage, "menu", null, current.data);
+    }
+    if (!jobs.length) {
+      return transition(
+        "En este momento no tenemos vacantes activas. Puede escribirnos nuevamente más adelante.",
+        "menu",
+        null,
+        current.data
+      );
+    }
+    return transition(jobListMessage(jobs), "job_selection", null, current.data);
+  }
+
+  if (current.step === "job_selection") {
+    const selectedJob = findJob(jobs, normalized);
+    if (!selectedJob) {
+      return transition(
+        `No pude identificar esa vacante.\n\n${jobListMessage(jobs)}`,
+        "job_selection",
+        null,
+        current.data
+      );
+    }
+    return transition(
+      `Seleccionó *${selectedJob.title}*. Para iniciar su postulación, ¿cuál es su nombre?`,
+      "first_name",
+      selectedJob.id,
+      current.data
+    );
+  }
+
+  if (!value && current.step !== "last_name" && current.step !== "email") {
+    return transition("Necesito una respuesta para continuar.", current.step, current.selected_job_id, current.data);
+  }
+
+  const data = { ...current.data };
+  if (current.step === "first_name") {
+    data.first_name = value;
+    return transition("¿Cuáles son sus apellidos?", "last_name", current.selected_job_id, data);
+  }
+  if (current.step === "last_name") {
+    data.last_name = optionalAnswer(value);
+    return transition("Indique su número de identificación.", "identification", current.selected_job_id, data);
+  }
+  if (current.step === "identification") {
+    data.identification = value;
+    return transition("¿Cuál es su correo electrónico? Puede responder *omitir*.", "email", current.selected_job_id, data);
+  }
+  if (current.step === "email") {
+    if (!isOptionalAnswer(value) && !isEmail(value)) {
+      return transition("El correo no parece válido. Escríbalo nuevamente o responda *omitir*.", "email", current.selected_job_id, data);
+    }
+    data.email = optionalAnswer(value);
+    return transition("¿En cuál provincia reside?", "province", current.selected_job_id, data);
+  }
+  if (current.step === "province") {
+    data.province = value;
+    return transition("Cuéntenos brevemente sobre su experiencia laboral.", "experience_summary", current.selected_job_id, data);
+  }
+  if (current.step === "experience_summary") {
+    data.experience_summary = value;
+    return transition("¿Cuál es su disponibilidad para iniciar?", "availability", current.selected_job_id, data);
+  }
+
+  data.availability = value;
+  return transition(
+    "¡Gracias! Su postulación fue registrada. El equipo de Grupo HO revisará su información y le contactará por este medio.",
+    "complete",
+    current.selected_job_id,
+    data,
+    true
+  );
+}
+
+function transition(
+  replyText: string,
+  step: RecruitmentWhatsAppStep,
+  selectedJobId: string | null,
+  data: Record<string, string | null>,
+  complete = false
+): RecruitmentWhatsAppTransition {
+  return { replyText, step, selectedJobId, data, complete };
+}
+
+function jobListMessage(jobs: RecruitmentWhatsAppJob[]) {
+  const options = jobs.map((job, index) => {
+    const detail = [job.department, job.location].filter(Boolean).join(" · ");
+    return `${index + 1}. ${job.title}${detail ? ` — ${detail}` : ""}`;
+  });
+  return `Estas son nuestras vacantes activas:\n\n${options.join("\n")}\n\nResponda con el número de la vacante que le interesa.`;
+}
+
+function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
+  const option = Number.parseInt(normalized, 10);
+  if (Number.isInteger(option) && option >= 1 && option <= jobs.length) return jobs[option - 1];
+  return jobs.find((job) => normalize(job.title) === normalized) ?? null;
+}
+
+function isVacancyOption(value: string) {
+  return value === "1" || value.includes("vacante") || value.includes("trabajo") || value.includes("empleo");
+}
+
+function optionalAnswer(value: string) {
+  return isOptionalAnswer(value) ? null : value;
+}
+
+function isOptionalAnswer(value: string) {
+  const normalized = normalize(value);
+  return normalized === "omitir" || normalized === "no" || normalized === "ninguno";
+}
+
+function isEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}

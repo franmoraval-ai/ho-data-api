@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  getRecruitmentWhatsAppTransition,
+  type RecruitmentWhatsAppSession,
+} from "../lib/recruitment/whatsapp-intake.ts";
+
+const jobs = [
+  { id: "job-1", title: "Oficial de seguridad", department: "Operaciones", location: "San José" },
+  { id: "job-2", title: "Asistente administrativo", department: "Administración", location: "Heredia" },
+];
+
+test("recruitment WhatsApp intake welcomes people and lists active jobs on demand", () => {
+  const welcome = getRecruitmentWhatsAppTransition({ jobs, message: "Hola", session: null });
+  assert.match(welcome.replyText, /Bienvenidos a Grupo HO/);
+  assert.match(welcome.replyText, /1\. Vacantes activas/);
+  assert.equal(welcome.step, "menu");
+
+  const vacancies = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "1",
+    session: asSession(welcome),
+  });
+  assert.match(vacancies.replyText, /1\. Oficial de seguridad/);
+  assert.match(vacancies.replyText, /2\. Asistente administrativo/);
+  assert.equal(vacancies.step, "job_selection");
+});
+
+test("recruitment WhatsApp intake captures a complete application one answer at a time", () => {
+  let current = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "2",
+    session: { step: "job_selection", selected_job_id: null, data: {} },
+  });
+  assert.equal(current.selectedJobId, "job-2");
+
+  for (const answer of [
+    "Ana",
+    "Mora Solano",
+    "1-1111-1111",
+    "ana@example.com",
+    "Heredia",
+    "Tres años en administración",
+    "Inmediata",
+  ]) {
+    current = getRecruitmentWhatsAppTransition({ jobs, message: answer, session: asSession(current) });
+  }
+
+  assert.equal(current.complete, true);
+  assert.equal(current.step, "complete");
+  assert.equal(current.data.first_name, "Ana");
+  assert.equal(current.data.availability, "Inmediata");
+  assert.match(current.replyText, /postulación fue registrada/);
+});
+
+test("recruitment WhatsApp intake can restart and rejects invalid email", () => {
+  const invalidEmail = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "correo-invalido",
+    session: { step: "email", selected_job_id: "job-1", data: { first_name: "Luis" } },
+  });
+  assert.equal(invalidEmail.step, "email");
+  assert.match(invalidEmail.replyText, /no parece válido/);
+
+  const restarted = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "menú",
+    session: asSession(invalidEmail),
+  });
+  assert.equal(restarted.step, "menu");
+  assert.deepEqual(restarted.data, {});
+});
+
+function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransition>): RecruitmentWhatsAppSession {
+  return {
+    step: transition.step,
+    selected_job_id: transition.selectedJobId,
+    data: transition.data,
+  };
+}
+
+test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610050008_recruitment_whatsapp_intake.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /unique \(company_id, conversation_id\)/);
+  assert.match(migration, /foreign key \(selected_job_id, company_id\)/);
+  assert.match(migration, /conversation\.company_id = target_company_id/);
+  assert.match(migration, /job\.status = 'published'/);
+  assert.match(migration, /create_recruitment_whatsapp_application/);
+  assert.match(migration, /grant execute[\s\S]*to service_role/);
+  assert.doesNotMatch(migration, /grant execute[\s\S]*to authenticated/);
+});
+
+test("webhook routes recruitment before case and sales processing", async () => {
+  const [route, service] = await Promise.all([
+    readFile("app/api/webhook/route.ts", "utf8"),
+    readFile("lib/recruitment/whatsapp-service.ts", "utf8"),
+  ]);
+
+  assert.match(service, /status=eq\.published/);
+  assert.match(service, /create_recruitment_whatsapp_application/);
+  assert.match(route, /handleRecruitmentWhatsAppIntake/);
+  assert.ok(
+    route.indexOf("const recruitmentIntake = await handleRecruitmentWhatsAppIntake") <
+      route.indexOf("const caseFile = await ensureWhatsAppCase"),
+    "recruitment must be handled before case intake"
+  );
+  assert.match(route, /flow: "recruitment"/);
+});

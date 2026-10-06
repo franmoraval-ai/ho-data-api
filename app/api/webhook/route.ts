@@ -7,6 +7,7 @@ import {
   isValidSinpeReceiptMessage,
 } from "@/lib/cases/whatsapp-intake";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+import { handleRecruitmentWhatsAppIntake } from "@/lib/recruitment/whatsapp-service";
 import {
   claimPendingWebhookEvents,
   claimWebhookEvent,
@@ -18,6 +19,7 @@ import {
   type WebhookEvent,
 } from "@/lib/webhook/inbox";
 import { splitWhatsAppWebhookEvents } from "@/lib/webhook/events";
+import { sendWebhookTextReply } from "@/lib/webhook/send-text-reply";
 import { hasValidWebhookSignature } from "@/lib/webhook/signature";
 
 export const maxDuration = 60;
@@ -1405,6 +1407,40 @@ if (!conversationId) {
           received: true,
           duplicate: true,
         },
+        { status: 200 }
+      );
+    }
+
+    const recruitmentIntake = await handleRecruitmentWhatsAppIntake({
+      companyId,
+      contactId,
+      conversationId,
+      incomingText: incomingText ?? "",
+      phone: message.from,
+      headers: supabaseHeaders,
+      supabaseUrl,
+    });
+
+    if (recruitmentIntake.handled) {
+      const replySent = await sendWebhookTextReply({
+        accessToken: whatsappToken,
+        apiVersion,
+        companyId,
+        contactId,
+        contactName,
+        conversationId,
+        eventKey: context.eventKey,
+        existingMessageId: context.replyMessageId,
+        headers: supabaseHeaders,
+        incomingPhoneNumberId,
+        rawPayload: body,
+        recipientPhone: message.from,
+        replyText: recruitmentIntake.replyText,
+        supabaseUrl,
+      });
+
+      return Response.json(
+        { received: true, saved: true, reply_sent: replySent, flow: "recruitment" },
         { status: 200 }
       );
     }
