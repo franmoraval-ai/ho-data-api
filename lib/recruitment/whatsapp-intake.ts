@@ -247,7 +247,7 @@ function isGeneralOption(value: string) {
 }
 
 function menuOption(value: string) {
-  const match = value.match(/^(?:opcion\\s*)?([12])$/);
+  const match = value.match(/^(?:opcion\s*)?([12])$/);
   return match ? Number.parseInt(match[1], 10) : null;
 }
 
