@@ -774,9 +774,8 @@ async function processWebhook(
     const whatsappNumberDatabaseId =
       whatsappNumbers[0].id;
 
-    const assistantId = recruitmentCompanyId
-      ? null
-      : whatsappNumbers[0].assistant_id;
+    const assistantId =
+      whatsappNumbers[0].assistant_id;
 
     const wabaId =
       whatsappNumbers[0].waba_id;
@@ -1445,6 +1444,22 @@ if (!conversationId) {
       );
     }
 
+    if (!assistant) {
+      console.log("Respuesta automática omitida: asistente inactivo o no configurado", {
+        companyId,
+        whatsappNumberDatabaseId,
+      });
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+          assistant_inactive: true,
+        },
+        { status: 200 }
+      );
+    }
+
     const recruitmentIntake = await handleRecruitmentWhatsAppIntake({
       accessToken: whatsappToken,
       apiVersion,
@@ -1461,6 +1476,7 @@ if (!conversationId) {
       headers: supabaseHeaders,
       supabaseUrl,
       whatsappMessageId: message.id,
+      welcomeMessage: assistant?.welcome_message,
     });
 
     if (recruitmentIntake.handled) {
@@ -1604,22 +1620,6 @@ if (!conversationId) {
       });
       return Response.json(
         { received: true, saved: true, reply_sent: false, automation_paused: true },
-        { status: 200 }
-      );
-    }
-
-    if (!assistant && !recruitmentCompanyId) {
-      console.log("Respuesta automática omitida: asistente inactivo o no configurado", {
-        companyId,
-        whatsappNumberDatabaseId,
-      });
-      return Response.json(
-        {
-          received: true,
-          saved: true,
-          reply_sent: false,
-          assistant_inactive: true,
-        },
         { status: 200 }
       );
     }
