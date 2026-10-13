@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { getCurrentMembership, type Role } from "@/lib/auth";
 import { canManageClientPortfolio } from "@/lib/permissions";
+import { CompanyNameForm } from "./company-name-form";
 
 const roleLabels: Record<Role, string> = {
   owner: "Propietario",
@@ -60,7 +61,7 @@ export default async function SettingsPage() {
             </div>
             <div>
               <dt>Empresa</dt>
-              <dd>{membership.companyName}</dd>
+              <dd>{canManageAccess ? <CompanyNameForm currentName={membership.companyName} /> : membership.companyName}</dd>
             </div>
             <div>
               <dt>Rol</dt>
