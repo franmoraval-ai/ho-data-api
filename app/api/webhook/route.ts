@@ -1608,6 +1608,22 @@ if (!conversationId) {
       );
     }
 
+    if (!assistant && !recruitmentCompanyId) {
+      console.log("Respuesta automática omitida: asistente inactivo o no configurado", {
+        companyId,
+        whatsappNumberDatabaseId,
+      });
+      return Response.json(
+        {
+          received: true,
+          saved: true,
+          reply_sent: false,
+          assistant_inactive: true,
+        },
+        { status: 200 }
+      );
+    }
+
     // ==================================================
     // 6. HISTORIAL
     // ==================================================
