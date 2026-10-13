@@ -158,6 +158,16 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
     assert.match(selected.replyText, /Fecha límite/);
     assert.match(selected.replyText, /¿cuál es su nombre\?/);
   });
+test("general WhatsApp routing is accepted by the persisted session constraint", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610130003_recruitment_general_routing.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /recruitment_whatsapp_session_step_check/);
+  assert.match(migration, /'menu', 'general', 'job_selection'/);
+});
+
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
   const [migration, completionFix] = await Promise.all([
     readFile("supabase/migrations/202610050008_recruitment_whatsapp_intake.sql", "utf8"),
