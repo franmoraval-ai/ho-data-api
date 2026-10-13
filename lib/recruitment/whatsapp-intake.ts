@@ -1,5 +1,6 @@
 export type RecruitmentWhatsAppStep =
   | "menu"
+  | "general"
   | "job_selection"
   | "first_name"
   | "last_name"
@@ -41,26 +42,34 @@ export type RecruitmentWhatsAppTransition = {
   selectedJobId: string | null;
   data: Record<string, string | null>;
   complete: boolean;
+  handled: boolean;
 };
-
-const menuMessage =
-  "¡Bienvenidos a Grupo HO! ¿En qué le podemos ayudar?\n\n1. Vacantes activas\n\nResponda con el número de la opción.";
 
 export function getRecruitmentWhatsAppTransition({
   jobs,
   message,
   session,
+  welcomeMessage,
 }: {
   jobs: RecruitmentWhatsAppJob[];
   message: string;
   session: RecruitmentWhatsAppSession | null;
+  welcomeMessage?: string | null;
 }): RecruitmentWhatsAppTransition {
   const value = message.trim();
   const normalized = normalize(value);
   const current = session ?? { step: "menu" as const, selected_job_id: null, data: {} };
 
+  if (!jobs.length) {
+    return transition("", "general", null, current.data, false, false);
+  }
+
   if (!session || normalized === "menu" || normalized === "inicio") {
-    return transition(menuMessage, "menu", null, {});
+    return transition(dynamicMenuMessage(welcomeMessage), "menu", null, {});
+  }
+
+  if (current.step === "general") {
+    return transition("", "general", null, current.data, false, false);
   }
 
   if (current.step === "complete") {
@@ -74,15 +83,7 @@ export function getRecruitmentWhatsAppTransition({
 
   if (current.step === "menu") {
     if (!isVacancyOption(normalized)) {
-      return transition(menuMessage, "menu", null, current.data);
-    }
-    if (!jobs.length) {
-      return transition(
-        "En este momento no tenemos vacantes activas. Puede escribirnos nuevamente más adelante.",
-        "menu",
-        null,
-        current.data
-      );
+      return transition("", "general", null, current.data, false, false);
     }
     return transition(jobListMessage(jobs), "job_selection", null, current.data);
   }
@@ -182,9 +183,15 @@ function transition(
   step: RecruitmentWhatsAppStep,
   selectedJobId: string | null,
   data: Record<string, string | null>,
-  complete = false
+  complete = false,
+  handled = true
 ): RecruitmentWhatsAppTransition {
-  return { replyText, step, selectedJobId, data, complete };
+  return { replyText, step, selectedJobId, data, complete, handled };
+}
+
+function dynamicMenuMessage(welcomeMessage?: string | null) {
+  const welcome = welcomeMessage?.trim() || "¡Bienvenido! ¿En qué podemos ayudarle?";
+  return `${welcome}\n\n1. Vacantes activas\n2. Consultas generales\n\nResponda con el número de una opción.`;
 }
 
 function jobListMessage(jobs: RecruitmentWhatsAppJob[]) {
