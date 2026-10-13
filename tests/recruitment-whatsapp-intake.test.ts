@@ -27,9 +27,9 @@ test("recruitment WhatsApp intake welcomes people and lists active jobs on deman
   assert.match(welcome.replyText, /Bienvenido/);
   assert.match(welcome.replyText, /asistente virtual/);
   assert.match(welcome.replyText, /Podés elegir/);
-  assert.match(welcome.replyText, /2\. Hacer otra consulta/g);
+  assert.match(welcome.replyText, /2\. Hacer otra consulta/);
   assert.equal(welcome.handled, true);
-  assert.match(welcome.replyText, /1\. Ver vacantes disponibles/g);
+  assert.match(welcome.replyText, /1\. Ver vacantes disponibles/);
   assert.equal(welcome.step, "menu");
 
   const vacancies = getRecruitmentWhatsAppTransition({
@@ -51,8 +51,8 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
     welcomeMessage: "Bienvenido a Seguridad Los Halcones.",
   });
   assert.match(welcome.replyText, /Bienvenido a Seguridad Los Halcones/);
-  assert.match(welcome.replyText, /1\. Vacantes activas/);
-  assert.match(welcome.replyText, /2\. Consultas generales/);
+  assert.match(welcome.replyText, /1\. Ver vacantes disponibles/);
+  assert.match(welcome.replyText, /2\. Hacer otra consulta/);
 
   const general = getRecruitmentWhatsAppTransition({
     jobs,
@@ -61,7 +61,7 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
   });
   assert.equal(general.step, "menu");
   assert.equal(general.handled, true);
-  assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
+  assert.match(general.replyText, /¿En qué podemos ayudarte\?/);
 
   const continued = getRecruitmentWhatsAppTransition({
     jobs,
@@ -91,8 +91,8 @@ test("candidates can return to the main menu from vacancy selection", () => {
   });
 
   assert.equal(reset.step, "menu");
-  assert.match(reset.replyText, /1\. Vacantes activas/);
-  assert.match(reset.replyText, /2\. Consultas generales/);
+  assert.match(reset.replyText, /1\. Ver vacantes disponibles/);
+  assert.match(reset.replyText, /2\. Hacer otra consulta/);
 
   const vacancies = getRecruitmentWhatsAppTransition({
     jobs,
@@ -108,7 +108,7 @@ test("candidates can return to the main menu from vacancy selection", () => {
     session: { step: "menu", selected_job_id: null, data: {} },
   });
   assert.equal(general.handled, true);
-  assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
+  assert.match(general.replyText, /¿En qué podemos ayudarte\?/);
 });
 
 test("recruitment messages stay warm, progressive, and action-oriented", () => {
@@ -161,7 +161,7 @@ test("recruitment WhatsApp intake captures a complete application one answer at 
   assert.equal(current.data.preferred_schedule, "Rotativo");
   assert.equal(current.data.weekend_availability, "Sí");
   assert.equal(current.data.availability, "Inmediata");
-  assert.match(current.replyText, /postulación fue registrada/);
+  assert.match(current.replyText, /postulación quedó registrada/);
 });
 
 test("recruitment WhatsApp intake can restart and rejects invalid email", () => {
@@ -171,7 +171,7 @@ test("recruitment WhatsApp intake can restart and rejects invalid email", () => 
     session: { step: "email", selected_job_id: "job-1", data: { first_name: "Luis" } },
   });
   assert.equal(invalidEmail.step, "email");
-  assert.match(invalidEmail.replyText, /no parece válido/);
+  assert.match(invalidEmail.replyText, /correo está incompleto/);
 
   const restarted = getRecruitmentWhatsAppTransition({
     jobs,
