@@ -88,8 +88,23 @@ export async function inviteCompanyUser(
     return { error: "No se pudo asociar el usuario a la empresa." };
   }
 
+  if (!createdUser) {
+    const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(
+      normalizedEmail,
+      { redirectTo: `${protocol}://${host}/auth/callback?flow=invite` }
+    );
+
+    revalidatePath("/settings/users");
+    if (recoveryError) {
+      return {
+        success: "Acceso configurado. El usuario puede usar «Olvidé mi contraseña» para establecer una nueva.",
+      };
+    }
+    return { success: "Acceso configurado y correo para crear una nueva contraseña enviado." };
+  }
+
   revalidatePath("/settings/users");
-  return { success: createdUser ? "Invitación enviada y acceso configurado." : "Acceso configurado para el usuario existente." };
+  return { success: "Invitación enviada y acceso configurado." };
 }
 
 export async function updateCompanyUser(
