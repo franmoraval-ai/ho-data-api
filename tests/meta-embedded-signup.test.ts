@@ -81,6 +81,8 @@ test("Embedded Signup validates tenancy and stores tokens only as ciphertext", a
   assert.match(startRoute, /\.eq\("id", companyId\)/);
   assert.match(startRoute, /featureType: "whatsapp_business_app_onboarding"/);
   assert.match(startRoute, /sessionInfoVersion: "3"/);
+  assert.match(callbackRoute, /isPublicHostname\(hostname\)/);
+  assert.match(callbackRoute, /getApplicationOrigin\(hostname, request\.nextUrl\.origin\)/);
   assert.match(callbackRoute, /membership\.userId !== state\.userId/);
   assert.match(callbackRoute, /encryptMetaAccessToken\(token\.access_token/);
   assert.doesNotMatch(callbackRoute, /target_access_token/);
