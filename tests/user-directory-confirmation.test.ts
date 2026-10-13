@@ -30,7 +30,9 @@ test("existing Auth users are located beyond the first directory page", async ()
   assert.match(actions, /listUsers\(\{ page, perPage: 1000 \}\)/);
   assert.match(actions, /usersPage\.nextPage === null/);
   assert.match(actions, /page = usersPage\.nextPage/);
-  assert.match(actions, /createdUser \? "Invitación enviada y acceso configurado\." : "Acceso configurado para el usuario existente\."/);
+  assert.match(actions, /supabase\.auth\.resetPasswordForEmail\(/);
+  assert.match(actions, /redirectTo: `\$\{protocol\}:\/\/\$\{host\}\/auth\/callback\?flow=invite`/);
+  assert.match(actions, /Acceso configurado y correo para crear una nueva contraseña enviado\./);
 });
 
 test("member removal is tenant-scoped, guarded, audited, and exposed in the UI", async () => {
