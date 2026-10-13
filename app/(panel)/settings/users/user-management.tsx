@@ -1,11 +1,12 @@
 "use client";
 
-import { MailCheck, MailClock, Send, ShieldCheck } from "lucide-react";
+import { MailCheck, MailClock, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { useActionState } from "react";
 
 import type { Role } from "@/lib/auth";
 import {
   inviteCompanyUser,
+  removeCompanyUser,
   type UserActionState,
   updateCompanyUser,
 } from "./actions";
@@ -58,21 +59,49 @@ export function UserManagement({ members }: { members: ManagedUser[] }) {
 }
 
 function ManagedUserRow({ member }: { member: ManagedUser }) {
-  const [state, action, pending] = useActionState(updateCompanyUser, initialUserActionState);
+  const [updateState, updateAction, updatePending] = useActionState(
+    updateCompanyUser,
+    initialUserActionState
+  );
+  const [removeState, removeAction, removePending] = useActionState(
+    removeCompanyUser,
+    initialUserActionState
+  );
+
   return (
-    <form action={action} className="user-directory-row managed-user-row">
-      <input name="user_id" type="hidden" value={member.user_id} />
-      <span className="contact-avatar"><ShieldCheck aria-hidden="true" size={17} /></span>
-      <div><strong>{member.display_name ?? member.email.split("@")[0]}</strong><span>{member.email}</span></div>
-      <span className={member.email_confirmed ? "invitation-status confirmed" : "invitation-status pending"} title={member.email_confirmed ? "Correo confirmado" : "La invitación aún no ha sido aceptada"}>
-        {member.email_confirmed ? <MailCheck aria-hidden="true" size={14} /> : <MailClock aria-hidden="true" size={14} />}
-        {member.email_confirmed ? "Confirmado" : "Invitación pendiente"}
-      </span>
-      <select defaultValue={member.role} name="role" title="Rol">{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select>
-      <select defaultValue={String(member.active)} name="active" title="Estado"><option value="true">Activo</option><option value="false">Inactivo</option></select>
-      <button disabled={pending} type="submit">{pending ? "..." : "Guardar"}</button>
-      <ActionMessage state={state} />
-    </form>
+    <article className="user-directory-row managed-user-row">
+      <form action={updateAction} className="managed-user-update-form">
+        <input name="user_id" type="hidden" value={member.user_id} />
+        <span className="contact-avatar"><ShieldCheck aria-hidden="true" size={17} /></span>
+        <div className="managed-user-identity"><strong>{member.display_name ?? member.email.split("@")[0]}</strong><span>{member.email}</span></div>
+        <span className={member.email_confirmed ? "invitation-status confirmed" : "invitation-status pending"} title={member.email_confirmed ? "Correo confirmado" : "La invitación aún no ha sido aceptada"}>
+          {member.email_confirmed ? <MailCheck aria-hidden="true" size={14} /> : <MailClock aria-hidden="true" size={14} />}
+          {member.email_confirmed ? "Confirmado" : "Invitación pendiente"}
+        </span>
+        <select defaultValue={member.role} name="role" title="Rol">{roleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}</select>
+        <select defaultValue={String(member.active)} name="active" title="Estado"><option value="true">Activo</option><option value="false">Inactivo</option></select>
+        <button disabled={updatePending} type="submit">{updatePending ? "..." : "Guardar"}</button>
+        <ActionMessage state={updateState} />
+      </form>
+      <form action={removeAction} className="managed-user-remove-form">
+        <input name="user_id" type="hidden" value={member.user_id} />
+        <button
+          aria-label={`Eliminar a ${member.display_name ?? member.email} del equipo`}
+          className="user-delete-button"
+          disabled={removePending}
+          onClick={(event) => {
+            if (!window.confirm(`¿Eliminar a ${member.display_name ?? member.email} del equipo?`)) {
+              event.preventDefault();
+            }
+          }}
+          title="Eliminar del equipo"
+          type="submit"
+        >
+          <Trash2 aria-hidden="true" size={15} />
+        </button>
+        <ActionMessage state={removeState} />
+      </form>
+    </article>
   );
 }
 
