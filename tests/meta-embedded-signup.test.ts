@@ -7,10 +7,42 @@ import {
   createEmbeddedSignupState,
   decryptMetaAccessToken,
   encryptMetaAccessToken,
+  getEmbeddedSignupCookieDomain,
   verifyEmbeddedSignupState,
   verifyMetaSignedRequest,
 } from "../lib/meta/embedded-signup.ts";
 import { discoverWhatsAppAssets } from "../lib/meta/graph.ts";
+
+test("embedded signup shares its nonce only across HO Data production subdomains", () => {
+  assert.equal(
+    getEmbeddedSignupCookieDomain(
+      "https://app.hodatalab.com/api/meta/embedded-signup/start",
+      "https://hodatalab.com/api/meta/embedded-signup/callback"
+    ),
+    "hodatalab.com"
+  );
+  assert.equal(
+    getEmbeddedSignupCookieDomain(
+      "https://app.hodatalab.com/api/meta/embedded-signup/start",
+      "https://app.hodatalab.com/api/meta/embedded-signup/callback"
+    ),
+    undefined
+  );
+  assert.equal(
+    getEmbeddedSignupCookieDomain(
+      "http://app.localhost:3000/api/meta/embedded-signup/start",
+      "http://localhost:3000/api/meta/embedded-signup/callback"
+    ),
+    undefined
+  );
+  assert.equal(
+    getEmbeddedSignupCookieDomain(
+      "https://app.hodatalab.com/api/meta/embedded-signup/start",
+      "https://example.com/api/meta/embedded-signup/callback"
+    ),
+    undefined
+  );
+});
 
 test("embedded signup state rejects tampering and expiration", () => {
   const now = Date.now();
