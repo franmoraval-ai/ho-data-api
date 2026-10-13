@@ -221,6 +221,119 @@ export async function setWhatsAppIntegrationActive(
   return { success: active ? "Credencial activada." : "Credencial revocada." };
 }
 
+export async function saveAssistantConfiguration(
+  _previousState: ConfigurationState,
+  formData: FormData
+): Promise<ConfigurationState> {
+  const authorization = await authorizeCompany(formData.get("company_id"));
+  if ("error" in authorization) return { error: authorization.error };
+
+  const assistantId = String(formData.get("assistant_id") ?? "").trim();
+  const whatsappNumberId = String(formData.get("whatsapp_number_id") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const area = String(formData.get("area") ?? "").trim();
+  const systemPrompt = String(formData.get("system_prompt") ?? "").trim();
+  const welcomeMessage = optionalFormValue(formData, "welcome_message");
+  const fallbackMessage = optionalFormValue(formData, "fallback_message");
+  const active = formData.get("active") === "true";
+
+  if (!whatsappNumberId) return { error: "Selecciona un número de WhatsApp." };
+  if (!name || name.length > 120) {
+    return { error: "El nombre del asistente es obligatorio y admite hasta 120 caracteres." };
+  }
+  if (!area || area.length > 120) {
+    return { error: "El área es obligatoria y admite hasta 120 caracteres." };
+  }
+  if (systemPrompt.length < 20 || systemPrompt.length > 12000) {
+    return { error: "Las instrucciones deben contener entre 20 y 12.000 caracteres." };
+  }
+  if ((welcomeMessage?.length ?? 0) > 2000 || (fallbackMessage?.length ?? 0) > 2000) {
+    return { error: "Los mensajes automáticos admiten hasta 2.000 caracteres." };
+  }
+
+  const admin = createAdminClient();
+  const number = await admin
+    .from("whatsapp_numbers")
+    .select("id")
+    .eq("id", whatsappNumberId)
+    .eq("company_id", authorization.companyId)
+    .eq("mode", "commercial")
+    .maybeSingle();
+  if (number.error || !number.data) {
+    return { error: "El número seleccionado no está disponible para conversaciones." };
+  }
+
+  const assistantValues = {
+    name,
+    area,
+    system_prompt: systemPrompt,
+    welcome_message: welcomeMessage,
+    fallback_message: fallbackMessage,
+    active,
+    updated_at: new Date().toISOString(),
+  };
+
+  let savedAssistantId = assistantId;
+  if (assistantId) {
+    const updated = await admin
+      .from("assistants")
+      .update(assistantValues)
+      .eq("id", assistantId)
+      .eq("company_id", authorization.companyId)
+      .select("id")
+      .maybeSingle();
+    if (updated.error || !updated.data) {
+      return { error: "No fue posible actualizar el asistente." };
+    }
+    savedAssistantId = updated.data.id;
+  } else {
+    const created = await admin
+      .from("assistants")
+      .insert({ company_id: authorization.companyId, ...assistantValues })
+      .select("id")
+      .single();
+    if (created.error || !created.data) {
+      return { error: "No fue posible crear el asistente." };
+    }
+    savedAssistantId = created.data.id;
+  }
+
+  const previousAssignments = await admin
+    .from("whatsapp_numbers")
+    .update({ assistant_id: null })
+    .eq("company_id", authorization.companyId)
+    .eq("assistant_id", savedAssistantId);
+  if (previousAssignments.error) {
+    return { error: "El asistente se guardó, pero no fue posible actualizar su canal." };
+  }
+
+  const assignment = await admin
+    .from("whatsapp_numbers")
+    .update({ assistant_id: savedAssistantId })
+    .eq("id", whatsappNumberId)
+    .eq("company_id", authorization.companyId)
+    .eq("mode", "commercial");
+  if (assignment.error) {
+    return { error: "El asistente se guardó, pero no fue posible asignarlo al número." };
+  }
+
+  await admin.from("audit_events").insert({
+    company_id: authorization.companyId,
+    actor_id: authorization.membership.userId,
+    action: active ? "assistant.configured" : "assistant.paused",
+    resource_type: "assistant",
+    resource_id: savedAssistantId,
+    details: { whatsapp_number_id: whatsappNumberId, active },
+  });
+
+  revalidatePath(`/clients/${authorization.companyId}`);
+  return {
+    success: active
+      ? "Bot actualizado y encendido."
+      : "Bot actualizado y apagado. Los mensajes seguirán guardándose sin respuesta automática.",
+  };
+}
+
 const companyLifecycles = ["customer", "paused", "churned"] as const;
 
 async function authorizeCompany(companyId: FormDataEntryValue | null) {
