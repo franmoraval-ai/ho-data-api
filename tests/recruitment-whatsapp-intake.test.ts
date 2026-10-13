@@ -58,7 +58,8 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
     session: asSession(welcome),
   });
   assert.equal(general.step, "general");
-  assert.equal(general.handled, false);
+  assert.equal(general.handled, true);
+  assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
 
   const continued = getRecruitmentWhatsAppTransition({
     jobs,
