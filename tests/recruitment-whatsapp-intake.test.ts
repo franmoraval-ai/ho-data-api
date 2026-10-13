@@ -190,8 +190,8 @@ test("webhook routes recruitment before case and sales processing", async () => 
   assert.match(channelMigration, /recruitment_company_id uuid/);
   assert.match(channelMigration, /phone_number_id = '1277605688775376'/);
   assert.match(channelMigration, /recruitment_company_id = '9f567fe9-4ab7-41de-826b-5ceb1c8cdc47'/);
-  assert.match(route, /recruitmentCompanyId \\?\\? channelCompanyId/);
-  assert.match(route, /const assistantId =\\s*whatsappNumbers\[0\]\.assistant_id/);
+  assert.match(route, /recruitmentCompanyId \?\? channelCompanyId/);
+  assert.match(route, /const assistantId =\s*whatsappNumbers\[0\]\.assistant_id/);
   assert.match(route, /welcomeMessage: assistant\?\.welcome_message/);
   assert.match(
     route,
