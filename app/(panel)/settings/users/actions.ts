@@ -16,6 +16,54 @@ async function authorizeUserManagement() {
   return membership;
 }
 
+async function sendAccessEmail({
+  actionLink,
+  email,
+  isNewUser,
+}: {
+  actionLink: string;
+  email: string;
+  isNewUser: boolean;
+}) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const fromEmail = process.env.BREVO_FROM_EMAIL;
+  const fromName = process.env.BREVO_FROM_NAME ?? "HO Data";
+
+  if (!apiKey || !fromEmail) {
+    return { error: "Brevo no está configurado para enviar correos de acceso." };
+  }
+
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: { name: fromName, email: fromEmail },
+      to: [{ email }],
+      subject: isNewUser
+        ? "Configura tu acceso a HO Data"
+        : "Configura una nueva contraseña en HO Data",
+      textContent:
+        `${isNewUser ? "Te invitaron a HO Data." : "Tu acceso a HO Data fue habilitado nuevamente."}\n\n` +
+        `Abre este enlace para crear tu contraseña:\n${actionLink}\n\n` +
+        "Si no esperabas este correo, puedes ignorarlo.",
+    }),
+  });
+
+  if (!response.ok) {
+    console.error("Brevo rechazó el correo de acceso", {
+      status: response.status,
+      recipientDomain: email.split("@")[1] ?? "unknown",
+    });
+    return { error: "Brevo no pudo entregar el correo de acceso." };
+  }
+
+  return { error: null };
+}
+
 export async function inviteCompanyUser(
   _previousState: UserActionState,
   formData: FormData
@@ -51,30 +99,50 @@ export async function inviteCompanyUser(
   if (!host) return { error: "No se pudo determinar el dominio de la invitación." };
 
   const normalizedEmail = email.trim().toLowerCase();
+  const redirectTo = `${protocol}://${host}/auth/callback?flow=invite`;
   const { data: invitation, error: invitationError } =
-    await admin.auth.admin.inviteUserByEmail(normalizedEmail, {
-      data: typeof fullName === "string" && fullName.trim()
-        ? { full_name: fullName.trim() }
-        : undefined,
-      redirectTo: `${protocol}://${host}/auth/callback?flow=invite`,
+    await admin.auth.admin.generateLink({
+      type: "invite",
+      email: normalizedEmail,
+      options: {
+        data: typeof fullName === "string" && fullName.trim()
+          ? { full_name: fullName.trim() }
+          : undefined,
+        redirectTo,
+      },
     });
 
   let userId = invitation.user?.id ?? null;
+  let actionLink = invitation.properties?.action_link ?? null;
   let createdUser = !invitationError && Boolean(userId);
 
   if (invitationError) {
     let page = 1;
     while (!userId) {
-      const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      const { data: usersPage, error: usersError } =
+        await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (usersError) break;
-      userId = usersPage.users.find((user) => user.email?.toLowerCase() === normalizedEmail)?.id ?? null;
+      userId = usersPage.users.find(
+        (user) => user.email?.toLowerCase() === normalizedEmail
+      )?.id ?? null;
       if (userId || usersPage.nextPage === null) break;
       page = usersPage.nextPage;
     }
     createdUser = false;
+
+    if (userId) {
+      const { data: recovery } = await admin.auth.admin.generateLink({
+        type: "recovery",
+        email: normalizedEmail,
+        options: { redirectTo },
+      });
+      actionLink = recovery.properties?.action_link ?? null;
+    }
   }
 
-  if (!userId) return { error: "No se pudo invitar o localizar ese usuario." };
+  if (!userId || !actionLink) {
+    return { error: "No se pudo generar el acceso para ese usuario." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_company_member", {
@@ -88,23 +156,24 @@ export async function inviteCompanyUser(
     return { error: "No se pudo asociar el usuario a la empresa." };
   }
 
-  if (!createdUser) {
-    const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(
-      normalizedEmail,
-      { redirectTo: `${protocol}://${host}/auth/callback?flow=invite` }
-    );
-
-    revalidatePath("/settings/users");
-    if (recoveryError) {
-      return {
-        success: "Acceso configurado. El usuario puede usar «Olvidé mi contraseña» para establecer una nueva.",
-      };
-    }
-    return { success: "Acceso configurado y correo para crear una nueva contraseña enviado." };
-  }
+  const delivery = await sendAccessEmail({
+    actionLink,
+    email: normalizedEmail,
+    isNewUser: createdUser,
+  });
 
   revalidatePath("/settings/users");
-  return { success: "Invitación enviada y acceso configurado." };
+  if (delivery.error) {
+    return {
+      error: `El acceso quedó configurado, pero el correo no salió: ${delivery.error}`,
+    };
+  }
+
+  return {
+    success: createdUser
+      ? "Invitación enviada por correo y acceso configurado."
+      : "Acceso configurado y correo para crear una nueva contraseña enviado.",
+  };
 }
 
 export async function updateCompanyUser(
