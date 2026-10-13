@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, Landmark, LayoutDashboard, ScrollText, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
+import { ArrowUpRight, Bot, Check, Landmark, LayoutDashboard, ScrollText, ShieldCheck, UserRoundCog, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -99,6 +99,11 @@ export default async function SettingsPage() {
 
       {canManageAccess || canManageCatalog ? (
         <div className="settings-access-grid">
+          {canManageAccess && !membership.isInternal ? <Link className="settings-access-link" href="/settings/assistant">
+            <span className="metric-icon"><Bot aria-hidden="true" size={21} /></span>
+            <span><strong>Asistente de WhatsApp</strong><small>Enciende, apaga y configura las respuestas del bot.</small></span>
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </Link> : null}
           {canManageAccess ? <Link className="settings-access-link" href="/settings/users">
             <span className="metric-icon"><UsersRound aria-hidden="true" size={21} /></span>
             <span><strong>Directorio de usuarios</strong><small>Consulta miembros, roles y estado de acceso.</small></span>
