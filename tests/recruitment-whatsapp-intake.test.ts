@@ -25,9 +25,11 @@ const jobs = [
 test("recruitment WhatsApp intake welcomes people and lists active jobs on demand", () => {
   const welcome = getRecruitmentWhatsAppTransition({ jobs, message: "Hola", session: null });
   assert.match(welcome.replyText, /Bienvenido/);
-  assert.match(welcome.replyText, /2\. Consultas generales/);
+  assert.match(welcome.replyText, /asistente virtual/);
+  assert.match(welcome.replyText, /Podés elegir/);
+  assert.match(welcome.replyText, /2\. Hacer otra consulta/g);
   assert.equal(welcome.handled, true);
-  assert.match(welcome.replyText, /1\. Vacantes activas/);
+  assert.match(welcome.replyText, /1\. Ver vacantes disponibles/g);
   assert.equal(welcome.step, "menu");
 
   const vacancies = getRecruitmentWhatsAppTransition({
@@ -109,6 +111,24 @@ test("candidates can return to the main menu from vacancy selection", () => {
   assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
 });
 
+test("recruitment messages stay warm, progressive, and action-oriented", () => {
+  const selected = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "1",
+    session: { step: "job_selection", selected_job_id: null, data: {} },
+  });
+  assert.match(selected.replyText, /¡Excelente elección!/);
+  assert.match(selected.replyText, /Vamos paso a paso/);
+
+  const next = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Ana",
+    session: asSession(selected),
+  });
+  assert.match(next.replyText, /¡Mucho gusto, Ana!/);
+  assert.match(next.replyText, /apellidos/);
+});
+
 test("recruitment WhatsApp intake captures a complete application one answer at a time", () => {
   let current = getRecruitmentWhatsAppTransition({
     jobs,
@@ -184,7 +204,7 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
     assert.match(selected.replyText, /Descripción del puesto:[\s\S]*Control de acceso/);
     assert.match(selected.replyText, /Requisitos:[\s\S]*Carnet de portación/);
     assert.match(selected.replyText, /Fecha límite/);
-    assert.match(selected.replyText, /¿cuál es su nombre\?/);
+    assert.match(selected.replyText, /¿cuál es tu nombre\?/);
   });
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
   const [migration, completionFix] = await Promise.all([
