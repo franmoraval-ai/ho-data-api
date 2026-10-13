@@ -17,6 +17,7 @@ type IntakeArgs = {
   whatsappMessageId: string;
   headers: Record<string, string>;
   supabaseUrl: string;
+  welcomeMessage?: string | null;
 };
 
 export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
@@ -76,6 +77,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     jobs,
     message: args.incomingText,
     session,
+    welcomeMessage: args.welcomeMessage,
   });
 
   let applicationId: string | null = session?.application_id ?? null;
@@ -135,7 +137,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   );
   if (!saveSessionResponse.ok) throw new Error("Recruitment session save failed");
 
-  return { handled: true, replyText: transition.replyText };
+  return { handled: transition.handled, replyText: transition.replyText };
 }
 
 async function handleCandidateDocuments(args: IntakeArgs, applicationId: string) {
