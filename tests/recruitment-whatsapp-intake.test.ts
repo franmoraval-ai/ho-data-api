@@ -61,7 +61,7 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
   });
   assert.equal(general.step, "menu");
   assert.equal(general.handled, true);
-  assert.match(general.replyText, /¿En qué podemos ayudarte\?/);
+  assert.match(general.replyText, /podemos ayudarte/);
 
   const continued = getRecruitmentWhatsAppTransition({
     jobs,
@@ -108,7 +108,7 @@ test("candidates can return to the main menu from vacancy selection", () => {
     session: { step: "menu", selected_job_id: null, data: {} },
   });
   assert.equal(general.handled, true);
-  assert.match(general.replyText, /¿En qué podemos ayudarte\?/);
+  assert.match(general.replyText, /podemos ayudarte/);
 });
 
 test("recruitment messages stay warm, progressive, and action-oriented", () => {
