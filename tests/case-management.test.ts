@@ -142,3 +142,16 @@ test("WhatsApp intake requests SINPE only after human review enables it", () => 
   assert.equal(isValidSinpeReceiptMessage("document"), false);
   assert.equal(isValidSinpeReceiptMessage("text"), false);
 });
+
+test("Siempre al Día may disclose its price without requesting early payment", async () => {
+  const migration = await readFile(
+    "supabase/migrations/202610130001_siempre_al_dia_price_policy.sql",
+    "utf8"
+  );
+
+  assert.match(migration, /₡35\.000 \(treinta y cinco mil colones\)/);
+  assert.match(migration, /Informar el precio no equivale a solicitar el pago/);
+  assert.match(migration, /El pago se realiza por SINPE Móvil/);
+  assert.match(migration, /número se comunica únicamente al final del proceso/);
+  assert.match(migration, /ad000000-0000-4000-8000-000000000001/);
+});

@@ -89,6 +89,25 @@ test("webhook retries resume duplicate incoming messages", async () => {
   assert.match(route, /markWebhookReplySent/);
 });
 
+test("sales replies keep the configured assistant business scope", async () => {
+  const route = await readFile("app/api/webhook/route.ts", "utf8");
+
+  assert.match(route, /fuente principal y autoritativa sobre el negocio/);
+  assert.match(route, /claramente fuera del alcance del negocio/);
+  assert.match(route, /no prometas orientación, gestión ni seguimiento humano/i);
+  assert.doesNotMatch(route, /asesor comercial de HO Data/);
+  assert.doesNotMatch(route, /compatible con HO Data/);
+});
+
+test("Siempre al Día answers an initial price question before the intake form", async () => {
+  const route = await readFile("app/api/webhook/route.ts", "utf8");
+
+  assert.match(route, /function detectPricingQuestion/);
+  assert.match(route, /isSiempreAlDiaPricingQuestion/);
+  assert.match(route, /El servicio cuesta ₡35\.000/);
+  assert.match(route, /número para realizarlo se le indicará al final del proceso/);
+});
+
 test("delivery statuses are stored without entering the commercial flow", async () => {
   const [route, monitoringMigration, clientMigration, backfillMigration, operationsPage] = await Promise.all([
     readFile("app/api/webhook/route.ts", "utf8"),

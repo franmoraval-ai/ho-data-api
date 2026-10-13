@@ -186,6 +186,21 @@ function extractOpenAIText(data: OpenAIResponse) {
   return null;
 }
 
+function detectPricingQuestion(text?: string | null) {
+  const normalized = (text ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  return (
+    normalized.includes("precio") ||
+    normalized.includes("costo") ||
+    normalized.includes("cuanto cuesta") ||
+    normalized.includes("cuanto vale") ||
+    normalized.includes("que vale")
+  );
+}
+
 function detectExplicitSalesIntent(text?: string | null) {
   const normalized = (text ?? "")
     .toLowerCase()
@@ -1664,8 +1679,14 @@ if (!conversationId) {
       (item) => item.direction === "outbound"
     );
 
+    const isSiempreAlDiaPricingQuestion =
+      assistant?.id === "ad000000-0000-4000-8000-000000000001" &&
+      detectPricingQuestion(incomingText);
+
     let replyText = mediaProgressReply ?? (
-      isFirstAssistantReply && assistant?.welcome_message
+      isFirstAssistantReply && isSiempreAlDiaPricingQuestion
+        ? "El servicio cuesta ₡35.000. El pago se realiza por SINPE Móvil y el número para realizarlo se le indicará al final del proceso."
+        : isFirstAssistantReply && assistant?.welcome_message
         ? assistant.welcome_message
         : fallbackMessage
     );
@@ -1704,7 +1725,7 @@ ${systemPrompt}
 Contexto del expediente activo:
 ${JSON.stringify(caseFile ?? {})}
 
-Además de responder, registra el contexto de la conversación. Si el asistente gestiona trámites de ControlPAS, trata los campos de análisis como metadatos operativos y obedece primero las reglas del asistente.
+Además de responder, registra el contexto de la conversación. El prompt del asistente es la fuente principal y autoritativa sobre el negocio, sus servicios y sus capacidades. Si el asistente gestiona trámites de ControlPAS, trata los campos de análisis como metadatos operativos y obedece primero las reglas del asistente.
 
 Información existente del lead:
 ${JSON.stringify(currentLead ?? {})}
@@ -1715,6 +1736,8 @@ Reglas comerciales:
 - Mantén reply_text natural, profesional y relativamente breve.
 - Haz una sola pregunta a la vez cuando necesites más información.
 - No inventes datos que el prospecto no haya dado.
+- Si la solicitud está claramente fuera del alcance del negocio descrito en el prompt del asistente, indícalo de forma breve y amable. No prometas orientación, gestión ni seguimiento humano y no hagas preguntas para calificar esa solicitud.
+- No uses promesas hechas por respuestas anteriores como evidencia de que el negocio ofrece un servicio.
 - Si desconoces un dato comercial, devuelve null.
 - need_summary resume el problema o necesidad principal.
 - current_system indica qué sistema usa actualmente: Excel, ERP, software de RRHH, procesos manuales, etc.
@@ -1725,14 +1748,14 @@ Reglas comerciales:
 
 Pipeline:
 - new: todavía hay poca información.
-- qualified: existe una necesidad empresarial clara compatible con HO Data.
+- qualified: existe una necesidad clara compatible con el negocio descrito en el prompt del asistente.
 - follow_up: el prospecto requiere seguimiento comercial.
 - demo: solicitó una demostración o aceptó coordinar una.
 - proposal: solicitó o está esperando una propuesta/cotización concreta.
 - won: confirmó contratación.
 - lost: indicó claramente que no continuará.
 
-qualified debe ser true cuando exista una necesidad empresarial clara que HO Data pueda atender.
+qualified debe ser true cuando exista una necesidad clara que el negocio descrito en el prompt del asistente pueda atender.
 
 human_followup debe ser true si el prospecto:
 - pide hablar con una persona,
