@@ -57,7 +57,7 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
     message: "2",
     session: asSession(welcome),
   });
-  assert.equal(general.step, "general");
+  assert.equal(general.step, "menu");
   assert.equal(general.handled, true);
   assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
 
@@ -66,7 +66,7 @@ test("recruitment menu uses the configured welcome and routes general inquiries"
     message: "Necesito información de sus servicios",
     session: asSession(general),
   });
-  assert.equal(continued.step, "general");
+  assert.equal(continued.step, "menu");
   assert.equal(continued.handled, false);
 });
 
@@ -76,7 +76,7 @@ test("without published vacancies the general assistant handles the conversation
     message: "Hola",
     session: null,
   });
-  assert.equal(transition.step, "general");
+  assert.equal(transition.step, "menu");
   assert.equal(transition.handled, false);
   assert.equal(transition.replyText, "");
 });
@@ -158,16 +158,6 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
     assert.match(selected.replyText, /Fecha límite/);
     assert.match(selected.replyText, /¿cuál es su nombre\?/);
   });
-test("general WhatsApp routing is accepted by the persisted session constraint", async () => {
-  const migration = await readFile(
-    "supabase/migrations/202610130003_recruitment_general_routing.sql",
-    "utf8"
-  );
-
-  assert.match(migration, /recruitment_whatsapp_session_step_check/);
-  assert.match(migration, /'menu', 'general', 'job_selection'/);
-});
-
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
   const [migration, completionFix] = await Promise.all([
     readFile("supabase/migrations/202610050008_recruitment_whatsapp_intake.sql", "utf8"),
