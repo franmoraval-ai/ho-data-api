@@ -24,17 +24,21 @@ test("user management distinguishes pending invitations from active access", asy
   assert.match(management, /defaultValue=\{String\(member\.active\)\} name="active"/);
 });
 
-test("existing Auth users are located beyond the first directory page", async () => {
+test("access emails use Brevo for new and returning Auth users", async () => {
   const actions = await readFile("app/(panel)/settings/users/actions.ts", "utf8");
+
+  assert.match(actions, /admin\.auth\.admin\.generateLink\(\{/);
+  assert.match(actions, /type: "invite"/);
+  assert.match(actions, /type: "recovery"/);
   assert.match(actions, /while \(!userId\)/);
   assert.match(actions, /listUsers\(\{ page, perPage: 1000 \}\)/);
   assert.match(actions, /usersPage\.nextPage === null/);
   assert.match(actions, /page = usersPage\.nextPage/);
-  assert.match(actions, /supabase\.auth\.resetPasswordForEmail\(/);
-  assert.match(actions, /redirectTo: `\$\{protocol\}:\/\/\$\{host\}\/auth\/callback\?flow=invite`/);
-  assert.match(actions, /Acceso configurado y correo para crear una nueva contraseña enviado\./);
+  assert.match(actions, /https:\/\/api\.brevo\.com\/v3\/smtp\/email/);
+  assert.match(actions, /BREVO_API_KEY/);
+  assert.match(actions, /actionLink/);
+  assert.doesNotMatch(actions, /resetPasswordForEmail/);
 });
-
 test("member removal is tenant-scoped, guarded, audited, and exposed in the UI", async () => {
   const [migration, actions, management] = await Promise.all([
     readFile("supabase/migrations/202610130002_company_member_removal.sql", "utf8"),
