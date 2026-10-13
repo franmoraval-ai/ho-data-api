@@ -6,6 +6,7 @@ import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { setCompanyLifecycle } from "./actions";
+import { BotConfigurator } from "./bot-configurator";
 import { ClientProfileEditor } from "./client-profile-editor";
 import { DashboardConfigurator } from "./dashboard-configurator";
 import { WhatsAppConfigurator } from "./whatsapp-configurator";
@@ -63,8 +64,8 @@ export default async function ClientDetailPage({
     notificationIntegrations,
   ] = await Promise.all([
     supabase.from("company_members").select("company_id", { count: "exact", head: true }).eq("company_id", id).eq("active", true),
-    supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active, mode").eq("company_id", id),
-    supabase.from("assistants").select("company_id", { count: "exact", head: true }).eq("company_id", id),
+    supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active, mode, assistant_id").eq("company_id", id),
+    supabase.from("assistants").select("id, name, area, system_prompt, welcome_message, fallback_message, active, created_at").eq("company_id", id).order("created_at"),
     supabase.from("conversations").select("id, last_message_at", { count: "exact" }).eq("company_id", id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(1),
     supabase.from("notifications").select("company_id", { count: "exact", head: true }).eq("company_id", id),
     supabase.from("products").select("id, name, description, active").order("name"),
@@ -123,6 +124,7 @@ export default async function ClientDetailPage({
       label: number.label,
       active: number.active,
       mode: number.mode,
+      assistantId: number.assistant_id,
       integration: integration ? {
         active: integration.active,
         keyHint: integration.key_hint,
@@ -131,10 +133,20 @@ export default async function ClientDetailPage({
     };
   });
 
+  const assistant = assistants.data?.[0] ?? null;
+  const conversationNumbers = whatsappNumbers
+    .filter((number) => number.mode === "commercial")
+    .map((number) => ({
+      id: number.id,
+      label: number.label,
+      phoneNumberId: number.phoneNumberId,
+      assistantId: number.assistantId,
+    }));
+
   const metrics = [
     { label: "Usuarios", value: members.count ?? 0, icon: Users },
     { label: "WhatsApp", value: whatsappNumbers.length, icon: Smartphone },
-    { label: "Asistentes", value: assistants.count ?? 0, icon: Bot },
+    { label: "Asistentes", value: assistants.data?.length ?? 0, icon: Bot },
     { label: "Conversaciones", value: conversations.count ?? 0, icon: MessageSquareText },
   ];
 
@@ -192,6 +204,19 @@ export default async function ClientDetailPage({
           process.env.META_TOKEN_ENCRYPTION_KEY
         )}
         numbers={whatsappNumbers}
+      />
+      <BotConfigurator
+        assistant={assistant ? {
+          id: assistant.id,
+          name: assistant.name,
+          area: assistant.area,
+          systemPrompt: assistant.system_prompt,
+          welcomeMessage: assistant.welcome_message,
+          fallbackMessage: assistant.fallback_message,
+          active: assistant.active,
+        } : null}
+        companyId={id}
+        numbers={conversationNumbers}
       />
       <DashboardConfigurator companyId={id} modules={modules} products={products} />
     </div>
