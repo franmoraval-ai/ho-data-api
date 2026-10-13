@@ -3086,9 +3086,9 @@ input:focus-visible {
 
 .user-directory-row:last-child { border-bottom: 0; }
 .user-directory-row strong,
-.user-directory-row > div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-directory-row .managed-user-identity span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-directory-row strong { font-size: 13px; }
-.user-directory-row > div span { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.user-directory-row .managed-user-identity span { margin-top: 4px; color: var(--muted); font-size: 10px; }
 
 .user-management-stack,
 .hr-workspace {
@@ -3148,8 +3148,11 @@ input:focus-visible {
 }
 
 .managed-user-row {
-  grid-template-columns: 42px minmax(180px, 1fr) auto minmax(130px, 0.35fr) minmax(110px, 0.3fr) auto;
+  grid-template-columns: 42px minmax(180px, 1fr) auto minmax(130px, 0.35fr) minmax(110px, 0.3fr) auto 36px;
 }
+
+.managed-user-update-form,
+.managed-user-remove-form { display: contents; }
 
 .invitation-status {
   display: inline-flex;
@@ -3181,6 +3184,21 @@ input:focus-visible {
 
 .managed-user-row button:disabled,
 .hr-record button:disabled { cursor: wait; opacity: 0.55; }
+
+.managed-user-row .user-delete-button {
+  display: grid;
+  width: 36px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #d9aaa7;
+  background: #fff7f6;
+  color: var(--danger);
+}
+
+.managed-user-row .user-delete-button:hover {
+  border-color: var(--danger);
+  background: #fff1f0;
+}
 .managed-user-row .form-message,
 .hr-record .form-message { grid-column: 2 / -1; }
 
