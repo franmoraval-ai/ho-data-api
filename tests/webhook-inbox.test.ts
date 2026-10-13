@@ -223,3 +223,12 @@ test("automated replies use tenant tokens with a recruitment-only legacy fallbac
   assert.match(integrationToken, /waba_id=eq/);
   assert.match(integrationToken, /decryptMetaAccessToken/);
 });
+
+test("inactive or unconfigured assistants never send automatic replies", async () => {
+  const route = await readFile("app/api/webhook/route.ts", "utf8");
+
+  assert.match(route, /if \(!assistant && !recruitmentCompanyId\)/);
+  assert.match(route, /assistant_inactive: true/);
+  assert.match(route, /reply_sent: false/);
+  assert.match(route, /Respuesta automática omitida: asistente inactivo o no configurado/);
+});
