@@ -4064,3 +4064,116 @@ input:focus-visible {
     animation-iteration-count: 1 !important;
   }
 }
+
+.bot-configuration {
+  display: grid;
+  gap: 22px;
+}
+
+.bot-section-heading {
+  align-items: center;
+}
+
+.bot-section-heading > div > p:last-child {
+  max-width: 720px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.bot-section-heading .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.bot-configuration-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.bot-configuration-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bot-configuration-form input,
+.bot-configuration-form select,
+.bot-configuration-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fafcfb;
+  padding: 10px 11px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+}
+
+.bot-configuration-form input,
+.bot-configuration-form select {
+  min-height: 40px;
+}
+
+.bot-configuration-form textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.bot-configuration-form label > small {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.bot-field-full {
+  grid-column: 1 / -1;
+}
+
+.bot-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bot-form-actions > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .bot-section-heading,
+  .bot-form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bot-section-heading .status-pill {
+    align-self: flex-start;
+  }
+
+  .bot-configuration-form {
+    grid-template-columns: 1fr;
+  }
+
+  .bot-field-full {
+    grid-column: auto;
+  }
+
+  .bot-form-actions .save-button {
+    justify-content: center;
+  }
+}
