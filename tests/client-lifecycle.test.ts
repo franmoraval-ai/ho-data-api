@@ -65,7 +65,7 @@ test("client portfolio supports search and renewal prioritization", async () => 
 test("client assistants are editable, tenant-scoped, assigned, and audited", async () => {
   const [actions, configurator, detailPage] = await Promise.all([
     readFile("app/(panel)/clients/[id]/actions.ts", "utf8"),
-    readFile("app/(panel)/clients/[id]/bot-configurator.tsx", "utf8"),
+    readFile("components/bot-configurator.tsx", "utf8"),
     readFile("app/(panel)/clients/[id]/page.tsx", "utf8"),
   ]);
 
@@ -79,4 +79,23 @@ test("client assistants are editable, tenant-scoped, assigned, and audited", asy
   assert.match(configurator, /name="active"/);
   assert.match(configurator, /name="whatsapp_number_id"/);
   assert.match(detailPage, /<BotConfigurator/);
+});
+
+test("client owners and admins can manage only their own assistant", async () => {
+  const [page, actions, settings] = await Promise.all([
+    readFile("app/(panel)/settings/assistant/page.tsx", "utf8"),
+    readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
+    readFile("app/(panel)/settings/page.tsx", "utf8"),
+  ]);
+
+  assert.match(page, /membership\.isInternal \|\| !canManageUsers\(membership\.role\)/);
+  assert.match(page, /\.eq\("company_id", membership\.companyId\)/);
+  assert.match(page, /<BotConfigurator/);
+  assert.match(actions, /requestedCompanyId !== membership\.companyId/);
+  assert.match(actions, /membership\.isInternal/);
+  assert.match(actions, /!canManageUsers\(membership\.role\)/);
+  assert.match(actions, /\.eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /assistant\.self_service_configured/);
+  assert.doesNotMatch(actions, /META_|token_ciphertext|SUPABASE_SECRET_KEY/);
+  assert.match(settings, /href="\/settings\/assistant"/);
 });
