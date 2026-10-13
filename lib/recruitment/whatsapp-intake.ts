@@ -1,6 +1,5 @@
 export type RecruitmentWhatsAppStep =
   | "menu"
-  | "general"
   | "job_selection"
   | "first_name"
   | "last_name"
@@ -61,15 +60,15 @@ export function getRecruitmentWhatsAppTransition({
   const current = session ?? { step: "menu" as const, selected_job_id: null, data: {} };
 
   if (!jobs.length) {
-    return transition("", "general", null, current.data, false, false);
+    return transition("", "menu", null, { ...current.data, route: "general" }, false, false);
   }
 
   if (!session || normalized === "menu" || normalized === "inicio") {
     return transition(dynamicMenuMessage(welcomeMessage), "menu", null, {});
   }
 
-  if (current.step === "general") {
-    return transition("", "general", null, current.data, false, false);
+  if (current.data.route === "general") {
+    return transition("", "menu", null, current.data, false, false);
   }
 
   if (current.step === "complete") {
@@ -88,12 +87,12 @@ export function getRecruitmentWhatsAppTransition({
     if (normalized === "2" || normalized.includes("consulta")) {
       return transition(
         "Con gusto. ¿En qué podemos ayudarle?",
-        "general",
+        "menu",
         null,
-        current.data
+        { ...current.data, route: "general" }
       );
     }
-    return transition("", "general", null, current.data, false, false);
+    return transition("", "menu", null, { ...current.data, route: "general" }, false, false);
   }
 
   if (current.step === "job_selection") {
