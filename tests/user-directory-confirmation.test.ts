@@ -32,3 +32,24 @@ test("existing Auth users are located beyond the first directory page", async ()
   assert.match(actions, /page = usersPage\.nextPage/);
   assert.match(actions, /createdUser \? "Invitación enviada y acceso configurado\." : "Acceso configurado para el usuario existente\."/);
 });
+
+test("member removal is tenant-scoped, guarded, audited, and exposed in the UI", async () => {
+  const [migration, actions, management] = await Promise.all([
+    readFile("supabase/migrations/202610130002_company_member_removal.sql", "utf8"),
+    readFile("app/(panel)/settings/users/actions.ts", "utf8"),
+    readFile("app/(panel)/settings/users/user-management.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /create or replace function public\.remove_company_member/);
+  assert.match(migration, /membership\.role::text in \('owner', 'admin'\)/);
+  assert.match(migration, /target_user_id = \(select auth\.uid\(\)\)/);
+  assert.match(migration, /last_owner_required/);
+  assert.match(migration, /delete from public\.company_members[\s\S]*company_id = target_company_id[\s\S]*user_id = target_user_id/);
+  assert.match(migration, /company_member\.removed/);
+  assert.match(migration, /grant execute[\s\S]*to authenticated/);
+  assert.doesNotMatch(migration, /delete from auth\.users/);
+  assert.match(actions, /supabase\.rpc\("remove_company_member"/);
+  assert.match(actions, /userId === membership\.userId/);
+  assert.match(management, /window\.confirm/);
+  assert.match(management, /title="Eliminar del equipo"/);
+});
