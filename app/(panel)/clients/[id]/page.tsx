@@ -5,8 +5,8 @@ import { notFound, redirect } from "next/navigation";
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { setCompanyLifecycle } from "./actions";
-import { BotConfigurator } from "./bot-configurator";
+import { saveAssistantConfiguration, setCompanyLifecycle } from "./actions";
+import { BotConfigurator } from "@/components/bot-configurator";
 import { ClientProfileEditor } from "./client-profile-editor";
 import { DashboardConfigurator } from "./dashboard-configurator";
 import { WhatsAppConfigurator } from "./whatsapp-configurator";
@@ -222,6 +222,7 @@ export default async function ClientDetailPage({
         } : null}
         companyId={id}
         numbers={conversationNumbers}
+        saveAction={saveAssistantConfiguration}
       />
       <DashboardConfigurator companyId={id} modules={modules} products={products} />
     </div>
