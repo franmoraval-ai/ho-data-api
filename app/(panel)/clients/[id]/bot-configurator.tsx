@@ -175,7 +175,7 @@ export function BotConfigurator({
 function StateMessage({ state }: { state: ConfigurationState }) {
   if (!state.error && !state.success) return null;
   return (
-    <p className={state.error ? "form-message error bot-field-full" : "form-message bot-field-full"}>
+    <p aria-live="polite" className={state.error ? "form-message error bot-field-full" : "form-message bot-field-full"}>
       {state.error ?? state.success}
     </p>
   );
