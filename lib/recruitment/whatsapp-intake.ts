@@ -63,7 +63,7 @@ export function getRecruitmentWhatsAppTransition({
     return transition("", "menu", null, { ...current.data, route: "general" }, false, false);
   }
 
-  if (!session || normalized === "menu" || normalized === "inicio") {
+  if (!session || isMainMenuCommand(normalized)) {
     return transition(dynamicMenuMessage(welcomeMessage), "menu", null, {});
   }
 
@@ -84,7 +84,7 @@ export function getRecruitmentWhatsAppTransition({
     if (isVacancyOption(normalized)) {
       return transition(jobListMessage(jobs), "job_selection", null, current.data);
     }
-    if (normalized === "2" || normalized.includes("consulta")) {
+    if (isGeneralOption(normalized)) {
       return transition(
         "Con gusto. ¿En qué podemos ayudarle?",
         "menu",
@@ -206,7 +206,7 @@ function jobListMessage(jobs: RecruitmentWhatsAppJob[]) {
     const detail = [job.department, job.location].filter(Boolean).join(" · ");
     return `${index + 1}. ${job.title}${detail ? ` — ${detail}` : ""}`;
   });
-  return `Estas son nuestras vacantes activas:\n\n${options.join("\n")}\n\nResponda con el número de la vacante que le interesa.`;
+  return `Estas son nuestras vacantes activas:\n\n${options.join("\n")}\n\nResponda con el número de la vacante que le interesa.\nEscriba *menú principal* para volver.`;
 }
 
 function selectedJobMessage(job: RecruitmentWhatsAppJob) {
@@ -234,7 +234,31 @@ function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
 }
 
 function isVacancyOption(value: string) {
-  return value === "1" || value.includes("vacante") || value.includes("trabajo") || value.includes("empleo");
+  return menuOption(value) === 1 ||
+    value.includes("vacante") ||
+    value.includes("trabajo") ||
+    value.includes("empleo");
+}
+
+function isGeneralOption(value: string) {
+  return menuOption(value) === 2 ||
+    value.includes("consulta") ||
+    value.includes("informacion general");
+}
+
+function menuOption(value: string) {
+  const match = value.match(/^(?:opcion\\s*)?([12])$/);
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function isMainMenuCommand(value: string) {
+  return value === "menu" ||
+    value === "inicio" ||
+    value.includes("menu principal") ||
+    value.includes("volver al menu") ||
+    value.includes("regresar al menu") ||
+    value === "volver" ||
+    value === "regresar";
 }
 
 function optionalAnswer(value: string) {
