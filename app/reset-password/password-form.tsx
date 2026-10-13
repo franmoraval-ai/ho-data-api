@@ -13,6 +13,7 @@ export function PasswordForm() {
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  const isInvitation = searchParams.get("flow") === "invite";
 
   useEffect(() => {
     const supabase = createClient();
@@ -71,7 +72,7 @@ export function PasswordForm() {
       return;
     }
     await supabase.auth.signOut();
-    router.replace("/login?reset=success");
+    router.replace(isInvitation ? "/login?invite=success" : "/login?reset=success");
   }
 
   return (
