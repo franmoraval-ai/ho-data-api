@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
 import {
+  getApplicationOrigin,
+  isPublicHostname,
+} from "@/lib/hostname-routing";
+import {
   encryptMetaAccessToken,
   verifyEmbeddedSignupState,
 } from "@/lib/meta/embedded-signup";
@@ -19,6 +23,16 @@ function clientRedirect(request: NextRequest, companyId: string, result: string)
 }
 
 export async function GET(request: NextRequest) {
+  const hostname = request.headers.get("x-forwarded-host") ??
+    request.headers.get("host");
+  if (isPublicHostname(hostname)) {
+    const callbackUrl = new URL(
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      getApplicationOrigin(hostname, request.nextUrl.origin)
+    );
+    return NextResponse.redirect(callbackUrl);
+  }
+
   const searchParams = request.nextUrl.searchParams;
   const stateValue = searchParams.get("state") ?? "";
   const stateSecret = process.env.META_OAUTH_STATE_SECRET;
