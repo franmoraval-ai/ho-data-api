@@ -17,6 +17,27 @@ function stateSignature(payload: string, secret: string) {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
+export function getEmbeddedSignupCookieDomain(
+  requestUrl: string,
+  redirectUri: string
+) {
+  const requestHostname = new URL(requestUrl).hostname.toLowerCase();
+  const redirectHostname = new URL(redirectUri).hostname.toLowerCase();
+  const productionDomain = "hodatalab.com";
+  const belongsToProductionDomain = (hostname: string) =>
+    hostname === productionDomain || hostname.endsWith(`.${productionDomain}`);
+
+  if (
+    requestHostname !== redirectHostname &&
+    belongsToProductionDomain(requestHostname) &&
+    belongsToProductionDomain(redirectHostname)
+  ) {
+    return productionDomain;
+  }
+
+  return undefined;
+}
+
 export function createEmbeddedSignupState(
   state: EmbeddedSignupState,
   secret: string
