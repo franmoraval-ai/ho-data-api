@@ -125,3 +125,41 @@ export async function updateCompanyUser(
   revalidatePath("/settings/users");
   return { success: "Acceso actualizado." };
 }
+
+export async function removeCompanyUser(
+  _previousState: UserActionState,
+  formData: FormData
+): Promise<UserActionState> {
+  const membership = await authorizeUserManagement();
+  if (!membership) return { error: "No tienes permiso para eliminar usuarios." };
+
+  const userId = formData.get("user_id");
+  if (typeof userId !== "string" || !userId) {
+    return { error: "Usuario inválido." };
+  }
+  if (userId === membership.userId) {
+    return { error: "No puedes eliminar tu propio acceso." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_company_member", {
+    target_company_id: membership.companyId,
+    target_user_id: userId,
+  });
+
+  if (error) {
+    if (error.message.includes("last_owner_required")) {
+      return { error: "No puedes eliminar al último propietario activo." };
+    }
+    if (error.message.includes("owner_required")) {
+      return { error: "Solo un propietario puede eliminar a otro propietario." };
+    }
+    if (error.message.includes("self_removal_not_allowed")) {
+      return { error: "No puedes eliminar tu propio acceso." };
+    }
+    return { error: "No se pudo eliminar el usuario del equipo." };
+  }
+
+  revalidatePath("/settings/users");
+  return { success: "Usuario eliminado del equipo." };
+}
