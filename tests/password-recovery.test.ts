@@ -39,7 +39,7 @@ test("workspace invitations require password creation before login", async () =>
 
   assert.match(
     inviteAction,
-    /redirectTo: `\$\{protocol\}:\/\/\$\{host\}\/auth\/callback\?flow=invite`/
+    /const redirectTo = `\$\{protocol\}:\/\/\$\{host\}\/auth\/callback\?flow=invite`/
   );
   assert.match(callback, /searchParams\.get\("flow"\) === "invite"/);
   assert.match(callback, /reset-password\?flow=\$\{flow\}/);
