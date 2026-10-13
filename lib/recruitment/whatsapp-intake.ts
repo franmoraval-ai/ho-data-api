@@ -82,10 +82,18 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   if (current.step === "menu") {
-    if (!isVacancyOption(normalized)) {
-      return transition("", "general", null, current.data, false, false);
+    if (isVacancyOption(normalized)) {
+      return transition(jobListMessage(jobs), "job_selection", null, current.data);
     }
-    return transition(jobListMessage(jobs), "job_selection", null, current.data);
+    if (normalized === "2" || normalized.includes("consulta")) {
+      return transition(
+        "Con gusto. ¿En qué podemos ayudarle?",
+        "general",
+        null,
+        current.data
+      );
+    }
+    return transition("", "general", null, current.data, false, false);
   }
 
   if (current.step === "job_selection") {
