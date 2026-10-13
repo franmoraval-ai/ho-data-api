@@ -133,7 +133,12 @@ export default async function ClientDetailPage({
     };
   });
 
-  const assistant = assistants.data?.[0] ?? null;
+  const configuredAssistantId = whatsappNumbers.find(
+    (number) => number.mode === "commercial" && number.assistantId
+  )?.assistantId;
+  const assistant = assistants.data?.find(
+    (candidate) => candidate.id === configuredAssistantId
+  ) ?? assistants.data?.[0] ?? null;
   const conversationNumbers = whatsappNumbers
     .filter((number) => number.mode === "commercial")
     .map((number) => ({
