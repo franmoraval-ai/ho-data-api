@@ -24,7 +24,9 @@ const jobs = [
 
 test("recruitment WhatsApp intake welcomes people and lists active jobs on demand", () => {
   const welcome = getRecruitmentWhatsAppTransition({ jobs, message: "Hola", session: null });
-  assert.match(welcome.replyText, /Bienvenidos a Grupo HO/);
+  assert.match(welcome.replyText, /Bienvenido/);
+  assert.match(welcome.replyText, /2\. Consultas generales/);
+  assert.equal(welcome.handled, true);
   assert.match(welcome.replyText, /1\. Vacantes activas/);
   assert.equal(welcome.step, "menu");
 
@@ -36,6 +38,46 @@ test("recruitment WhatsApp intake welcomes people and lists active jobs on deman
   assert.match(vacancies.replyText, /1\. Oficial de seguridad/);
   assert.match(vacancies.replyText, /2\. Asistente administrativo/);
   assert.equal(vacancies.step, "job_selection");
+});
+
+
+test("recruitment menu uses the configured welcome and routes general inquiries", () => {
+  const welcome = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Hola",
+    session: null,
+    welcomeMessage: "Bienvenido a Seguridad Los Halcones.",
+  });
+  assert.match(welcome.replyText, /Bienvenido a Seguridad Los Halcones/);
+  assert.match(welcome.replyText, /1\. Vacantes activas/);
+  assert.match(welcome.replyText, /2\. Consultas generales/);
+
+  const general = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "2",
+    session: asSession(welcome),
+  });
+  assert.equal(general.step, "general");
+  assert.equal(general.handled, false);
+
+  const continued = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Necesito información de sus servicios",
+    session: asSession(general),
+  });
+  assert.equal(continued.step, "general");
+  assert.equal(continued.handled, false);
+});
+
+test("without published vacancies the general assistant handles the conversation", () => {
+  const transition = getRecruitmentWhatsAppTransition({
+    jobs: [],
+    message: "Hola",
+    session: null,
+  });
+  assert.equal(transition.step, "general");
+  assert.equal(transition.handled, false);
+  assert.equal(transition.replyText, "");
 });
 
 test("recruitment WhatsApp intake captures a complete application one answer at a time", () => {
@@ -148,7 +190,9 @@ test("webhook routes recruitment before case and sales processing", async () => 
   assert.match(channelMigration, /recruitment_company_id uuid/);
   assert.match(channelMigration, /phone_number_id = '1277605688775376'/);
   assert.match(channelMigration, /recruitment_company_id = '9f567fe9-4ab7-41de-826b-5ceb1c8cdc47'/);
-  assert.match(route, /recruitmentCompanyId \?\? channelCompanyId/);
+  assert.match(route, /recruitmentCompanyId \\?\\? channelCompanyId/);
+  assert.match(route, /const assistantId =\\s*whatsappNumbers\[0\]\.assistant_id/);
+  assert.match(route, /welcomeMessage: assistant\?\.welcome_message/);
   assert.match(
     route,
     /integrationToken \?\?[\s\S]*recruitmentCompanyId[\s\S]*process\.env\.WHATSAPP_ACCESS_TOKEN/
