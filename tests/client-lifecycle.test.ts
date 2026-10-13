@@ -61,3 +61,22 @@ test("client portfolio supports search and renewal prioritization", async () => 
   assert.match(page, /<ClientPortfolio/);
   assert.match(page, /referenceDate=\{new Date\(\)\.toISOString\(\)\}/);
 });
+
+test("client assistants are editable, tenant-scoped, assigned, and audited", async () => {
+  const [actions, configurator, detailPage] = await Promise.all([
+    readFile("app/(panel)/clients/[id]/actions.ts", "utf8"),
+    readFile("app/(panel)/clients/[id]/bot-configurator.tsx", "utf8"),
+    readFile("app/(panel)/clients/[id]/page.tsx", "utf8"),
+  ]);
+
+  assert.match(actions, /saveAssistantConfiguration/);
+  assert.match(actions, /authorizeCompany\(formData\.get\("company_id"\)\)/);
+  assert.match(actions, /\.from\("assistants"\)[\s\S]*\.eq\("company_id", authorization\.companyId\)/);
+  assert.match(actions, /\.from\("whatsapp_numbers"\)[\s\S]*\.eq\("mode", "commercial"\)/);
+  assert.match(actions, /action: active \? "assistant\.configured" : "assistant\.paused"/);
+  assert.doesNotMatch(actions, /details: \{[^}]*system_prompt/);
+  assert.match(configurator, /name="system_prompt"/);
+  assert.match(configurator, /name="active"/);
+  assert.match(configurator, /name="whatsapp_number_id"/);
+  assert.match(detailPage, /<BotConfigurator/);
+});
