@@ -20,5 +20,6 @@ test("owners and admins can update only their current company name", async () =>
   assert.match(action, /revalidatePath\("\/settings"\)/);
   assert.match(page, /canManageAccess \? <CompanyNameForm/);
   assert.match(form, /name="company_name"/);
-  assert.match(form, /Nombre actualizado/);
+  assert.match(action, /Nombre actualizado/);
+  assert.match(form, /Guardando\.\.\./);
 });
