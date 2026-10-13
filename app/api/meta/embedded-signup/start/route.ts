@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { canManageClients, getCurrentMembership } from "@/lib/auth";
-import { createEmbeddedSignupState } from "@/lib/meta/embedded-signup";
+import {
+  createEmbeddedSignupState,
+  getEmbeddedSignupCookieDomain,
+} from "@/lib/meta/embedded-signup";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -53,12 +56,14 @@ export async function GET(request: Request) {
   authorizationUrl.searchParams.set("state", state);
 
   const response = NextResponse.redirect(authorizationUrl);
+  const cookieDomain = getEmbeddedSignupCookieDomain(request.url, redirectUri);
   response.cookies.set("meta_signup_nonce", nonce, {
     httpOnly: true,
     maxAge: 10 * 60,
     path: "/api/meta/embedded-signup/callback",
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
+    ...(cookieDomain ? { domain: cookieDomain } : {}),
   });
   return response;
 }
