@@ -81,6 +81,34 @@ test("without published vacancies the general assistant handles the conversation
   assert.equal(transition.replyText, "");
 });
 
+test("candidates can return to the main menu from vacancy selection", () => {
+  const reset = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Menú principal",
+    session: { step: "job_selection", selected_job_id: null, data: {} },
+  });
+
+  assert.equal(reset.step, "menu");
+  assert.match(reset.replyText, /1\. Vacantes activas/);
+  assert.match(reset.replyText, /2\. Consultas generales/);
+
+  const vacancies = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Opción 1",
+    session: { step: "menu", selected_job_id: null, data: {} },
+  });
+  assert.equal(vacancies.step, "job_selection");
+  assert.match(vacancies.replyText, /menú principal/);
+
+  const general = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Opción 2",
+    session: { step: "menu", selected_job_id: null, data: {} },
+  });
+  assert.equal(general.handled, true);
+  assert.match(general.replyText, /¿En qué podemos ayudarle\?/);
+});
+
 test("recruitment WhatsApp intake captures a complete application one answer at a time", () => {
   let current = getRecruitmentWhatsAppTransition({
     jobs,
