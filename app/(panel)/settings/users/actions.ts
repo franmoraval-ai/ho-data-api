@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 
 import { getCurrentMembership, roles, type Role } from "@/lib/auth";
 import { canManageUsers } from "@/lib/permissions";
@@ -44,12 +45,18 @@ export async function inviteCompanyUser(
     return { error: "La administración de Supabase no está configurada." };
   }
 
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? "https";
+  if (!host) return { error: "No se pudo determinar el dominio de la invitación." };
+
   const normalizedEmail = email.trim().toLowerCase();
   const { data: invitation, error: invitationError } =
     await admin.auth.admin.inviteUserByEmail(normalizedEmail, {
       data: typeof fullName === "string" && fullName.trim()
         ? { full_name: fullName.trim() }
         : undefined,
+      redirectTo: `${protocol}://${host}/auth/callback?flow=invite`,
     });
 
   let userId = invitation.user?.id ?? null;
