@@ -18,7 +18,7 @@ test("client creation is internal-only, audited, and creates an active customer"
   assert.match(migration, /public\.record_audit_event/);
   assert.match(migration, /grant execute[\s\S]*to authenticated/);
   assert.match(action, /canManageClients\(membership\)/);
-  assert.match(action, /rpc\("create_client_company_with_configuration"/);
+  assert.match(action, /rpc\("create_client_company_from_template"/);
   assert.match(configurationMigration, /valid_product_count <> cardinality/);
   assert.match(configurationMigration, /valid_module_count <> cardinality/);
   assert.ok(
@@ -28,8 +28,8 @@ test("client creation is internal-only, audited, and creates an active customer"
   assert.match(configurationMigration, /insert into public\.company_products/);
   assert.match(configurationMigration, /insert into public\.company_dashboard_modules/);
   assert.match(configurationMigration, /array_position\(target_module_ids, dashboard_module\.id\) - 1/);
-  assert.match(form, /name="product_id" type="checkbox"/);
-  assert.match(form, /name="module_id" type="checkbox"/);
+  assert.match(form, /name="product_id"[\s\S]{0,300}type="checkbox"/);
+  assert.match(form, /name="module_id"[\s\S]{0,300}type="checkbox"/);
   assert.match(action, /redirect\(`\/clients\/\$\{result\.data\}`\)/);
   assert.match(clientsPage, /href="\/clients\/new"/);
 });

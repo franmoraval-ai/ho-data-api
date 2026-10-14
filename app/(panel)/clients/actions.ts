@@ -22,6 +22,7 @@ export async function createClientCompany(
   const contactEmail = String(formData.get("contact_email") ?? "").trim();
   const contactPhone = String(formData.get("contact_phone") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim();
+  const templateId = String(formData.get("template_id") ?? "").trim();
   if (name.length < 2 || name.length > 160) {
     return { error: "Ingresa un nombre de empresa válido." };
   }
@@ -30,6 +31,9 @@ export async function createClientCompany(
   }
 
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(templateId)) {
+    return { error: "Selecciona una plantilla de industria válida." };
+  }
   const productIds = [...new Set(formData.getAll("product_id").filter(
     (value): value is string => typeof value === "string" && uuidPattern.test(value)
   ))];
@@ -41,12 +45,13 @@ export async function createClientCompany(
   }
 
   const supabase = await createClient();
-  const result = await supabase.rpc("create_client_company_with_configuration", {
+  const result = await supabase.rpc("create_client_company_from_template", {
     target_name: name,
     target_contact_name: contactName || null,
     target_contact_email: contactEmail || null,
     target_contact_phone: contactPhone || null,
     target_notes: notes || null,
+    target_template_id: templateId,
     target_product_ids: productIds,
     target_module_ids: moduleIds,
   });

@@ -34,6 +34,7 @@ export async function saveClientProfile(
   const authorization = await authorizeCompany(formData.get("company_id"));
   if ("error" in authorization) return { error: authorization.error };
 
+  const name = String(formData.get("name") ?? "").trim();
   const primaryContactName = optionalFormValue(formData, "primary_contact_name");
   const primaryContactEmail = optionalFormValue(formData, "primary_contact_email");
   const primaryContactPhone = optionalFormValue(formData, "primary_contact_phone");
@@ -41,7 +42,11 @@ export async function saveClientProfile(
   const nextRenewalAt = optionalFormValue(formData, "next_renewal_at");
   const notes = optionalFormValue(formData, "notes");
 
+  if (!name) {
+    return { error: "Ingresa el nombre del cliente." };
+  }
   if (
+    name.length > 160 ||
     (primaryContactName?.length ?? 0) > 160 ||
     (primaryContactEmail?.length ?? 0) > 254 ||
     (primaryContactPhone?.length ?? 0) > 40 ||
@@ -60,6 +65,7 @@ export async function saveClientProfile(
   const updated = await admin
     .from("companies")
     .update({
+      name,
       primary_contact_name: primaryContactName,
       primary_contact_email: primaryContactEmail,
       primary_contact_phone: primaryContactPhone,

@@ -10,6 +10,7 @@ const initialState: ClientProfileState = {};
 type ClientProfileEditorProps = {
   client: {
     id: string;
+    name: string;
     primaryContactName: string | null;
     primaryContactEmail: string | null;
     primaryContactPhone: string | null;
@@ -33,6 +34,10 @@ export function ClientProfileEditor({ client }: ClientProfileEditorProps) {
       <form action={action}>
         <input name="company_id" type="hidden" value={client.id} />
         <div className="client-profile-fields">
+          <label>
+            Nombre del cliente
+            <input defaultValue={client.name} maxLength={160} name="name" required />
+          </label>
           <label>
             Contacto principal
             <input defaultValue={client.primaryContactName ?? ""} maxLength={160} name="primary_contact_name" />

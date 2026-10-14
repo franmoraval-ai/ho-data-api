@@ -6,9 +6,10 @@ import { StatCard } from "@/components/stat-card";
 import { getCurrentMembership } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { getConfiguredWidgetKeys } from "@/lib/module-analytics";
-import { canManageCases, canManageHr, canManageRecruitment } from "@/lib/permissions";
+import { canManageBookings, canManageCases, canManageHr, canManageRecruitment, canManageServiceCatalog } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CaseWorkspace, type CaseFile } from "./case-workspace";
+import { BookingWorkspace, type Appointment, type AvailabilityRule, type BookingLocation, type BookingResource, type BookingService } from "./booking-workspace";
 import { HrWorkspace, type HrEvaluation, type HrPerson, type HrRequest } from "./hr-workspace";
 import {
   RecruitmentWorkspace,
@@ -20,6 +21,7 @@ import {
   type RecruitmentJob,
   type RecruitmentStage,
 } from "./recruitment-workspace";
+import { ServiceCatalogWorkspace, type CatalogCategory, type CatalogLocation, type CatalogService } from "./service-catalog-workspace";
 
 export default async function ConfiguredModulePage({
   params,
@@ -57,6 +59,14 @@ export default async function ConfiguredModulePage({
     return <RecruitmentModule canManage={canManageRecruitment(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
+  if (dashboardModule.slug === "servicios") {
+    return <ServiceCatalogModule canManage={canManageServiceCatalog(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "reservaciones") {
+    return <BookingModule canManage={canManageBookings(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
@@ -76,6 +86,40 @@ export default async function ConfiguredModulePage({
       </section>
     </div>
   );
+}
+
+async function BookingModule({ canManage, companyId, dashboardModule }: { canManage: boolean; companyId: string; dashboardModule: { name: string; description: string | null; icon: string } }) {
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const [resources, services, locations, availability, appointments] = await Promise.all([
+    supabase.from("booking_resources").select("id, name, resource_type, business_locations(name)").eq("company_id", companyId).eq("active", true).order("name"),
+    supabase.from("business_services").select("id, name, duration_minutes, price").eq("company_id", companyId).eq("active", true).eq("booking_enabled", true).not("duration_minutes", "is", null).order("name"),
+    supabase.from("business_locations").select("id, name").eq("company_id", companyId).eq("active", true).order("name"),
+    supabase.from("booking_availability_rules").select("id, resource_id, weekday, starts_at, ends_at").eq("company_id", companyId).eq("active", true).order("weekday").order("starts_at"),
+    supabase.from("appointments").select("id, customer_name, customer_phone, starts_at, ends_at, status, business_services(name), booking_resources(name)").eq("company_id", companyId).gte("starts_at", now).neq("status", "cancelled").order("starts_at").limit(100),
+  ]);
+  return <div className="page-stack"><header className="page-header module-page-header"><div><p className="eyebrow">Agenda operativa</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div><span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span></header><BookingWorkspace canManage={canManage} resources={(resources.data ?? []) as BookingResource[]} services={(services.data ?? []) as BookingService[]} locations={(locations.data ?? []) as BookingLocation[]} availability={(availability.data ?? []) as AvailabilityRule[]} appointments={(appointments.data ?? []) as Appointment[]} /></div>;
+}
+
+async function ServiceCatalogModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const [categories, locations, services] = await Promise.all([
+    supabase.from("service_categories").select("id, name").eq("company_id", companyId).eq("active", true).order("position").order("name"),
+    supabase.from("business_locations").select("id, name, address, opening_hours").eq("company_id", companyId).eq("active", true).order("name"),
+    supabase.from("business_services").select("id, name, description, price, currency, duration_minutes, booking_enabled, active, service_categories(name)").eq("company_id", companyId).order("position").order("name"),
+  ]);
+  return <div className="page-stack">
+    <header className="page-header module-page-header"><div><p className="eyebrow">Oferta comercial</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div><span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span></header>
+    <ServiceCatalogWorkspace canManage={canManage} categories={(categories.data ?? []) as CatalogCategory[]} locations={(locations.data ?? []) as CatalogLocation[]} services={(services.data ?? []) as CatalogService[]} />
+  </div>;
 }
 
 async function RecruitmentModule({

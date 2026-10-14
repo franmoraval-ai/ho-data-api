@@ -40,8 +40,11 @@ test("client profile updates are authorized, scoped, and audited", async () => {
   assert.match(actions, /authorizeCompany\(formData\.get\("company_id"\)\)/);
   assert.match(actions, /\.from\("companies"\)[\s\S]*\.eq\("id", authorization\.companyId\)[\s\S]*\.eq\("is_internal", false\)/);
   assert.match(actions, /action: "company\.profile_updated"/);
+  assert.match(actions, /const name = String\(formData\.get\("name"\)/);
+  assert.match(actions, /\.update\(\{[\s\S]*name,/);
   assert.match(actions, /nextRenewalAt < startedAt/);
   assert.match(editor, /useActionState\(saveClientProfile/);
+  assert.match(editor, /name="name" required/);
   assert.match(editor, /aria-live="polite"/);
   assert.match(detailPage, /<ClientProfileEditor/);
 });

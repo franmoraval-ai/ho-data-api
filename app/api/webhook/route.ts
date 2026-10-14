@@ -1,5 +1,6 @@
 import { after } from "next/server";
 
+import { handleBookingWhatsAppIntake } from "@/lib/booking/whatsapp-service";
 import { storeWhatsAppCaseMedia } from "@/lib/cases/whatsapp-media";
 import { ensureWhatsAppCase } from "@/lib/cases/whatsapp-case-service";
 import {
@@ -1499,6 +1500,39 @@ if (!conversationId) {
 
       return Response.json(
         { received: true, saved: true, reply_sent: replySent, flow: "recruitment" },
+        { status: 200 }
+      );
+    }
+
+    const bookingIntake = await handleBookingWhatsAppIntake({
+      companyId,
+      contactId,
+      conversationId,
+      incomingText: incomingText ?? "",
+      phone: message.from,
+      headers: supabaseHeaders,
+      supabaseUrl,
+    });
+
+    if (bookingIntake.handled) {
+      const replySent = await sendWebhookTextReply({
+        accessToken: whatsappToken,
+        apiVersion,
+        companyId,
+        contactId,
+        contactName,
+        conversationId,
+        eventKey: context.eventKey,
+        existingMessageId: context.replyMessageId,
+        headers: supabaseHeaders,
+        incomingPhoneNumberId,
+        rawPayload: body,
+        recipientPhone: message.from,
+        replyText: bookingIntake.replyText,
+        supabaseUrl,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: replySent, flow: "booking" },
         { status: 200 }
       );
     }

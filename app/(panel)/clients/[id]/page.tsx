@@ -174,6 +174,7 @@ export default async function ClientDetailPage({
       </section>
       <ClientProfileEditor client={{
         id: client.id,
+        name: client.name,
         primaryContactName: client.primary_contact_name,
         primaryContactEmail: client.primary_contact_email,
         primaryContactPhone: client.primary_contact_phone,

@@ -31,3 +31,11 @@ export function canManageRecruitment(role: ApplicationRole) {
 export function canManageCases(role: ApplicationRole) {
   return ["owner", "admin", "manager", "agent"].includes(role);
 }
+
+export function canManageServiceCatalog(role: ApplicationRole) {
+  return ["owner", "admin", "manager"].includes(role);
+}
+
+export function canManageBookings(role: ApplicationRole) {
+  return ["owner", "admin", "manager"].includes(role);
+}
