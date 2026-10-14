@@ -42,6 +42,12 @@ const internalNavigation = [
     icon: RefreshCw,
     roles: ["owner", "admin", "manager"] as Role[],
   },
+  {
+    href: "/settings/assistant",
+    label: "Bot de WhatsApp",
+    icon: Bot,
+    roles: ["owner", "admin"] as Role[],
+  },
   { href: "/settings", label: "Ajustes", icon: Settings },
 ];
 

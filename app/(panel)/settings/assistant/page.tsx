@@ -10,7 +10,7 @@ import { saveCompanyAssistantConfiguration } from "./actions";
 export default async function AssistantSettingsPage() {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
-  if (membership.isInternal || !canManageUsers(membership.role)) {
+  if (!canManageUsers(membership.role)) {
     redirect("/settings");
   }
 
@@ -48,7 +48,9 @@ export default async function AssistantSettingsPage() {
         <div>
           <p className="eyebrow">Centro de comando</p>
           <h1>Asistente de WhatsApp</h1>
-          <p>Administra el bot de {membership.companyName}.</p>
+          <p>
+            Administra el bot {membership.isInternal ? "comercial" : ""} de {membership.companyName}.
+          </p>
         </div>
         <span className="role-pill">
           <ShieldCheck aria-hidden="true" size={17} />

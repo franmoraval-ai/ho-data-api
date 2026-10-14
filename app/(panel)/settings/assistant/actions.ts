@@ -24,7 +24,6 @@ export async function saveCompanyAssistantConfiguration(
   const requestedCompanyId = String(formData.get("company_id") ?? "");
   if (
     !membership ||
-    membership.isInternal ||
     !canManageUsers(membership.role) ||
     requestedCompanyId !== membership.companyId
   ) {
@@ -130,6 +129,7 @@ export async function saveCompanyAssistantConfiguration(
   });
 
   revalidatePath("/settings/assistant");
+  revalidatePath("/dashboard");
   revalidatePath(`/clients/${membership.companyId}`);
   return {
     success: active

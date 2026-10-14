@@ -125,7 +125,7 @@ export default async function DashboardPage() {
   }
 
   const supabase = await createClient();
-  const [leadsResult, conversationsResult, pipelineResult, clientsResult] =
+  const [leadsResult, conversationsResult, pipelineResult, clientsResult, assistantsResult, numbersResult] =
     await Promise.all([
       supabase
         .from("leads")
@@ -147,7 +147,31 @@ export default async function DashboardPage() {
         .select("id", { count: "exact", head: true })
         .eq("is_internal", false)
         .eq("lifecycle", "customer"),
+      supabase
+        .from("assistants")
+        .select("id, active, created_at")
+        .eq("company_id", membership.companyId)
+        .order("created_at"),
+      supabase
+        .from("whatsapp_numbers")
+        .select("label, assistant_id")
+        .eq("company_id", membership.companyId)
+        .eq("mode", "commercial")
+        .eq("active", true),
     ]);
+
+  const commercialNumber = numbersResult.data?.find((number) => number.assistant_id);
+  const commercialAssistant =
+    assistantsResult.data?.find(
+      (candidate) => candidate.id === commercialNumber?.assistant_id
+    ) ?? assistantsResult.data?.[0] ?? null;
+  const commercialAssistantStatus = !numbersResult.data?.length
+    ? "Sin número conectado"
+    : !commercialAssistant
+      ? "Sin configurar"
+      : commercialAssistant.active
+        ? "Bot encendido"
+        : "Bot apagado";
 
   const pipeline = stages.map((stage) => ({
     ...stage,
@@ -223,15 +247,18 @@ export default async function DashboardPage() {
         <div className="content-panel ai-panel">
           <Sparkles aria-hidden="true" size={24} />
           <p className="eyebrow">Asistente comercial</p>
-          <h2>WhatsApp e IA conectados</h2>
+          <h2>{commercialAssistantStatus}</h2>
           <p>
-            Las nuevas conversaciones se clasifican y distribuyen en el
-            pipeline de {membership.companyName}.
+            Administra el bot que recibe y atiende a los futuros clientes de {membership.companyName}.
           </p>
-          <Link href="/conversations">
+          {commercialNumber?.label ? <small>{commercialNumber.label}</small> : null}
+          {canManageUsers(membership.role) ? <Link href="/settings/assistant">
+            Administrar bot
+            <ArrowUpRight aria-hidden="true" size={17} />
+          </Link> : <Link href="/conversations">
             Abrir conversaciones
             <ArrowUpRight aria-hidden="true" size={17} />
-          </Link>
+          </Link>}
         </div>
       </section>
     </div>

@@ -84,7 +84,7 @@ test("client assistants are editable, tenant-scoped, assigned, and audited", asy
   assert.match(detailPage, /<BotConfigurator/);
 });
 
-test("client owners and admins can manage only their own assistant", async () => {
+test("company owners and admins can manage only their own assistant", async () => {
   const [page, actions, settings, dashboard, sidebar] = await Promise.all([
     readFile("app/(panel)/settings/assistant/page.tsx", "utf8"),
     readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
@@ -93,11 +93,11 @@ test("client owners and admins can manage only their own assistant", async () =>
     readFile("components/app-sidebar.tsx", "utf8"),
   ]);
 
-  assert.match(page, /membership\.isInternal \|\| !canManageUsers\(membership\.role\)/);
+  assert.match(page, /if \(!canManageUsers\(membership\.role\)\)/);
   assert.match(page, /\.eq\("company_id", membership\.companyId\)/);
   assert.match(page, /<BotConfigurator/);
   assert.match(actions, /requestedCompanyId !== membership\.companyId/);
-  assert.match(actions, /membership\.isInternal/);
+  assert.doesNotMatch(actions, /membership\.isInternal/);
   assert.match(actions, /!canManageUsers\(membership\.role\)/);
   assert.match(actions, /\.eq\("company_id", membership\.companyId\)/);
   assert.match(actions, /assistant\.self_service_configured/);
@@ -108,4 +108,6 @@ test("client owners and admins can manage only their own assistant", async () =>
   assert.match(dashboard, /href="\/settings\/assistant"/);
   assert.match(sidebar, /label: "Bot de WhatsApp"/);
   assert.match(sidebar, /\["owner", "admin"\]\.includes\(role\)/);
+  assert.match(dashboard, /commercialAssistantStatus/);
+  assert.match(dashboard, /Administra el bot que recibe y atiende/);
 });

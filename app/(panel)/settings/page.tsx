@@ -100,7 +100,7 @@ export default async function SettingsPage() {
 
       {canManageAccess || canManageCatalog ? (
         <div className="settings-access-grid">
-          {canManageAccess && !membership.isInternal ? <Link className="settings-access-link" href="/settings/assistant">
+          {canManageAccess ? <Link className="settings-access-link" href="/settings/assistant">
             <span className="metric-icon"><Bot aria-hidden="true" size={21} /></span>
             <span><strong>Asistente de WhatsApp</strong><small>Enciende, apaga y configura las respuestas del bot.</small></span>
             <ArrowUpRight aria-hidden="true" size={18} />
