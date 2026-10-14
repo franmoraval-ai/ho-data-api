@@ -85,10 +85,12 @@ test("client assistants are editable, tenant-scoped, assigned, and audited", asy
 });
 
 test("client owners and admins can manage only their own assistant", async () => {
-  const [page, actions, settings] = await Promise.all([
+  const [page, actions, settings, dashboard, sidebar] = await Promise.all([
     readFile("app/(panel)/settings/assistant/page.tsx", "utf8"),
     readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
     readFile("app/(panel)/settings/page.tsx", "utf8"),
+    readFile("app/(panel)/dashboard/page.tsx", "utf8"),
+    readFile("components/app-sidebar.tsx", "utf8"),
   ]);
 
   assert.match(page, /membership\.isInternal \|\| !canManageUsers\(membership\.role\)/);
@@ -101,4 +103,9 @@ test("client owners and admins can manage only their own assistant", async () =>
   assert.match(actions, /assistant\.self_service_configured/);
   assert.doesNotMatch(actions, /META_|token_ciphertext|SUPABASE_SECRET_KEY/);
   assert.match(settings, /href="\/settings\/assistant"/);
+  assert.match(dashboard, /Centro de comando del bot/);
+  assert.match(dashboard, /assistantStatus/);
+  assert.match(dashboard, /href="\/settings\/assistant"/);
+  assert.match(sidebar, /label: "Bot de WhatsApp"/);
+  assert.match(sidebar, /\["owner", "admin"\]\.includes\(role\)/);
 });

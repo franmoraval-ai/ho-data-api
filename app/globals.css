@@ -2119,6 +2119,49 @@ input:focus-visible {
   gap: 14px;
 }
 
+.client-bot-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  border: 1px solid #b9d9c5;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(236, 249, 241, 0.98), rgba(255, 255, 255, 0.96));
+  padding: 22px;
+}
+
+.client-bot-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--green);
+  color: white;
+}
+
+.client-bot-copy { display: grid; gap: 5px; }
+.client-bot-copy h2 { font-size: 19px; }
+.client-bot-copy > p:last-child { color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+.client-bot-state {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+}
+
+.client-bot-state small { color: var(--muted); font-size: 10px; }
+
+@media (max-width: 850px) {
+  .client-bot-card { grid-template-columns: 52px minmax(0, 1fr); }
+  .client-bot-state { justify-items: start; }
+  .client-bot-card > .button { justify-self: start; }
+}
+
+@media (max-width: 520px) {
+  .client-bot-card { grid-template-columns: 1fr; }
+}
+
 .module-access-card {
   display: grid;
   min-height: 132px;

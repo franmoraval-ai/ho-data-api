@@ -3,6 +3,7 @@
 import {
   BriefcaseBusiness,
   BellRing,
+  Bot,
   Building2,
   ChartNoAxesCombined,
   Columns3,
@@ -82,6 +83,9 @@ export function AppSidebar({
           icon: null,
           iconName: module.icon,
         })),
+        ...(["owner", "admin"].includes(role)
+          ? [{ href: "/settings/assistant", label: "Bot de WhatsApp", icon: Bot, iconName: null }]
+          : []),
         { href: "/sinpe", label: "SINPE Checker", icon: Landmark, iconName: null },
         { href: "/settings", label: "Ajustes", icon: Settings, iconName: null },
       ];
@@ -89,7 +93,10 @@ export function AppSidebar({
   const nav = (
     <nav className="app-nav" aria-label="Navegación principal">
       {navigation.map(({ href, label, icon: Icon, iconName }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active =
+          pathname === href ||
+          (pathname.startsWith(`${href}/`) &&
+            !(href === "/settings" && pathname.startsWith("/settings/assistant")));
 
         return (
           <Link

@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Bot,
   BriefcaseBusiness,
   Building2,
   MessageSquareText,
@@ -11,6 +12,7 @@ import { redirect } from "next/navigation";
 import { getCurrentMembership } from "@/lib/auth";
 import { ModuleIcon } from "@/components/module-icon";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
+import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 const stages = [
@@ -29,7 +31,39 @@ export default async function DashboardPage() {
   }
 
   if (!membership.isInternal) {
-    const modules = await getCompanyDashboardModules(membership.companyId);
+    const canManageAssistant = canManageUsers(membership.role);
+    const supabase = await createClient();
+    const [modules, assistantsResult, numbersResult] = await Promise.all([
+      getCompanyDashboardModules(membership.companyId),
+      canManageAssistant
+        ? supabase
+            .from("assistants")
+            .select("id, name, active, created_at")
+            .eq("company_id", membership.companyId)
+            .order("created_at")
+        : Promise.resolve({ data: [] }),
+      canManageAssistant
+        ? supabase
+            .from("whatsapp_numbers")
+            .select("label, assistant_id")
+            .eq("company_id", membership.companyId)
+            .eq("mode", "commercial")
+            .eq("active", true)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const assignedNumber = numbersResult.data?.find((number) => number.assistant_id);
+    const assistant =
+      assistantsResult.data?.find(
+        (candidate) => candidate.id === assignedNumber?.assistant_id
+      ) ?? assistantsResult.data?.[0] ?? null;
+    const assistantStatus = !numbersResult.data?.length
+      ? "Sin número conectado"
+      : !assistant
+        ? "Sin configurar"
+        : assistant.active
+          ? "Bot encendido"
+          : "Bot apagado";
 
     return (
       <div className="page-stack">
@@ -41,6 +75,30 @@ export default async function DashboardPage() {
           </div>
           <span className="live-status"><span aria-hidden="true" />Operación activa</span>
         </header>
+
+        {canManageAssistant ? (
+          <section className="client-bot-card" aria-label="Control del bot de WhatsApp">
+            <span className="client-bot-icon"><Bot aria-hidden="true" size={25} /></span>
+            <div className="client-bot-copy">
+              <p className="eyebrow">Automatización de WhatsApp</p>
+              <h2>Centro de comando del bot</h2>
+              <p>
+                Enciende o apaga el asistente y modifica sus instrucciones,
+                mensajes y número asignado.
+              </p>
+            </div>
+            <div className="client-bot-state">
+              <span className={assistant?.active ? "status-pill success" : "status-pill"}>
+                {assistantStatus}
+              </span>
+              {assignedNumber?.label ? <small>{assignedNumber.label}</small> : null}
+            </div>
+            <Link className="button primary" href="/settings/assistant">
+              Administrar bot
+              <ArrowUpRight aria-hidden="true" size={17} />
+            </Link>
+          </section>
+        ) : null}
 
         {modules.length ? (
           <section className="module-access-grid" aria-label="Módulos activos">
