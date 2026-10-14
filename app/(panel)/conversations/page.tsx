@@ -10,6 +10,7 @@ import { ConversationComposer } from "./conversation-composer";
 import { DeleteConversationButton } from "./delete-conversation-button";
 import { ConversationInbox, type ConversationInboxItem } from "./conversation-inbox";
 import { ConversationLiveRefresh } from "./conversation-live-refresh";
+import { MessageContent } from "./message-content";
 
 const stageLabels: Record<string, string> = {
   new: "Nuevo",
@@ -165,7 +166,7 @@ export default async function ConversationsPage({ searchParams }: {
             <div className="message-stream">
               {messagesResult.data?.length ? messagesResult.data.map((message) => (
                 <article className={message.direction === "outbound" ? "message-bubble outbound" : "message-bubble inbound"} key={message.id}>
-                  <p>{formatMessageContent(message.message_text, message.message_type)}</p>
+                  <MessageContent id={message.id} text={message.message_text} type={message.message_type} />
                   <footer><time dateTime={message.created_at}>{formatMessageDate(message.created_at)}</time><span>{message.direction === "outbound" ? message.status ?? "Enviado" : "Recibido"}</span></footer>
                 </article>
               )) : (
@@ -214,20 +215,4 @@ function formatMessageDate(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value));
-}
-
-function formatMessageContent(text: string | null, type: string | null) {
-  const cleaned = text?.trim();
-  if (cleaned && cleaned.toLowerCase() !== "[unsupported]") return cleaned;
-
-  const labels: Record<string, string> = {
-    image: "Imagen recibida",
-    document: "Documento recibido",
-    audio: "Audio recibido",
-    video: "Video recibido",
-    sticker: "Sticker recibido",
-    location: "Ubicación recibida",
-    contacts: "Contacto recibido",
-  };
-  return labels[type ?? ""] ?? "Mensaje no compatible";
 }

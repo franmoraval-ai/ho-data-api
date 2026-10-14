@@ -18,9 +18,10 @@ test("conversation closing preserves history and records an audit event", async 
 });
 
 test("the conversation workspace separates active and closed history", async () => {
-  const [page, deleteButton] = await Promise.all([
+  const [page, deleteButton, messageContent] = await Promise.all([
     readFile("app/(panel)/conversations/page.tsx", "utf8"),
     readFile("app/(panel)/conversations/delete-conversation-button.tsx", "utf8"),
+    readFile("app/(panel)/conversations/message-content.tsx", "utf8"),
   ]);
 
   assert.match(page, /\.eq\("is_active", !showClosed\)/);
@@ -29,8 +30,8 @@ test("the conversation workspace separates active and closed history", async () 
   assert.match(page, /Historial de conversaciones/);
   assert.match(page, /showClosed \? <DeleteConversationButton/);
   assert.match(deleteButton, /window\.confirm/);
-  assert.match(page, /formatMessageContent\(message\.message_text, message\.message_type\)/);
-  assert.match(page, /image: "Imagen recibida"/);
+  assert.match(page, /<MessageContent id=\{message\.id\}/);
+  assert.match(messageContent, /Imagen recibida por WhatsApp/);
   assert.doesNotMatch(page, /message\.message_text \?\? `\[\$\{message\.message_type/);
 });
 

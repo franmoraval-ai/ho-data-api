@@ -38,6 +38,9 @@ type WhatsAppMessage = {
   };
   image?: { id?: string; caption?: string; mime_type?: string };
   document?: { id?: string; caption?: string; filename?: string; mime_type?: string };
+  audio?: { id?: string; mime_type?: string };
+  video?: { id?: string; caption?: string; mime_type?: string };
+  sticker?: { id?: string; mime_type?: string };
 };
 
 type WhatsAppStatus = {
@@ -162,6 +165,15 @@ function extractMessageText(message: WhatsAppMessage) {
     default:
       return null;
   }
+}
+
+function extractMessageMedia(message: WhatsAppMessage) {
+  const media = message.image ?? message.document ?? message.audio ?? message.video ?? message.sticker;
+  return {
+    media_id: media?.id ?? null,
+    media_mime_type: media?.mime_type ?? null,
+    media_filename: message.document?.filename ?? null,
+  };
 }
 
 function extractOpenAIText(data: OpenAIResponse) {
@@ -1388,6 +1400,7 @@ if (!conversationId) {
       message_text: incomingText,
       direction: "inbound",
       status: "received",
+      ...extractMessageMedia(message),
       raw_payload: body,
     };
 

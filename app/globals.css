@@ -1906,6 +1906,12 @@ input:focus-visible {
 @media (max-width: 1050px) { .service-catalog-forms { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .service-catalog-row { grid-template-columns: 1fr auto; } }
 .booking-workspace { display: grid; gap: 18px; }
+.message-media { display: grid; gap: 7px; }
+.message-media img, .message-media video { width: min(100%, 420px); height: auto; max-height: 420px; border-radius: 7px; background: #eef2ef; object-fit: contain; }
+.message-media audio { width: min(100%, 320px); min-width: 250px; }
+.message-media p { margin: 0; }
+.message-document { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 230px; }
+.message-document a { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid currentColor; border-radius: 50%; color: inherit; }
 .booking-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .booking-overview-grid { display: grid; grid-template-columns: minmax(250px, 0.65fr) minmax(420px, 1.35fr); gap: 14px; }
 .availability-list > div { display: grid; gap: 3px; border-top: 1px solid var(--line); padding: 12px 20px; }

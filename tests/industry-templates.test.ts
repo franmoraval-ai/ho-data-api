@@ -4,7 +4,7 @@ import test from "node:test";
 
 test("industry templates install an editable tenant configuration atomically", async () => {
   const [migration, action, page, form] = await Promise.all([
-    readFile("supabase/migrations/202610130002_industry_templates.sql", "utf8"),
+    readFile("supabase/migrations/202610130007_industry_templates.sql", "utf8"),
     readFile("app/(panel)/clients/actions.ts", "utf8"),
     readFile("app/(panel)/clients/new/page.tsx", "utf8"),
     readFile("app/(panel)/clients/new/new-client-form.tsx", "utf8"),
@@ -33,7 +33,7 @@ test("industry templates install an editable tenant configuration atomically", a
 });
 
 test("the initial catalog contains the six reusable launch verticals", async () => {
-  const migration = await readFile("supabase/migrations/202610130002_industry_templates.sql", "utf8");
+  const migration = await readFile("supabase/migrations/202610130007_industry_templates.sql", "utf8");
   for (const slug of [
     "lavacar-detailing",
     "floristeria-regalos",

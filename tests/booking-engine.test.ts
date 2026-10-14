@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("booking engine protects tenant relationships and prevents overlapping reservations", async () => {
-  const migration = await readFile("supabase/migrations/202610130004_booking_engine.sql", "utf8");
+  const migration = await readFile("supabase/migrations/202610130009_booking_engine.sql", "utf8");
   assert.match(migration, /create table public\.booking_resources/);
   assert.match(migration, /create table public\.booking_availability_rules/);
   assert.match(migration, /create table public\.booking_blackouts/);

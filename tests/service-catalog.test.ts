@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("service catalog is tenant scoped and reusable by every launch template", async () => {
-  const migration = await readFile("supabase/migrations/202610130003_service_catalog.sql", "utf8");
+  const migration = await readFile("supabase/migrations/202610130008_service_catalog.sql", "utf8");
   assert.match(migration, /create table public\.business_locations/);
   assert.match(migration, /create table public\.service_categories/);
   assert.match(migration, /create table public\.business_services/);

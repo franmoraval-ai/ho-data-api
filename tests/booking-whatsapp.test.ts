@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("WhatsApp booking sessions are service-only and tenant constrained", async () => {
-  const migration = await readFile("supabase/migrations/202610130005_booking_whatsapp.sql", "utf8");
+  const migration = await readFile("supabase/migrations/202610130010_booking_whatsapp.sql", "utf8");
   assert.match(migration, /create table public\.booking_whatsapp_sessions/);
   assert.match(migration, /unique \(company_id, conversation_id\)/);
   assert.match(migration, /foreign key \(service_id, company_id\)/);
