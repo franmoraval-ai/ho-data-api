@@ -100,23 +100,26 @@ export async function saveCompanyAssistantConfiguration(
     savedAssistantId = created.data.id;
   }
 
+  // Keep automation exclusive to the commercial number selected in this form.
   const previousAssignments = await admin
     .from("whatsapp_numbers")
     .update({ assistant_id: null })
     .eq("company_id", membership.companyId)
-    .eq("assistant_id", savedAssistantId);
+    .eq("mode", "commercial");
   if (previousAssignments.error) {
-    return { error: "El asistente se guardó, pero no fue posible actualizar el canal." };
+    return { error: "El asistente se guardó, pero no fue posible actualizar sus canales." };
   }
 
-  const assignment = await admin
-    .from("whatsapp_numbers")
-    .update({ assistant_id: savedAssistantId })
-    .eq("id", whatsappNumberId)
-    .eq("company_id", membership.companyId)
-    .eq("mode", "commercial");
-  if (assignment.error) {
-    return { error: "El asistente se guardó, pero no fue posible asignarlo al número." };
+  if (active) {
+    const assignment = await admin
+      .from("whatsapp_numbers")
+      .update({ assistant_id: savedAssistantId })
+      .eq("id", whatsappNumberId)
+      .eq("company_id", membership.companyId)
+      .eq("mode", "commercial");
+    if (assignment.error) {
+      return { error: "El asistente se guardó, pero no fue posible asignarlo al número." };
+    }
   }
 
   await admin.from("audit_events").insert({
