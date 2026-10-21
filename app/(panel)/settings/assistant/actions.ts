@@ -31,7 +31,9 @@ export async function saveCompanyAssistantConfiguration(
   }
 
   const assistantId = String(formData.get("assistant_id") ?? "").trim();
-  const whatsappNumberId = String(formData.get("whatsapp_number_id") ?? "").trim();
+  const whatsappNumberIds = [...new Set(
+    formData.getAll("whatsapp_number_ids").map((value) => String(value).trim()).filter(Boolean)
+  )];
   const name = String(formData.get("name") ?? "").trim();
   const area = String(formData.get("area") ?? "").trim();
   const systemPrompt = String(formData.get("system_prompt") ?? "").trim();
@@ -39,7 +41,9 @@ export async function saveCompanyAssistantConfiguration(
   const fallbackMessage = optionalFormValue(formData, "fallback_message");
   const active = formData.get("active") === "true";
 
-  if (!whatsappNumberId) return { error: "Selecciona un número de WhatsApp." };
+  if (active && !whatsappNumberIds.length) {
+    return { error: "Selecciona al menos un número para encender el bot." };
+  }
   if (!name || name.length > 120) {
     return { error: "El nombre del asistente es obligatorio y admite hasta 120 caracteres." };
   }
@@ -54,15 +58,16 @@ export async function saveCompanyAssistantConfiguration(
   }
 
   const admin = createAdminClient();
-  const number = await admin
+  const numberLookup = await admin
     .from("whatsapp_numbers")
-    .select("id")
-    .eq("id", whatsappNumberId)
+    .select("id, assistant_id")
     .eq("company_id", membership.companyId)
     .eq("mode", "commercial")
-    .maybeSingle();
-  if (number.error || !number.data) {
-    return { error: "El número seleccionado no pertenece a tu empresa." };
+    .eq("active", true);
+  if (numberLookup.error) return { error: "No fue posible validar los números de WhatsApp." };
+  const availableNumbers = numberLookup.data ?? [];
+  if (whatsappNumberIds.some((id) => !availableNumbers.some((number) => number.id === id))) {
+    return { error: "Uno de los números seleccionados no pertenece a tu empresa." };
   }
 
   const values = {
@@ -102,46 +107,56 @@ export async function saveCompanyAssistantConfiguration(
     savedAssistantId = created.data.id;
   }
 
-  const deactivatedAssistants = await admin
-    .from("assistants")
-    .update({ active: false, updated_at: new Date().toISOString() })
-    .eq("company_id", membership.companyId);
-  if (deactivatedAssistants.error) {
-    return { error: "El asistente se guardó, pero no fue posible apagar las asignaciones anteriores." };
-  }
-
-  // Keep automation exclusive to the commercial number selected in this form.
   const previousAssignments = await admin
     .from("whatsapp_numbers")
     .update({ assistant_id: null })
     .eq("company_id", membership.companyId)
-    .eq("mode", "commercial");
+    .eq("mode", "commercial")
+    .eq("assistant_id", savedAssistantId);
   if (previousAssignments.error) {
     return { error: "El asistente se guardó, pero no fue posible actualizar sus canales." };
   }
 
-  if (active) {
+  if (active && whatsappNumberIds.length) {
     const assignment = await admin
       .from("whatsapp_numbers")
       .update({ assistant_id: savedAssistantId })
-      .eq("id", whatsappNumberId)
+      .in("id", whatsappNumberIds)
       .eq("company_id", membership.companyId)
-      .eq("mode", "commercial");
+      .eq("mode", "commercial")
+      .eq("active", true);
     if (assignment.error) {
-      return { error: "El asistente se guardó, pero no fue posible asignarlo al número." };
+      return { error: "El asistente se guardó, pero no fue posible asignarlo a los números." };
     }
   }
 
-  if (active) {
-    const activation = await admin
-      .from("assistants")
-      .update({ active: true, updated_at: new Date().toISOString() })
-      .eq("id", savedAssistantId)
+  const activation = await admin
+    .from("assistants")
+    .update({ active: active && whatsappNumberIds.length > 0, updated_at: new Date().toISOString() })
+    .eq("id", savedAssistantId)
+    .eq("company_id", membership.companyId)
+    .select("id")
+    .maybeSingle();
+  if (activation.error || !activation.data) {
+    return { error: "Los números fueron seleccionados, pero no fue posible actualizar el estado del bot." };
+  }
+
+  const replacedAssistantIds = [...new Set(
+    availableNumbers
+      .filter((number) => whatsappNumberIds.includes(number.id) && number.assistant_id && number.assistant_id !== savedAssistantId)
+      .map((number) => number.assistant_id as string)
+  )];
+  for (const replacedId of replacedAssistantIds) {
+    const stillAssigned = await admin
+      .from("whatsapp_numbers")
+      .select("id", { count: "exact", head: true })
       .eq("company_id", membership.companyId)
-      .select("id")
-      .maybeSingle();
-    if (activation.error || !activation.data) {
-      return { error: "El número fue seleccionado, pero no fue posible encender el bot." };
+      .eq("assistant_id", replacedId);
+    if ((stillAssigned.count ?? 0) === 0) {
+      await admin.from("assistants")
+        .update({ active: false, updated_at: new Date().toISOString() })
+        .eq("id", replacedId)
+        .eq("company_id", membership.companyId);
     }
   }
 
@@ -151,7 +166,7 @@ export async function saveCompanyAssistantConfiguration(
     action: active ? "assistant.self_service_configured" : "assistant.self_service_paused",
     resource_type: "assistant",
     resource_id: savedAssistantId,
-    details: { whatsapp_number_id: whatsappNumberId, active },
+    details: { whatsapp_number_ids: whatsappNumberIds, active },
   });
 
   revalidatePath("/settings/assistant");
@@ -159,7 +174,7 @@ export async function saveCompanyAssistantConfiguration(
   revalidatePath(`/clients/${membership.companyId}`);
   return {
     success: active
-      ? "Bot actualizado y encendido."
+      ? `Bot actualizado y encendido en ${whatsappNumberIds.length} ${whatsappNumberIds.length === 1 ? "número" : "números"}.`
       : "Bot actualizado y apagado. Los mensajes seguirán guardándose sin respuesta automática.",
   };
 }
