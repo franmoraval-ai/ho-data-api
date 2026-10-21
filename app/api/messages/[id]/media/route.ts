@@ -29,7 +29,7 @@ function historicMedia(message: { whatsapp_message_id: string | null; message_ty
   };
 }
 
-export async function GET(_request: Request, context: RouteContext<"/api/messages/[id]/media">) {
+export async function GET(request: Request, context: RouteContext<"/api/messages/[id]/media">) {
   const membership = await getCurrentMembership();
   if (!membership) return new Response("Unauthorized", { status: 401 });
   const { id } = await context.params;
@@ -87,10 +87,11 @@ export async function GET(_request: Request, context: RouteContext<"/api/message
   if (!mediaResponse.ok || !mediaResponse.body) return new Response("Media download failed", { status: 502 });
   const contentType = metadata.mime_type ?? message.media_mime_type ?? historic?.mimeType ?? "application/octet-stream";
   const filename = (message.media_filename ?? historic?.filename ?? `whatsapp-${message.id}`).replace(/[\r\n"\\]/g, "_");
+  const download = new URL(request.url).searchParams.get("download") === "1";
   return new Response(mediaResponse.body, {
     headers: {
       "Content-Type": contentType,
-      "Content-Disposition": `inline; filename="${filename}"`,
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${filename}"`,
       "Cache-Control": "private, max-age=300",
       "X-Content-Type-Options": "nosniff",
     },

@@ -22,6 +22,8 @@ test("conversation media proxy authorizes the tenant and keeps Meta tokens serve
   assert.match(route, /Authorization: `Bearer \$\{accessToken\}`/);
   assert.match(route, /findWhatsAppMessage/);
   assert.match(route, /"X-Content-Type-Options": "nosniff"/);
+  assert.match(route, /searchParams\.get\("download"\) === "1"/);
+  assert.match(route, /download \? "attachment" : "inline"/);
   assert.doesNotMatch(route, /NEXT_PUBLIC.*TOKEN/);
 });
 
@@ -36,4 +38,7 @@ test("conversation thread renders images, audio, video and documents", async () 
   assert.match(content, /<video controls/);
   assert.match(content, /type === "document"/);
   assert.match(content, /\/api\/messages\/\$\{encodeURIComponent\(id\)\}\/media/);
+  assert.match(content, /\?download=1/);
+  assert.match(content, /Descargar imagen/);
+  assert.match(content, /aria-label="Descargar documento"/);
 });
