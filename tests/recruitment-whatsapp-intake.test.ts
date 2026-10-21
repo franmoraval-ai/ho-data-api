@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { extractCandidateNameFromMessages } from "../lib/recruitment/candidate-name.ts";
+import {
+  extractCandidateContextFromConversation,
+  extractCandidateNameFromMessages,
+} from "../lib/recruitment/candidate-name.ts";
 import {
   getRecruitmentWhatsAppTransition,
   type RecruitmentWhatsAppSession,
@@ -232,6 +235,42 @@ test("recruitment WhatsApp intake can restart and rejects invalid email", () => 
   });
   assert.equal(restarted.step, "menu");
   assert.deepEqual(restarted.data, {});
+});
+
+test("recruitment reuses name, location and experience from the earlier conversation", () => {
+  const context = extractCandidateContextFromConversation([
+    { direction: "outbound", message_text: "Para empezar, ¿me compartís tu nombre completo?" },
+    { direction: "inbound", message_text: "Elias Alberto Retana Hernandez" },
+    { direction: "outbound", message_text: "¿En qué provincia, cantón o distrito vivís?" },
+    { direction: "inbound", message_text: "Escazu" },
+    { direction: "outbound", message_text: "¿Ya tenés experiencia como oficial de seguridad?" },
+    { direction: "inbound", message_text: "He trabajado en condominios y centros comerciales" },
+  ]);
+  assert.deepEqual(context, {
+    first_name: "Elias Alberto",
+    last_name: "Retana Hernandez",
+    district: "Escazu",
+    experience_summary: "He trabajado en condominios y centros comerciales",
+  });
+
+  const selected = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "1",
+    session: { step: "job_selection", selected_job_id: null, data: context },
+  });
+  assert.equal(selected.step, "identification");
+  assert.match(selected.replyText, /Elias Alberto Retana Hernandez/);
+
+  const requirementAnswer = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Portación no tengo",
+    session: asSession(selected),
+  });
+  assert.equal(requirementAnswer.step, "identification");
+  assert.equal(requirementAnswer.data.first_name, "Elias Alberto");
+  assert.equal(requirementAnswer.data.identification, undefined);
+  assert.match(requirementAnswer.replyText, /requisito/);
+  assert.match(requirementAnswer.replyText, /identificación/);
 });
 
 test("media sent before selecting a vacancy is acknowledged and preserves the intake step", () => {
