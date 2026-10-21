@@ -2344,6 +2344,122 @@ if (!leadResponse.ok) {
     savedLeadId;
 }
 
+if (leadRecord.qualified === true) {
+  const recruitmentContext = [
+    incomingText,
+    leadRecord.need_summary,
+    leadRecord.interest,
+    leadRecord.notes,
+    ...history.map((item) => item.message_text),
+  ].filter((value): value is string => typeof value === "string" && value.trim().length > 0).join(" ");
+  const normalizedRecruitmentContext = recruitmentContext
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  if (/\b(postul|vacante|empleo|puesto|curricul|\bcv\b|oficial de seguridad)\w*/.test(normalizedRecruitmentContext)) {
+    const [sessionLookup, jobsLookup] = await Promise.all([
+      fetch(
+        `${supabaseUrl}/rest/v1/recruitment_whatsapp_sessions?company_id=eq.${encodeURIComponent(companyId)}&conversation_id=eq.${encodeURIComponent(conversationId)}&select=application_id&limit=1`,
+        { headers: supabaseHeaders }
+      ),
+      fetch(
+        `${supabaseUrl}/rest/v1/recruitment_job_openings?company_id=eq.${encodeURIComponent(companyId)}&status=eq.published&select=id,title,location&order=created_at.asc`,
+        { headers: supabaseHeaders }
+      ),
+    ]);
+    const existingSessions = sessionLookup.ok
+      ? await sessionLookup.json() as Array<{ application_id: string | null }>
+      : [];
+    const availableJobs = jobsLookup.ok
+      ? await jobsLookup.json() as Array<{ id: string; title: string; location: string | null }>
+      : [];
+
+    if (!existingSessions[0]?.application_id && availableJobs.length) {
+      const scoredJobs = availableJobs.map((job) => {
+        const title = job.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        const location = (job.location ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        const titleWords = title.split(/\s+/).filter((word) => word.length >= 4 && !["para", "como"].includes(word));
+        const score = titleWords.filter((word) => normalizedRecruitmentContext.includes(word)).length +
+          (location && normalizedRecruitmentContext.includes(location) ? 3 : 0) +
+          (normalizedRecruitmentContext.includes(title) ? 5 : 0);
+        return { job, score };
+      }).sort((left, right) => right.score - left.score);
+      const bestMatch = scoredJobs[0];
+      const tied = scoredJobs[1] && scoredJobs[1].score === bestMatch?.score;
+
+      if (bestMatch && bestMatch.score >= 2 && !tied) {
+        const cleanedName = (leadRecord.contact_person ?? contactName ?? "Candidato de WhatsApp")
+          .replace(/[^\p{L}\p{M}' -]/gu, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const nameParts = cleanedName.split(/\s+/).filter(Boolean);
+        const firstName = nameParts.shift() ?? "Candidato";
+        const lastName = nameParts.join(" ") || null;
+        const applicationResponse = await fetch(
+          `${supabaseUrl}/rest/v1/rpc/create_recruitment_whatsapp_application`,
+          {
+            method: "POST",
+            headers: supabaseHeaders,
+            body: JSON.stringify({
+              target_company_id: companyId,
+              target_contact_id: contactId,
+              target_conversation_id: conversationId,
+              target_job_id: bestMatch.job.id,
+              target_first_name: firstName,
+              target_last_name: lastName,
+              target_identification: null,
+              target_phone: message.from,
+              target_email: null,
+              target_province: null,
+              target_experience_summary: leadRecord.need_summary,
+              target_availability: null,
+            }),
+          }
+        );
+
+        if (applicationResponse.ok) {
+          const applicationId = await applicationResponse.json() as string;
+          await fetch(
+            `${supabaseUrl}/rest/v1/recruitment_whatsapp_sessions?on_conflict=company_id,conversation_id`,
+            {
+              method: "POST",
+              headers: { ...supabaseHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+              body: JSON.stringify({
+                company_id: companyId,
+                conversation_id: conversationId,
+                contact_id: contactId,
+                selected_job_id: bestMatch.job.id,
+                application_id: applicationId,
+                step: "complete",
+                data: {
+                  first_name: firstName,
+                  last_name: lastName,
+                  experience_summary: leadRecord.need_summary,
+                  source: "qualified_conversation",
+                },
+                updated_at: new Date().toISOString(),
+              }),
+            }
+          );
+          console.log("Qualified recruitment conversation converted automatically", {
+            companyId,
+            conversationId,
+            applicationId,
+            jobId: bestMatch.job.id,
+          });
+        } else {
+          console.error("Automatic recruitment conversion failed", {
+            companyId,
+            conversationId,
+            response: await applicationResponse.text(),
+          });
+        }
+      }
+    }
+  }
+}
+
 /*
  * Enviamos alerta cuando:
  * - el lead pide seguimiento humano por primera vez, o
