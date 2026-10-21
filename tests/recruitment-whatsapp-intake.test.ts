@@ -156,11 +156,40 @@ test("recruitment WhatsApp intake captures a complete application one answer at 
     current = getRecruitmentWhatsAppTransition({ jobs, message: answer, session: asSession(current) });
   }
 
-  assert.equal(current.complete, true);
-  assert.equal(current.step, "complete");
+  assert.equal(current.complete, false);
+  assert.equal(current.step, "confirmation");
   assert.equal(current.data.first_name, "Ana");
   assert.equal(current.data.availability, "Inmediata");
+  assert.match(current.replyText, /Confirma tus datos/);
+  assert.match(current.replyText, /Ana Mora Solano/);
+
+  current = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "confirmar",
+    session: asSession(current),
+  });
+
+  assert.equal(current.complete, true);
+  assert.equal(current.step, "complete");
   assert.match(current.replyText, /postulación quedó registrada/);
+});
+
+test("recruitment flow can be cancelled and releases later general questions", () => {
+  const cancelled = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "cancelar",
+    session: { step: "email", selected_job_id: "job-1", data: { first_name: "Luis" } },
+  });
+  assert.equal(cancelled.step, "menu");
+  assert.equal(cancelled.handled, true);
+  assert.match(cancelled.replyText, /cancelado/);
+
+  const released = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "¿Qué servicios ofrecen?",
+    session: { step: "complete", selected_job_id: "job-1", data: {} },
+  });
+  assert.equal(released.handled, false);
 });
 
 test("recruitment WhatsApp intake can restart and rejects invalid email", () => {
