@@ -232,3 +232,44 @@ test("inactive or unconfigured assistants never send automatic replies", async (
   assert.match(route, /reply_sent: false/);
   assert.match(route, /Respuesta automática omitida: asistente inactivo o no configurado/);
 });
+
+
+test("message echoes from the WhatsApp Business app keep outbound context", () => {
+  const events = splitWhatsAppWebhookEvents({
+    object: "whatsapp_business_account",
+    entry: [{
+      changes: [{
+        field: "smb_message_echoes",
+        value: {
+          metadata: { phone_number_id: "business-number-1" },
+          message_echoes: [{
+            from: "business-phone",
+            to: "customer-phone",
+            id: "echo-1",
+            timestamp: "1739321024",
+            type: "text",
+            text: { body: "Respuesta enviada desde WhatsApp" },
+          }],
+        },
+      }],
+    }],
+  });
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.messageId, "echo-1");
+  assert.equal(events[0]?.partitionKey, "contact:business-number-1:customer-phone");
+  const value = (events[0]?.payload.entry as Array<{ changes: Array<{ value: { message_echoes: unknown[] } }> }>)[0]
+    ?.changes[0]?.value;
+  assert.equal(value?.message_echoes.length, 1);
+});
+
+test("webhook stores WhatsApp Business app echoes as outbound and pauses automation", async () => {
+  const route = await readFile("app/api/webhook/route.ts", "utf8");
+
+  assert.match(route, /message_echoes\?: WhatsAppMessageEcho\[\]/);
+  assert.match(route, /processWhatsAppMessageEcho/);
+  assert.match(route, /direction: "outbound"/);
+  assert.match(route, /message_text: extractMessageText\(echo\)/);
+  assert.match(route, /automation_paused: true/);
+  assert.match(route, /message_echo: true/);
+});
