@@ -94,6 +94,17 @@ export async function sendRecruitmentInterviewNotification(args: {
     "Por favor, confirmá tu asistencia respondiendo a este mensaje.",
   ].join("\n");
 
+  const { data: existingMessage } = await admin
+    .from("messages")
+    .select("whatsapp_message_id")
+    .eq("company_id", args.companyId)
+    .eq("conversation_id", candidate.whatsapp_conversation_id)
+    .eq("direction", "outbound")
+    .eq("message_text", replyText)
+    .limit(1)
+    .maybeSingle();
+  if (existingMessage?.whatsapp_message_id) return existingMessage.whatsapp_message_id;
+
   const response = await fetch(
     `https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${channel.phone_number_id}/messages`,
     {
