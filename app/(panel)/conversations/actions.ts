@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { getWhatsAppCaseRequirements, whatsappCaseProcessTypes, type WhatsAppCaseProcessType } from "@/lib/cases/whatsapp-intake";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { decryptMetaAccessToken } from "@/lib/meta/embedded-signup";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -181,6 +182,122 @@ export async function sendConversationReply(
 
   revalidatePath("/conversations");
   return { success: "Respuesta enviada." };
+}
+
+
+
+export async function createCaseFromConversation(formData: FormData): Promise<void> {
+  const conversationId = formData.get("conversation_id");
+  const processType = formData.get("process_type");
+  if (
+    typeof conversationId !== "string" ||
+    typeof processType !== "string" ||
+    !whatsappCaseProcessTypes.includes(processType as WhatsAppCaseProcessType)
+  ) {
+    return;
+  }
+
+  const membership = await getCurrentMembership();
+  if (!membership || !["owner", "admin", "manager", "agent"].includes(membership.role)) return;
+  if (
+    !membership.isInternal &&
+    !(await hasCompanyDashboardModule(membership.companyId, "conversaciones"))
+  ) {
+    return;
+  }
+
+  const admin = createAdminClient();
+  const { data: conversation } = await admin
+    .from("conversations")
+    .select("id, contact_id")
+    .eq("id", conversationId)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!conversation) return;
+
+  const { data: existing } = await admin
+    .from("case_files")
+    .select("id")
+    .eq("company_id", membership.companyId)
+    .eq("conversation_id", conversation.id)
+    .not("status", "in", '("completed","cancelled")')
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (existing?.id) {
+    redirect(`/modules/expedientes/cases/${existing.id}`);
+  }
+
+  const { data: contact } = await admin
+    .from("contacts")
+    .select("name, phone_number")
+    .eq("id", conversation.contact_id)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!contact) return;
+
+  const { data: created, error: creationError } = await admin
+    .from("case_files")
+    .insert({
+      company_id: membership.companyId,
+      contact_id: conversation.contact_id,
+      conversation_id: conversation.id,
+      applicant_name: contact.name?.trim() || contact.phone_number || "Contacto de WhatsApp",
+      applicant_phone: contact.phone_number,
+      process_type: processType,
+      status: "collecting",
+      source: "whatsapp",
+      metadata: {
+        created_manually_from_conversation: true,
+        created_by: membership.userId,
+      },
+    })
+    .select("id")
+    .single();
+  if (creationError || !created?.id) {
+    console.error("Manual case creation failed", {
+      code: creationError?.code,
+      companyId: membership.companyId,
+      conversationId,
+    });
+    return;
+  }
+
+  const requirements = getWhatsAppCaseRequirements(processType as WhatsAppCaseProcessType)
+    .map((requirement, position) => ({
+      company_id: membership.companyId,
+      case_file_id: created.id,
+      requirement_key: requirement.key,
+      label: requirement.label,
+      required: requirement.required,
+      status: "missing",
+      position,
+    }));
+  if (requirements.length) {
+    const { error: requirementsError } = await admin
+      .from("case_requirements")
+      .upsert(requirements, { onConflict: "company_id,case_file_id,requirement_key" });
+    if (requirementsError) {
+      console.error("Manual case requirement seed failed", {
+        code: requirementsError.code,
+        companyId: membership.companyId,
+        caseFileId: created.id,
+      });
+    }
+  }
+
+  await admin.from("audit_events").insert({
+    company_id: membership.companyId,
+    actor_id: membership.userId,
+    action: "case.created_from_conversation",
+    resource_type: "case_file",
+    resource_id: created.id,
+    details: { conversation_id: conversation.id, process_type: processType },
+  });
+
+  revalidatePath("/conversations");
+  revalidatePath("/modules/expedientes");
+  redirect(`/modules/expedientes/cases/${created.id}`);
 }
 
 export async function resumeConversationAutomation(formData: FormData): Promise<void> {
