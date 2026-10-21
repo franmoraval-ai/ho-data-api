@@ -1,11 +1,11 @@
-import { Archive, ArrowLeft, Bot, Building2, FolderPlus, MessageSquareText, Phone, Play, UserRound } from "lucide-react";
+import { Archive, ArrowLeft, Bot, BriefcaseBusiness, Building2, MessageSquareText, Phone, Play, UserRound } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
-import { closeConversation, createCaseFromConversation, resumeConversationAutomation } from "./actions";
+import { closeConversation, resumeConversationAutomation, sendConversationToApplications } from "./actions";
 import { ConversationComposer } from "./conversation-composer";
 import { DeleteConversationButton } from "./delete-conversation-button";
 import { ConversationInbox, type ConversationInboxItem } from "./conversation-inbox";
@@ -48,6 +48,14 @@ export default async function ConversationsPage({ searchParams }: {
     .eq("company_id", membership.companyId)
     .eq("active", true)
     .order("label", { ascending: true, nullsFirst: false });
+  const { data: recruitmentJobs } = await supabase
+    .from("recruitment_job_openings")
+    .select("id, title")
+    .eq("company_id", membership.companyId)
+    .eq("status", "published")
+    .or(`closes_at.is.null,closes_at.gte.${new Date().toISOString()}`)
+    .order("created_at", { ascending: false });
+
   const requestedWhatsAppNumberId = resolvedSearchParams.whatsapp;
   const selectedWhatsAppNumberId = whatsappNumbers?.some((number) => number.id === requestedWhatsAppNumberId)
     ? requestedWhatsAppNumberId ?? null
@@ -115,7 +123,7 @@ export default async function ConversationsPage({ searchParams }: {
     ? contactsById.get(selectedConversation.contact_id)
     : null;
 
-  const [messagesResult, leadResult, caseResult] = selectedConversation
+  const [messagesResult, leadResult] = selectedConversation
     ? await Promise.all([
         supabase
           .from("messages")
@@ -131,19 +139,9 @@ export default async function ConversationsPage({ searchParams }: {
           .eq("conversation_id", selectedConversation.id)
           .limit(1)
           .maybeSingle(),
-        supabase
-          .from("case_files")
-          .select("id")
-          .eq("company_id", membership.companyId)
-          .eq("conversation_id", selectedConversation.id)
-          .not("status", "in", '("completed","cancelled")')
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
       ])
-    : [{ data: [] }, { data: null }, { data: null }];
+    : [{ data: [] }, { data: null }];
   const lead = leadResult.data;
-  const caseFile = caseResult.data;
   const numberQuery = selectedWhatsAppNumberId ? `whatsapp=${encodeURIComponent(selectedWhatsAppNumberId)}` : "";
   const archiveHref = showClosed
     ? `/conversations${numberQuery ? `?${numberQuery}` : ""}`
@@ -203,25 +201,19 @@ export default async function ConversationsPage({ searchParams }: {
                 ) : !showClosed ? (
                   <span className="status-dot active"><Bot aria-hidden="true" size={14} />Bot activo</span>
                 ) : null}
-                {caseFile ? (
-                  <Link className="table-action-button" href={`/modules/expedientes/cases/${caseFile.id}`}>
-                    <FolderPlus aria-hidden="true" size={15} />Ver expediente
-                  </Link>
-                ) : (
-                  <form action={createCaseFromConversation} className="conversation-case-form">
+                {(recruitmentJobs ?? []).length ? (
+                  <form action={sendConversationToApplications} className="conversation-case-form">
                     <input name="conversation_id" type="hidden" value={selectedConversation.id} />
-                    <select aria-label="Tipo de expediente" defaultValue="otro" name="process_type">
-                      <option value="inscripcion_agente_seguridad">Inscripción de agente</option>
-                      <option value="renovacion_agente_seguridad">Renovación de agente</option>
-                      <option value="exclusion_agente_seguridad">Exclusión de agente</option>
-                      <option value="seguimiento_tramite">Seguimiento de trámite</option>
-                      <option value="otro">Otro / revisión humana</option>
+                    <select aria-label="Vacante para la postulación" name="job_id" required>
+                      {(recruitmentJobs ?? []).map((job) => (
+                        <option key={job.id} value={job.id}>{job.title}</option>
+                      ))}
                     </select>
                     <button className="table-action-button" type="submit">
-                      <FolderPlus aria-hidden="true" size={15} />Crear expediente
+                      <BriefcaseBusiness aria-hidden="true" size={15} />Enviar a postulaciones
                     </button>
                   </form>
-                )}
+                ) : null}
                 {showClosed ? <DeleteConversationButton conversationId={selectedConversation.id} /> : <form action={closeConversation}><input name="conversation_id" type="hidden" value={selectedConversation.id} /><button className="table-action-button" type="submit"><Archive aria-hidden="true" size={15} />Cerrar conversación</button></form>}
               </div>
             </header>
