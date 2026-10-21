@@ -172,6 +172,15 @@ export function getRecruitmentWhatsAppTransition({
     if (parsedName.lastName) {
       data.last_name = parsedName.lastName;
       if (parsedName.location) data.district = parsedName.location;
+      if (parsedName.identification) {
+        data.identification = parsedName.identification;
+        return transition(
+          `¡Mucho gusto, ${parsedName.firstName}! 😊 Ya guardé tu nombre completo y tu identificación${parsedName.location ? `, además de que vivís en ${parsedName.location}` : ""}. ¿Cuál es tu correo electrónico? Si preferís no indicarlo, podés responder *omitir*.`,
+          "email",
+          current.selected_job_id,
+          data
+        );
+      }
       return transition(
         `¡Mucho gusto, ${parsedName.firstName}! 😊 Ya guardé tu nombre completo${parsedName.location ? ` y que vivís en ${parsedName.location}` : ""}. Ahora compartime tu número de identificación.`,
         "identification",
@@ -375,21 +384,31 @@ function significantWords(value: string) {
 
 function parseNameAnswer(value: string) {
   const locationMatch = value.match(/(?:^|\n|,)\s*(?:vivo|resido|soy)\s+en\s+([^\n,]+)/i);
+  const identificationMatch = value.match(/(?:\bced(?:ula)?\b\s*[:.#-]?\s*)?((?:\d[\s-]?){9,15})\b/i);
+  const identification = identificationMatch?.[1]?.replace(/\s+/g, "") ?? null;
   const withoutLocation = value
     .replace(/(?:^|\n|,)\s*(?:vivo|resido|soy)\s+en\s+[^\n,]+/i, " ")
+    .replace(/\bced(?:ula)?\b\s*[:.#-]?\s*(?=(?:\d[\s-]?){9,15}\b)/i, " ")
+    .replace(/(?:\d[\s-]?){9,15}\b/, " ")
     .replace(/\s+/g, " ")
     .trim();
 
   if (!isPersonName(withoutLocation)) return null;
   const words = withoutLocation.split(/\s+/);
   if (words.length === 1) {
-    return { firstName: words[0], lastName: null, location: locationMatch?.[1]?.trim() ?? null };
+    return {
+      firstName: words[0],
+      lastName: null,
+      location: locationMatch?.[1]?.trim() ?? null,
+      identification,
+    };
   }
   const surnameStart = words.length >= 3 ? words.length - 2 : 1;
   return {
     firstName: words.slice(0, surnameStart).join(" "),
     lastName: words.slice(surnameStart).join(" "),
     location: locationMatch?.[1]?.trim() ?? null,
+    identification,
   };
 }
 
