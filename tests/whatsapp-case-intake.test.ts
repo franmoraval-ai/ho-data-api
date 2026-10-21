@@ -41,7 +41,7 @@ test("the private security prompt prevents impersonation and unsafe collection",
   assert.match(privateSecurityAssistantPrompt, /escribe cancelar/);
   assert.match(privateSecurityAssistantPrompt, /https:\/\/www\.controlpas\.go\.cr/);
   assert.match(simpleAgentIntakeMessage, /nombre completo/);
-  assert.match(simpleAgentIntakeMessage, /una pregunta a la vez/);
+  assert.match(simpleAgentIntakeMessage, /paso a paso/);
   assert.doesNotMatch(simpleAgentIntakeMessage, /4\. \*CON ARMA\* o \*SIN ARMA\*/);
   assert.match(simpleAgentIntakeMessage, /autorización final corresponde al Ministerio/);
 });
