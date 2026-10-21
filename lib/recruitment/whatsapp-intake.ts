@@ -139,6 +139,17 @@ export function getRecruitmentWhatsAppTransition({
     );
   }
 
+  const activeJob = jobs.find((job) => job.id === current.selected_job_id) ?? null;
+  const jobQuestionReply = answerJobQuestion(normalized, activeJob);
+  if (jobQuestionReply) {
+    return transition(
+      `${jobQuestionReply}\n\nPara continuar con tu postulación: ${promptForStep(current.step, current.data)}`,
+      current.step,
+      current.selected_job_id,
+      current.data
+    );
+  }
+
   const changedJob = findJob(jobs, normalized);
   if (
     changedJob &&
@@ -336,6 +347,38 @@ function selectedJobMessage(job: RecruitmentWhatsAppJob) {
     "Vamos paso a paso. Para comenzar, ¿cuál es tu nombre?",
   ];
   return sections.filter(Boolean).join("\n\n");
+}
+
+function answerJobQuestion(value: string, job: RecruitmentWhatsAppJob | null) {
+  if (!job) return null;
+
+  if (/\b(salario|sueldo|paga|pagan|remuneracion|cuanto pagan|cuanto seria)\b/.test(value)) {
+    return "El salario no está indicado en la publicación. RR.HH. te confirmará el monto y las condiciones antes de avanzar.";
+  }
+  if (/\b(horario|jornada|turno|turnos)\b/.test(value)) {
+    const schedule = [job.employment_type ? employmentTypeLabel(job.employment_type) : null, job.description]
+      .filter(Boolean)
+      .join(". ");
+    return schedule
+      ? `La información publicada sobre el horario es: ${truncateDetail(schedule, 700)}`
+      : "El horario no está indicado en la publicación; RR.HH. te lo confirmará.";
+  }
+  if (/\b(requisito|requisitos|necesito|documentos|documentacion)\b/.test(value) && /\?|cual|cuales|que /i.test(value)) {
+    return job.requirements
+      ? `Estos son los requisitos publicados:\n${truncateDetail(job.requirements, 900)}`
+      : "Los requisitos detallados serán confirmados por RR.HH.";
+  }
+  if (/\b(donde|ubicacion|lugar|zona)\b/.test(value)) {
+    return job.location
+      ? `La vacante está ubicada en *${job.location}*.`
+      : "La ubicación será confirmada por RR.HH.";
+  }
+  if (/\b(funciones|responsabilidades|que se hace|de que trata)\b/.test(value)) {
+    return job.description
+      ? `Estas son las funciones publicadas:\n${truncateDetail(job.description, 900)}`
+      : "El detalle de funciones será confirmado por RR.HH.";
+  }
+  return null;
 }
 
 function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
