@@ -5,6 +5,7 @@ import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageRecruitment } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
 import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
@@ -177,6 +178,18 @@ export async function changeApplicationStage(
         target_application_id: applicationId,
       });
       documentsQueued = !enqueueError;
+      if (documentsQueued) {
+        try {
+          const delivery = await processRecruitmentDocumentRequests(1);
+          documentsQueued = delivery.processed > 0 || delivery.claimed === 0;
+        } catch (deliveryError) {
+          console.error("Immediate recruitment document request failed", {
+            companyId: membership.companyId,
+            applicationId,
+            message: deliveryError instanceof Error ? deliveryError.message : "unknown",
+          });
+        }
+      }
     }
   }
   revalidatePath(recruitmentPath);
