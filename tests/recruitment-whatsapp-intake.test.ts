@@ -37,6 +37,14 @@ test("recruitment WhatsApp intake starts only when the message has employment in
   assert.equal(vacancies.handled, true);
   assert.equal(vacancies.step, "job_selection");
 
+  const localPhrase = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Busco brete",
+    session: null,
+  });
+  assert.equal(localPhrase.handled, true);
+  assert.equal(localPhrase.step, "job_selection");
+
   const selected = getRecruitmentWhatsAppTransition({
     jobs,
     message: "1",
