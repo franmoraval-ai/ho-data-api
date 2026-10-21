@@ -2455,7 +2455,7 @@ if (leadRecord.qualified === true) {
                 contact_id: contactId,
                 selected_job_id: bestMatch.job.id,
                 application_id: applicationId,
-                step: "complete",
+                step: lastName ? "identification" : "last_name",
                 data: {
                   first_name: firstName,
                   last_name: lastName,
