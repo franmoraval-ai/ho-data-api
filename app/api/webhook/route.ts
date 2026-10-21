@@ -1746,6 +1746,46 @@ if (!conversationId) {
       );
     }
 
+    if (!incomingText && ["audio", "video", "sticker"].includes(message.type ?? "")) {
+      const mediaLabel = message.type === "audio"
+        ? "audio"
+        : message.type === "video"
+          ? "video"
+          : "sticker";
+      const replySent = await sendWebhookTextReply({
+        accessToken: whatsappToken,
+        apiVersion,
+        companyId,
+        contactId,
+        contactName,
+        conversationId,
+        eventKey: context.eventKey,
+        existingMessageId: context.replyMessageId,
+        headers: supabaseHeaders,
+        incomingPhoneNumberId,
+        rawPayload: body,
+        recipientPhone: message.from,
+        replyText: `Recibimos tu ${mediaLabel}. Para que el asistente pueda ayudarte correctamente, escribí tu consulta en un mensaje de texto.`,
+        supabaseUrl,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: replySent, flow: "unsupported_media_guidance" },
+        { status: 200 }
+      );
+    }
+
+    if (!incomingText) {
+      console.log("Respuesta automática omitida para interacción sin texto", {
+        companyId,
+        conversationId,
+        messageType: message.type,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: false, flow: "non_text_interaction" },
+        { status: 200 }
+      );
+    }
+
     const caseFile = await ensureWhatsAppCase({
       applicantName: contactName,
       applicantPhone: message.from,
