@@ -186,9 +186,33 @@ export async function changeApplicationStage(
   if (!applicationId || !stageId) return { error: "Postulación o etapa inválida." };
 
   const supabase = await createClient();
-  const { data: applicationBefore } = await supabase.from("recruitment_job_applications")
-    .select("document_request_sent_at, stage_id")
-    .eq("id", applicationId).eq("company_id", membership.companyId).maybeSingle();
+  const [{ data: applicationBefore }, { data: stage }] = await Promise.all([
+    supabase.from("recruitment_job_applications")
+      .select("document_request_sent_at, stage_id")
+      .eq("id", applicationId).eq("company_id", membership.companyId).maybeSingle(),
+    supabase.from("recruitment_stage_definitions")
+      .select("stage_key").eq("id", stageId).eq("company_id", membership.companyId).maybeSingle(),
+  ]);
+  if (!applicationBefore || !stage) return { error: "Postulación o etapa inválida." };
+
+  let scheduledInterview: { scheduled_at: string; duration_minutes: number; location: string | null } | null = null;
+  if (stage.stage_key === "interview_scheduled") {
+    const { data } = await supabase
+      .from("recruitment_interviews")
+      .select("scheduled_at, duration_minutes, location")
+      .eq("application_id", applicationId)
+      .eq("company_id", membership.companyId)
+      .eq("status", "scheduled")
+      .gte("scheduled_at", new Date().toISOString())
+      .order("scheduled_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (!data) {
+      return { error: "Primero programa una cita futura con fecha y hora; después podrás cambiar a Entrevista programada." };
+    }
+    scheduledInterview = data;
+  }
+
   const { error } = await supabase.rpc("change_recruitment_application_stage", {
     target_company_id: membership.companyId,
     target_application_id: applicationId,
@@ -197,8 +221,6 @@ export async function changeApplicationStage(
     target_hire_date: optionalText(formData, "hire_date"),
   });
   if (error) return { error: "No se pudo cambiar la etapa." };
-  const { data: stage } = await supabase.from("recruitment_stage_definitions")
-    .select("stage_key").eq("id", stageId).eq("company_id", membership.companyId).maybeSingle();
   let documentsQueued = false;
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
     const { error: requirementError } = await supabase.rpc(
@@ -227,25 +249,14 @@ export async function changeApplicationStage(
     }
   }
   let interviewNotified = false;
-  if (stage?.stage_key === "interview_scheduled" && applicationBefore?.stage_id !== stageId) {
-    const { data: interview } = await supabase
-      .from("recruitment_interviews")
-      .select("scheduled_at, duration_minutes, location")
-      .eq("application_id", applicationId)
-      .eq("company_id", membership.companyId)
-      .order("scheduled_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (!interview) {
-      return { error: "Etapa actualizada, pero no existe una cita con fecha y hora. Programa la entrevista para poder notificar al postulante." };
-    }
+  if (stage.stage_key === "interview_scheduled" && applicationBefore.stage_id !== stageId && scheduledInterview) {
     try {
       await sendRecruitmentInterviewNotification({
         applicationId,
         companyId: membership.companyId,
-        durationMinutes: interview.duration_minutes,
-        location: interview.location,
-        scheduledAt: interview.scheduled_at,
+        durationMinutes: scheduledInterview.duration_minutes,
+        location: scheduledInterview.location,
+        scheduledAt: scheduledInterview.scheduled_at,
       });
       interviewNotified = true;
     } catch (notificationError) {
@@ -281,22 +292,32 @@ export async function scheduleRecruitmentInterview(
   const scheduledAt = requiredText(formData, "scheduled_at");
   if (!applicationId || !scheduledAt) return { error: "Postulación y fecha son obligatorias." };
 
-  const scheduledDate = new Date(scheduledAt);
-  if (Number.isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
+  const scheduledDate = parseCostaRicaLocalDateTime(scheduledAt);
+  if (!scheduledDate || scheduledDate <= new Date()) {
     return { error: "La fecha y hora de la cita deben ser futuras." };
   }
   const durationMinutes = Number(requiredText(formData, "duration_minutes") ?? 30);
   const location = optionalText(formData, "location");
   const supabase = await createClient();
-  const { error } = await supabase.from("recruitment_interviews").insert({
-    company_id: membership.companyId,
-    application_id: applicationId,
-    scheduled_at: scheduledDate.toISOString(),
-    duration_minutes: durationMinutes,
-    location,
-    interviewer_id: membership.userId,
-  });
-  if (error) return { error: "No se pudo programar la entrevista." };
+  const { data: existingInterview } = await supabase
+    .from("recruitment_interviews")
+    .select("id")
+    .eq("company_id", membership.companyId)
+    .eq("application_id", applicationId)
+    .eq("scheduled_at", scheduledDate.toISOString())
+    .eq("status", "scheduled")
+    .maybeSingle();
+  if (!existingInterview) {
+    const { error } = await supabase.from("recruitment_interviews").insert({
+      company_id: membership.companyId,
+      application_id: applicationId,
+      scheduled_at: scheduledDate.toISOString(),
+      duration_minutes: durationMinutes,
+      location,
+      interviewer_id: membership.userId,
+    });
+    if (error) return { error: "No se pudo programar la entrevista." };
+  }
 
   const { data: scheduledStage } = await supabase
     .from("recruitment_stage_definitions")
@@ -386,6 +407,12 @@ export async function createRecruitmentStage(
   if (error) return { error: "No se pudo crear la etapa; revisa que el nombre sea único." };
   revalidatePath(recruitmentPath);
   return { success: "Etapa creada." };
+}
+
+function parseCostaRicaLocalDateTime(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}:00-06:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function forbidden(): RecruitmentActionState {
