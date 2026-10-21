@@ -42,9 +42,9 @@ export function BotConfigurator({
   numbers,
   saveAction,
 }: BotConfiguratorProps) {
-  const defaultId = numbers.find((number) => number.assistantId)?.assistantId
-    ?? assistants[0]?.id
-    ?? newBotId;
+  const defaultId = numbers.find((number) => Boolean(number.assistantId))?.assistantId
+    || assistants[0]?.id
+    || newBotId;
   const [selectedId, setSelectedId] = useState(defaultId);
   const [state, action, pending] = useActionState(saveAction, initialState);
   const assistant = assistants.find((candidate) => candidate.id === selectedId) ?? null;
