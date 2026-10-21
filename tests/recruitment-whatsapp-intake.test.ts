@@ -255,6 +255,28 @@ test("recruitment intake preserves context when candidates send rich or out-of-o
   assert.match(invalidId.replyText, /número de identificación/);
 });
 
+test("vacancy questions are answered without consuming the pending candidate field", () => {
+  const salary = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "¿Cuál sería el salario?",
+    session: { step: "first_name", selected_job_id: "job-1", data: {} },
+  });
+
+  assert.equal(salary.step, "first_name");
+  assert.equal(salary.data.first_name, undefined);
+  assert.match(salary.replyText, /salario no está indicado/);
+  assert.match(salary.replyText, /nombre completo/);
+
+  const location = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "¿Dónde queda el puesto?",
+    session: { step: "identification", selected_job_id: "job-1", data: { first_name: "Diego", last_name: "Núñez Martínez" } },
+  });
+  assert.equal(location.step, "identification");
+  assert.match(location.replyText, /San José/);
+  assert.match(location.replyText, /número de identificación/);
+});
+
 test("a full name and identification in one reply skip repeated questions", () => {
   const result = getRecruitmentWhatsAppTransition({
     jobs,
