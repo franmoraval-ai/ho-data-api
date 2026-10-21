@@ -42,6 +42,7 @@ type WhatsAppMessage = {
   audio?: { id?: string; mime_type?: string };
   video?: { id?: string; caption?: string; mime_type?: string };
   sticker?: { id?: string; mime_type?: string };
+  system?: { body?: string; type?: string };
 };
 
 type WhatsAppMessageEcho = WhatsAppMessage & {
@@ -168,6 +169,9 @@ function extractMessageText(message: WhatsAppMessage) {
 
     case "document":
       return message.document?.caption ?? null;
+
+    case "system":
+      return message.system?.body ?? null;
 
     default:
       return null;
@@ -1619,6 +1623,18 @@ if (!conversationId) {
           received: true,
           duplicate: true,
         },
+        { status: 200 }
+      );
+    }
+
+    if (message.type === "system") {
+      console.log("Aviso interno de WhatsApp guardado sin respuesta automática", {
+        companyId,
+        conversationId,
+        systemType: message.system?.type,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: false, flow: "whatsapp_system" },
         { status: 200 }
       );
     }
