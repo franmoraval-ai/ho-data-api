@@ -56,7 +56,7 @@ export function ConversationInbox({
       </label>
       {!closed ? <div className="conversation-attention-filters" role="group" aria-label="Filtrar conversaciones pendientes">
         <button aria-pressed={attentionFilter === "all"} onClick={() => setAttentionFilter("all")} type="button">Todas</button>
-        <button aria-pressed={attentionFilter === "unanswered"} onClick={() => setAttentionFilter("unanswered")} type="button">Sin respuesta <span>{conversations.filter((item) => item.attention !== "clear").length}</span></button>
+        <button aria-pressed={attentionFilter === "unanswered"} onClick={() => setAttentionFilter("unanswered")} type="button">Nuevas <span>{conversations.filter((item) => item.attention !== "clear").length}</span></button>
         <button aria-pressed={attentionFilter === "overdue"} onClick={() => setAttentionFilter("overdue")} type="button">Rezagadas <span>{conversations.filter((item) => item.attention === "overdue").length}</span></button>
       </div> : null}
       <div>
@@ -65,7 +65,7 @@ export function ConversationInbox({
           return (
             <Link aria-current={active ? "page" : undefined} className={`inbox-item attention-${conversation.attention}${active ? " active" : ""}`} href={conversationHref(conversation.id, closed, whatsappNumberId)} key={conversation.id}>
               <span className="contact-avatar">{(conversation.contactName ?? conversation.phoneNumber ?? "C").charAt(0).toUpperCase()}</span>
-              <span><strong>{conversation.contactName ?? "Contacto sin nombre"}</strong><small>{conversation.topic ?? "Conversación sin tema"}</small>{conversation.attention !== "clear" ? <em className={`conversation-attention-badge ${conversation.attention}`}>{conversation.attention === "overdue" ? `Rezagada · ${formatWait(conversation.waitMinutes)}` : "Sin respuesta"}</em> : null}</span>
+              <span><strong>{conversation.contactName ?? "Contacto sin nombre"}</strong><small>{conversation.topic ?? "Conversación sin tema"}</small>{conversation.attention !== "clear" ? <em className={`conversation-attention-badge ${conversation.attention}`}>{conversation.attention === "overdue" ? `Rezagada · ${formatWait(conversation.waitMinutes)}` : "Nuevo"}</em> : null}</span>
               <time dateTime={conversation.activityAt}>{formatShortDate(conversation.activityAt)}</time>
             </Link>
           );
