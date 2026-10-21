@@ -4465,3 +4465,76 @@ input:focus-visible {
   color: var(--muted);
   cursor: pointer;
 }
+
+
+.bot-assistant-picker {
+  display: grid;
+  gap: 6px;
+  max-width: 460px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.bot-assistant-picker select {
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.bot-number-selector {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+}
+
+.bot-number-selector legend {
+  padding: 0 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bot-number-selector > p {
+  grid-column: 1 / -1;
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.bot-number-selector > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #e2e9e5;
+  border-radius: 7px;
+  background: #fafcfb;
+  padding: 9px;
+  cursor: pointer;
+}
+
+.bot-number-selector input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
+}
+
+.bot-number-selector strong,
+.bot-number-selector small {
+  display: block;
+}
+
+.bot-number-selector small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 9px;
+}
