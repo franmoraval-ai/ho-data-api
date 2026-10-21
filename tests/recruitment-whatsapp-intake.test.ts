@@ -255,6 +255,21 @@ test("recruitment intake preserves context when candidates send rich or out-of-o
   assert.match(invalidId.replyText, /número de identificación/);
 });
 
+test("a full name and identification in one reply skip repeated questions", () => {
+  const result = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Diego Núñez Martínez CED 701490645",
+    session: { step: "first_name", selected_job_id: "job-1", data: {} },
+  });
+
+  assert.equal(result.step, "email");
+  assert.equal(result.data.first_name, "Diego");
+  assert.equal(result.data.last_name, "Núñez Martínez");
+  assert.equal(result.data.identification, "701490645");
+  assert.match(result.replyText, /guardé tu nombre completo y tu identificación/);
+  assert.match(result.replyText, /correo electrónico/);
+});
+
 test("a vacancy response during personal data capture changes the job instead of becoming a name", () => {
   const changed = getRecruitmentWhatsAppTransition({
     jobs,
