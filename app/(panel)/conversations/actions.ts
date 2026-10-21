@@ -415,12 +415,13 @@ export async function sendConversationToApplications(formData: FormData): Promis
       const usedMessageIds = new Set<string>();
       const documentsToImport = requirements.flatMap((requirement) => {
         const message = availableMessages.find((candidateMessage) => {
-          if (usedMessageIds.has(candidateMessage.whatsapp_message_id)) return false;
+          const messageId = candidateMessage.whatsapp_message_id;
+          if (!messageId || usedMessageIds.has(messageId)) return false;
           return classifyRecruitmentDocument(
             [candidateMessage.media_filename, candidateMessage.message_text].filter(Boolean).join(" ")
           ) === requirement.document_kind;
         });
-        if (!message) return [];
+        if (!message?.whatsapp_message_id) return [];
         usedMessageIds.add(message.whatsapp_message_id);
         return [{ requirement, message }];
       });
