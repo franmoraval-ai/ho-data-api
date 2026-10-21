@@ -247,3 +247,15 @@ test("bot configuration assigns automation only to the selected WhatsApp number"
     assert.doesNotMatch(actions, /eq\\("assistant_id", savedAssistantId\\)/);
   }
 });
+
+
+test("bot configurator shows active and inactive status for every WhatsApp number", async () => {
+  const configurator = await readFile("components/bot-configurator.tsx", "utf8");
+
+  assert.match(configurator, /activeNumberId/);
+  assert.match(configurator, /Estado del bot por número/);
+  assert.match(configurator, /Bot activo en/);
+  assert.match(configurator, /Bot activo/);
+  assert.match(configurator, /Bot inactivo/);
+  assert.match(configurator, /numbers\.map/);
+});
