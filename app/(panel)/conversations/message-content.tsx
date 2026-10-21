@@ -37,6 +37,12 @@ export function MessageContent({ id, text, type }: { id: string; text: string | 
 }
 
 function labelFor(type: string | null) {
-  const labels: Record<string, string> = { location: "Ubicación recibida", contacts: "Contacto recibido" };
-  return labels[type ?? ""] ?? "Mensaje no compatible";
+  const labels: Record<string, string> = {
+    location: "Ubicación recibida",
+    contacts: "Contacto recibido",
+    reaction: "Reacción recibida",
+    button: "Respuesta de botón recibida",
+    interactive: "Respuesta interactiva recibida",
+  };
+  return labels[type ?? ""] ?? (type ? `Mensaje de WhatsApp recibido (${type})` : "Mensaje de WhatsApp recibido");
 }
