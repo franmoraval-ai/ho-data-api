@@ -29,12 +29,6 @@ export default async function AssistantSettingsPage() {
       .eq("active", true),
   ]);
 
-  const configuredAssistantId = numbers.data?.find(
-    (number) => number.assistant_id
-  )?.assistant_id;
-  const assistant = assistants.data?.find(
-    (candidate) => candidate.id === configuredAssistantId
-  ) ?? assistants.data?.[0] ?? null;
   const conversationNumbers = (numbers.data ?? []).map((number) => ({
     id: number.id,
     label: number.label,
@@ -74,7 +68,7 @@ export default async function AssistantSettingsPage() {
       </section>
 
       <BotConfigurator
-        assistant={assistant ? {
+        assistants={(assistants.data ?? []).map((assistant) => ({
           id: assistant.id,
           name: assistant.name,
           area: assistant.area,
@@ -82,7 +76,7 @@ export default async function AssistantSettingsPage() {
           welcomeMessage: assistant.welcome_message,
           fallbackMessage: assistant.fallback_message,
           active: assistant.active,
-        } : null}
+        }))}
         companyId={membership.companyId}
         numbers={conversationNumbers}
         saveAction={saveCompanyAssistantConfiguration}
