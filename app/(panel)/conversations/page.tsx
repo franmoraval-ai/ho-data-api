@@ -50,7 +50,7 @@ export default async function ConversationsPage({ searchParams }: {
     .order("label", { ascending: true, nullsFirst: false });
   const requestedWhatsAppNumberId = resolvedSearchParams.whatsapp;
   const selectedWhatsAppNumberId = whatsappNumbers?.some((number) => number.id === requestedWhatsAppNumberId)
-    ? requestedWhatsAppNumberId
+    ? requestedWhatsAppNumberId ?? null
     : null;
 
   let conversationsQuery = supabase
