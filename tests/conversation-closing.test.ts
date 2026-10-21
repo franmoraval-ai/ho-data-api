@@ -66,7 +66,8 @@ test("conversation inbox is searchable without losing active or closed navigatio
   assert.match(page, /selectedId=\{selectedConversation\.id\}/);
   assert.match(page, /from\("whatsapp_numbers"\)/);
   assert.match(page, /name="whatsapp"/);
-  assert.match(page, /Todos los números/);
+  assert.match(page, /configuredWhatsAppNumberId/);
+  assert.doesNotMatch(page, /Todos los números/);
   assert.match(page, /\.eq\("whatsapp_number_id", selectedWhatsAppNumberId\)/);
   assert.match(page, /whatsappNumberId=\{selectedWhatsAppNumberId\}/);
 });
@@ -84,8 +85,8 @@ test("active conversations identify unanswered and overdue messages", async () =
   assert.match(migration, /extract\(epoch from \(current_timestamp - message\.created_at\)\)/);
   assert.match(page, /last_direction === "inbound"/);
   assert.match(page, /waitMinutes >= 30/);
-  assert.match(page, /overdue: 0, unanswered: 1, clear: 2/);
-  assert.match(inbox, /Sin respuesta/);
+  assert.match(page, /new Date\(second\.activityAt\)\.getTime\(\) - new Date\(first\.activityAt\)\.getTime\(\)/);
+  assert.match(inbox, />Nuevas <span>/);
   assert.match(inbox, /Rezagadas/);
   assert.match(inbox, /conversation-attention-badge/);
 });
@@ -157,4 +158,20 @@ test("new inbound conversations show WhatsApp-style notification badges", async 
   assert.match(sidebar, /conversaciones nuevas/);
   assert.match(inbox, />Nuevas <span>/);
   assert.match(inbox, /: "Nuevo"/);
+});
+
+
+test("conversation view defaults to the configured bot number and newest activity first", async () => {
+  const [page, layout] = await Promise.all([
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+    readFile("app/(panel)/layout.tsx", "utf8"),
+  ]);
+
+  assert.match(page, /\.select\("id, label, phone_number_id, assistant_id"\)/);
+  assert.match(page, /find\(\(number\) => number\.assistant_id\)/);
+  assert.match(page, /selectedWhatsAppNumberId =/);
+  assert.match(page, /new Date\(second\.activityAt\)/);
+  assert.match(page, /Cambiar número/);
+  assert.match(layout, /not\("assistant_id", "is", null\)/);
+  assert.match(layout, /\.eq\("whatsapp_number_id", configuredWhatsAppNumber\.id\)/);
 });
