@@ -282,20 +282,20 @@ test("bot toggle neutralizes the legacy default-assistant trigger before changin
 });
 
 
-test("a conversation can be converted manually into one non-duplicate case", async () => {
+test("a conversation can be sent manually to recruitment applications", async () => {
   const [page, actions] = await Promise.all([
     readFile("app/(panel)/conversations/page.tsx", "utf8"),
     readFile("app/(panel)/conversations/actions.ts", "utf8"),
   ]);
 
-  assert.match(page, /createCaseFromConversation/);
-  assert.match(page, /Crear expediente/);
-  assert.match(page, /Ver expediente/);
-  assert.match(page, /Tipo de expediente/);
-  assert.match(actions, /export async function createCaseFromConversation/);
-  assert.match(actions, /eq\("conversation_id", conversation\.id\)/);
-  assert.match(actions, /if \(existing\?\.id\)/);
-  assert.match(actions, /created_manually_from_conversation: true/);
-  assert.match(actions, /getWhatsAppCaseRequirements/);
-  assert.match(actions, /case\.created_from_conversation/);
+  assert.match(page, /sendConversationToApplications/);
+  assert.match(page, /Enviar a postulaciones/);
+  assert.match(page, /Vacante para la postulación/);
+  assert.match(page, /recruitment_job_openings/);
+  assert.match(actions, /export async function sendConversationToApplications/);
+  assert.match(actions, /create_recruitment_whatsapp_application/);
+  assert.match(actions, /target_conversation_id: conversation\.id/);
+  assert.match(actions, /recruitment\.application_created_from_conversation/);
+  assert.match(actions, /redirect\("\/modules\/recruitment"\)/);
+  assert.doesNotMatch(page, /Crear expediente/);
 });
