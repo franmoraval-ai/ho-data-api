@@ -218,6 +218,55 @@ test("recruitment WhatsApp intake can restart and rejects invalid email", () => 
   assert.deepEqual(restarted.data, {});
 });
 
+test("recruitment intake preserves context when candidates send rich or out-of-order answers", () => {
+  const both = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Ambas",
+    session: { step: "job_selection", selected_job_id: null, data: {} },
+  });
+  assert.equal(both.step, "job_selection");
+  assert.match(both.replyText, /una vacante a la vez/);
+
+  const namedJob = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Oficial de seguridad en San José",
+    session: asSession(both),
+  });
+  assert.equal(namedJob.selectedJobId, "job-1");
+  assert.equal(namedJob.step, "first_name");
+
+  const fullName = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Grace Mabelly Anchía Solís\nVivo en Tres Ríos",
+    session: asSession(namedJob),
+  });
+  assert.equal(fullName.step, "identification");
+  assert.equal(fullName.data.first_name, "Grace Mabelly");
+  assert.equal(fullName.data.last_name, "Anchía Solís");
+  assert.equal(fullName.data.district, "Tres Ríos");
+
+  const invalidId = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Grace Anchía Solís",
+    session: asSession(fullName),
+  });
+  assert.equal(invalidId.step, "identification");
+  assert.equal(invalidId.data.identification, undefined);
+  assert.match(invalidId.replyText, /número de identificación/);
+});
+
+test("a vacancy response during personal data capture changes the job instead of becoming a name", () => {
+  const changed = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "2. Asistente administrativo - Heredia",
+    session: { step: "first_name", selected_job_id: "job-1", data: {} },
+  });
+  assert.equal(changed.selectedJobId, "job-2");
+  assert.equal(changed.step, "first_name");
+  assert.equal(changed.data.first_name, undefined);
+  assert.match(changed.replyText, /cambié la postulación/);
+});
+
 function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransition>): RecruitmentWhatsAppSession {
   return {
     step: transition.step,
