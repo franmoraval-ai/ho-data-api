@@ -8,10 +8,8 @@ export type RecruitmentWhatsAppStep =
   | "province"
   | "canton"
   | "district"
-  | "preferred_schedule"
   | "transportation"
   | "driver_license"
-  | "weekend_availability"
   | "experience_summary"
   | "availability"
   | "complete";
@@ -63,7 +61,14 @@ export function getRecruitmentWhatsAppTransition({
     return transition("", "menu", null, { ...current.data, route: "general" }, false, false);
   }
 
-  if (!session || isMainMenuCommand(normalized)) {
+  if (!session) {
+    if (!isRecruitmentIntent(normalized)) {
+      return transition("", "menu", null, {}, false, false);
+    }
+    return transition(jobListMessage(jobs), "job_selection", null, {});
+  }
+
+  if (isMainMenuCommand(normalized)) {
     return transition(dynamicMenuMessage(welcomeMessage), "menu", null, {});
   }
 
@@ -147,15 +152,6 @@ export function getRecruitmentWhatsAppTransition({
   }
   if (current.step === "district") {
     data.district = value;
-    return transition(
-      "¿Qué horario preferís? Podés responder *diurno*, *nocturno* o *rotativo*.",
-      "preferred_schedule",
-      current.selected_job_id,
-      data
-    );
-  }
-  if (current.step === "preferred_schedule") {
-    data.preferred_schedule = value;
     return transition("¿Contás con transporte propio o facilidad para trasladarte?", "transportation", current.selected_job_id, data);
   }
   if (current.step === "transportation") {
@@ -164,10 +160,6 @@ export function getRecruitmentWhatsAppTransition({
   }
   if (current.step === "driver_license") {
     data.driver_license = optionalAnswer(value);
-    return transition("¿Tenés disponibilidad para trabajar fines de semana?", "weekend_availability", current.selected_job_id, data);
-  }
-  if (current.step === "weekend_availability") {
-    data.weekend_availability = value;
     return transition("Contame brevemente sobre tu experiencia laboral. Puede ser en seguridad o en otras áreas.", "experience_summary", current.selected_job_id, data);
   }
   if (current.step === "experience_summary") {
@@ -240,6 +232,10 @@ function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
   const option = Number.parseInt(normalized, 10);
   if (Number.isInteger(option) && option >= 1 && option <= jobs.length) return jobs[option - 1];
   return jobs.find((job) => normalize(job.title) === normalized) ?? null;
+}
+
+function isRecruitmentIntent(value: string) {
+  return /\b(vacante|vacantes|trabajo|empleo|puesto|postular|postulacion|aplicar|curriculum|curriculo|cv)\b/.test(value);
 }
 
 function isVacancyOption(value: string) {
