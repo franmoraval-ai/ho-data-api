@@ -382,3 +382,15 @@ test("moving an application to preselection requests documents immediately", asy
   assert.match(processor, /select=phone_number_id,waba_id,company_id/);
   assert.match(processor, /WhatsApp credential unavailable/);
 });
+
+
+test("manual WhatsApp application conversion imports existing conversation documents", async () => {
+  const actions = await readFile("app/(panel)/conversations/actions.ts", "utf8");
+
+  assert.match(actions, /request_recruitment_documents/);
+  assert.match(actions, /\.from\("messages"\)/);
+  assert.match(actions, /\.not\("media_id", "is", null\)/);
+  assert.match(actions, /storeRecruitmentWhatsAppDocument/);
+  assert.match(actions, /imported_documents: importedDocuments/);
+  assert.match(actions, /\.eq\("status", "pending"\)/);
+});
