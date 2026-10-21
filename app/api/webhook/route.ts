@@ -43,6 +43,11 @@ type WhatsAppMessage = {
   sticker?: { id?: string; mime_type?: string };
 };
 
+type WhatsAppMessageEcho = WhatsAppMessage & {
+  to?: string;
+  timestamp?: string;
+};
+
 type WhatsAppStatus = {
   id?: string;
   status?: string;
@@ -60,6 +65,7 @@ type WhatsAppWebhookBody = {
     changes?: Array<{
       value?: {
         messages?: WhatsAppMessage[];
+        message_echoes?: WhatsAppMessageEcho[];
         statuses?: WhatsAppStatus[];
         metadata?: {
           phone_number_id?: string;
@@ -316,6 +322,147 @@ function chooseStage(
   return currentStage;
 }
 
+async function processWhatsAppMessageEcho(options: {
+  body: WhatsAppWebhookBody;
+  echo: WhatsAppMessageEcho;
+  incomingPhoneNumberId: string;
+  supabaseHeaders: Record<string, string>;
+  supabaseUrl: string;
+}) {
+  const { body, echo, incomingPhoneNumberId, supabaseHeaders, supabaseUrl } = options;
+  if (!echo.id || !echo.to) {
+    return Response.json({ received: true, ignored: true, reason: "invalid message echo" }, { status: 200 });
+  }
+
+  const channelResponse = await fetch(
+    `${supabaseUrl}/rest/v1/whatsapp_numbers?phone_number_id=eq.${encodeURIComponent(incomingPhoneNumberId)}&active=eq.true&select=id,company_id,recruitment_company_id&limit=1`,
+    { headers: supabaseHeaders }
+  );
+  if (!channelResponse.ok) {
+    return Response.json({ received: false, error: "WhatsApp number lookup failed" }, { status: 500 });
+  }
+  const channel = (await channelResponse.json())?.[0];
+  if (!channel) {
+    return Response.json({ received: true, ignored: true, reason: "company not found" }, { status: 200 });
+  }
+
+  const companyId = channel.recruitment_company_id ?? channel.company_id;
+  const contactLookup = await fetch(
+    `${supabaseUrl}/rest/v1/contacts?company_id=eq.${encodeURIComponent(companyId)}&phone_number=eq.${encodeURIComponent(echo.to)}&select=id,name&limit=1`,
+    { headers: supabaseHeaders }
+  );
+  if (!contactLookup.ok) {
+    return Response.json({ received: false, error: "Echo contact lookup failed" }, { status: 500 });
+  }
+  let contact = (await contactLookup.json())?.[0];
+
+  if (!contact) {
+    const contactCreate = await fetch(`${supabaseUrl}/rest/v1/contacts`, {
+      method: "POST",
+      headers: { ...supabaseHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({
+        company_id: companyId,
+        phone_number: echo.to,
+        name: null,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (!contactCreate.ok) {
+      return Response.json({ received: false, error: "Echo contact create failed" }, { status: 500 });
+    }
+    contact = (await contactCreate.json())?.[0];
+  }
+  if (!contact?.id) {
+    return Response.json({ received: false, error: "Echo contact ID missing" }, { status: 500 });
+  }
+
+  const echoDate = echo.timestamp ? new Date(Number(echo.timestamp) * 1000) : new Date();
+  const messageAt = Number.isNaN(echoDate.getTime()) ? new Date().toISOString() : echoDate.toISOString();
+  const conversationLookup = await fetch(
+    `${supabaseUrl}/rest/v1/conversations?company_id=eq.${encodeURIComponent(companyId)}&contact_id=eq.${encodeURIComponent(contact.id)}&whatsapp_number_id=eq.${encodeURIComponent(channel.id)}&is_active=eq.true&select=id&order=updated_at.desc&limit=1`,
+    { headers: supabaseHeaders }
+  );
+  if (!conversationLookup.ok) {
+    return Response.json({ received: false, error: "Echo conversation lookup failed" }, { status: 500 });
+  }
+  let conversationId = (await conversationLookup.json())?.[0]?.id ?? null;
+
+  if (!conversationId) {
+    const conversationCreate = await fetch(`${supabaseUrl}/rest/v1/conversations`, {
+      method: "POST",
+      headers: { ...supabaseHeaders, Prefer: "return=representation" },
+      body: JSON.stringify({
+        company_id: companyId,
+        contact_id: contact.id,
+        whatsapp_number_id: channel.id,
+        status: "open",
+        is_active: true,
+        automation_paused: true,
+        automation_paused_at: messageAt,
+        automation_paused_by: null,
+        last_message_at: messageAt,
+        updated_at: messageAt,
+      }),
+    });
+    if (!conversationCreate.ok) {
+      return Response.json({ received: false, error: "Echo conversation create failed" }, { status: 500 });
+    }
+    conversationId = (await conversationCreate.json())?.[0]?.id ?? null;
+  } else {
+    await fetch(
+      `${supabaseUrl}/rest/v1/conversations?id=eq.${encodeURIComponent(conversationId)}&company_id=eq.${encodeURIComponent(companyId)}`,
+      {
+        method: "PATCH",
+        headers: { ...supabaseHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({
+          automation_paused: true,
+          automation_paused_at: messageAt,
+          automation_paused_by: null,
+          last_message_at: messageAt,
+          updated_at: messageAt,
+        }),
+      }
+    );
+  }
+  if (!conversationId) {
+    return Response.json({ received: false, error: "Echo conversation ID missing" }, { status: 500 });
+  }
+
+  const messageResponse = await fetch(
+    `${supabaseUrl}/rest/v1/messages?on_conflict=whatsapp_message_id`,
+    {
+      method: "POST",
+      headers: { ...supabaseHeaders, Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify({
+        company_id: companyId,
+        contact_id: contact.id,
+        conversation_id: conversationId,
+        whatsapp_message_id: echo.id,
+        phone_number: echo.to,
+        contact_name: contact.name ?? null,
+        message_type: echo.type ?? null,
+        message_text: extractMessageText(echo),
+        direction: "outbound",
+        status: "sent",
+        ...extractMessageMedia(echo),
+        raw_payload: body,
+        created_at: messageAt,
+      }),
+    }
+  );
+  if (!messageResponse.ok) {
+    return Response.json({ received: false, error: "Echo message save failed" }, { status: 500 });
+  }
+
+  return Response.json({
+    received: true,
+    saved: true,
+    reply_sent: false,
+    message_echo: true,
+    automation_paused: true,
+  }, { status: 200 });
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
@@ -544,9 +691,10 @@ async function processWebhook(
     const message: WhatsAppMessage | undefined =
       value?.messages?.[0];
 
+    const messageEcho = value?.message_echoes?.[0];
     const statuses = value?.statuses ?? [];
 
-    if ((!message?.id || !message.from) && statuses.length === 0) {
+    if ((!message?.id || !message.from) && !messageEcho?.id && statuses.length === 0) {
       return Response.json(
         {
           received: true,
@@ -613,6 +761,16 @@ async function processWebhook(
         },
         { status: 200 }
       );
+    }
+
+    if (messageEcho) {
+      return processWhatsAppMessageEcho({
+        body,
+        echo: messageEcho,
+        incomingPhoneNumberId,
+        supabaseHeaders,
+        supabaseUrl,
+      });
     }
 
     if (statuses.length > 0) {
