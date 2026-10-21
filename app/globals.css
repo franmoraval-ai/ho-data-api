@@ -4411,3 +4411,57 @@ input:focus-visible {
     justify-content: center;
   }
 }
+
+
+.conversation-attach-button {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.conversation-attach-button:hover {
+  border-color: var(--green);
+  color: var(--green-dark);
+}
+
+.conversation-attach-button input {
+  display: none;
+}
+
+.conversation-attachment-preview {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  border: 1px solid #dce7e1;
+  border-radius: 7px;
+  background: #f4faf6;
+  padding: 7px 9px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.conversation-attachment-preview span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-attachment-preview button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  color: var(--muted);
+  cursor: pointer;
+}
