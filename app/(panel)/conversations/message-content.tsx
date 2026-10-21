@@ -43,6 +43,7 @@ function labelFor(type: string | null) {
     reaction: "Reacción recibida",
     button: "Respuesta de botón recibida",
     interactive: "Respuesta interactiva recibida",
+    system: "Aviso del sistema de WhatsApp",
   };
   return labels[type ?? ""] ?? (type ? `Mensaje de WhatsApp recibido (${type})` : "Mensaje de WhatsApp recibido");
 }
