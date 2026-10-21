@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { extractCandidateNameFromMessages } from "../lib/recruitment/candidate-name.ts";
 import {
   getRecruitmentWhatsAppTransition,
   type RecruitmentWhatsAppSession,
@@ -21,6 +22,21 @@ const jobs = [
   },
   { id: "job-2", title: "Asistente administrativo", department: "Administración", location: "Heredia" },
 ];
+
+test("candidate names stated in conversation override the WhatsApp alias", () => {
+  assert.deepEqual(
+    extractCandidateNameFromMessages([
+      "Buenas",
+      "Estoy interesado en la vacante",
+      "Mi nombre es Joel Antonio Vargas Mora",
+    ]),
+    { firstName: "Joel Antonio", lastName: "Vargas Mora" }
+  );
+  assert.deepEqual(
+    extractCandidateNameFromMessages(["Diego Núñez Martínez CED 701490645"]),
+    { firstName: "Diego", lastName: "Núñez Martínez" }
+  );
+});
 
 test("recruitment WhatsApp intake starts only when the message has employment intent", () => {
   const unrelated = getRecruitmentWhatsAppTransition({ jobs, message: "Hola, necesito una cotización", session: null });
