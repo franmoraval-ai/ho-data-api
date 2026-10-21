@@ -114,10 +114,18 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   if (current.step === "job_selection") {
+    if (isMultipleJobSelection(normalized)) {
+      return transition(
+        `¡Con gusto podés postularte a varias! Para no mezclar tus datos, registremos una vacante a la vez. Elegí primero el número de una:\n\n${jobListMessage(jobs)}`,
+        "job_selection",
+        null,
+        current.data
+      );
+    }
     const selectedJob = findJob(jobs, normalized);
     if (!selectedJob) {
       return transition(
-        `No pude identificar esa vacante.\n\n${jobListMessage(jobs)}`,
+        `No pude identificar esa vacante. Podés responder solo con el número o escribir el puesto y la ubicación.\n\n${jobListMessage(jobs)}`,
         "job_selection",
         null,
         current.data
@@ -131,20 +139,65 @@ export function getRecruitmentWhatsAppTransition({
     );
   }
 
+  const changedJob = findJob(jobs, normalized);
+  if (
+    changedJob &&
+    changedJob.id !== current.selected_job_id &&
+    isExplicitJobSelection(value, changedJob)
+  ) {
+    return transition(
+      `Listo, cambié la postulación a *${changedJob.title}*${changedJob.location ? ` en *${changedJob.location}*` : ""}. Conservé los datos que ya me diste.\n\n${promptForStep(current.step, current.data)}`,
+      current.step,
+      changedJob.id,
+      current.data
+    );
+  }
+
   if (!value && current.step !== "last_name" && current.step !== "email") {
     return transition("Necesito una respuesta para continuar.", current.step, current.selected_job_id, current.data);
   }
 
   const data = { ...current.data };
   if (current.step === "first_name") {
-    data.first_name = value;
-    return transition(`¡Mucho gusto, ${value}! 😊 ¿Cuáles son tus apellidos?`, "last_name", current.selected_job_id, data);
+    const parsedName = parseNameAnswer(value);
+    if (!parsedName) {
+      return transition(
+        "Ese mensaje parece corresponder a una vacante o contiene números. Para evitar mezclar tu expediente, escribime únicamente tu nombre completo.",
+        "first_name",
+        current.selected_job_id,
+        data
+      );
+    }
+    data.first_name = parsedName.firstName;
+    if (parsedName.lastName) {
+      data.last_name = parsedName.lastName;
+      if (parsedName.location) data.district = parsedName.location;
+      return transition(
+        `¡Mucho gusto, ${parsedName.firstName}! 😊 Ya guardé tu nombre completo${parsedName.location ? ` y que vivís en ${parsedName.location}` : ""}. Ahora compartime tu número de identificación.`,
+        "identification",
+        current.selected_job_id,
+        data
+      );
+    }
+    if (parsedName.location) data.district = parsedName.location;
+    return transition(`¡Mucho gusto, ${parsedName.firstName}! 😊 ¿Cuáles son tus apellidos?`, "last_name", current.selected_job_id, data);
   }
   if (current.step === "last_name") {
+    if (!isOptionalAnswer(value) && !isPersonName(value)) {
+      return transition("Para evitar mezclar los datos, escribime únicamente tus apellidos o respondé *omitir*.", "last_name", current.selected_job_id, data);
+    }
     data.last_name = optionalAnswer(value);
     return transition("Perfecto. Para identificar correctamente tu expediente, compartime tu número de identificación.", "identification", current.selected_job_id, data);
   }
   if (current.step === "identification") {
+    if (!isIdentification(value)) {
+      return transition(
+        "Ese dato no parece un número de identificación. Enviame la identificación usando números (puede llevar guiones).",
+        "identification",
+        current.selected_job_id,
+        data
+      );
+    }
     data.identification = value;
     return transition("¿Cuál es tu correo electrónico? Si preferís no indicarlo, podés responder *omitir*.", "email", current.selected_job_id, data);
   }
@@ -277,9 +330,96 @@ function selectedJobMessage(job: RecruitmentWhatsAppJob) {
 }
 
 function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
-  const option = Number.parseInt(normalized, 10);
+  const optionMatch = normalized.match(/^(?:opcion\s*)?(\d+)(?:\b|\s*[-.)])/);
+  const option = optionMatch ? Number.parseInt(optionMatch[1], 10) : Number.NaN;
   if (Number.isInteger(option) && option >= 1 && option <= jobs.length) return jobs[option - 1];
-  return jobs.find((job) => normalize(job.title) === normalized) ?? null;
+
+  const exact = jobs.find((job) => normalize(job.title) === normalized);
+  if (exact) return exact;
+
+  const candidates = jobs
+    .map((job) => {
+      const title = normalize(job.title);
+      const location = normalize(job.location ?? "");
+      const department = normalize(job.department ?? "");
+      let score = normalized.includes(title) ? 4 : 0;
+      if (location && normalized.includes(location)) score += 2;
+      if (department && normalized.includes(department)) score += 1;
+      const titleWords = significantWords(title);
+      score += titleWords.filter((word) => normalized.includes(word)).length;
+      return { job, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  return candidates[0] && candidates[0].score >= 4 &&
+    (!candidates[1] || candidates[0].score > candidates[1].score)
+    ? candidates[0].job
+    : null;
+}
+
+function isMultipleJobSelection(value: string) {
+  return /^(ambas|ambos|las dos|los dos|todas|todos)$/.test(value);
+}
+
+function isExplicitJobSelection(value: string, job: RecruitmentWhatsAppJob) {
+  const normalized = normalize(value);
+  return /^\s*(?:opcion\s*)?\d+\s*[-.)]?/i.test(value) ||
+    normalized.includes(normalize(job.title)) ||
+    Boolean(job.location && normalized.includes(normalize(job.location)));
+}
+
+function significantWords(value: string) {
+  const ignored = new Set(["de", "del", "la", "el", "para", "en", "y"]);
+  return value.split(/\s+/).filter((word) => word.length >= 3 && !ignored.has(word));
+}
+
+function parseNameAnswer(value: string) {
+  const locationMatch = value.match(/(?:^|\n|,)\s*(?:vivo|resido|soy)\s+en\s+([^\n,]+)/i);
+  const withoutLocation = value
+    .replace(/(?:^|\n|,)\s*(?:vivo|resido|soy)\s+en\s+[^\n,]+/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!isPersonName(withoutLocation)) return null;
+  const words = withoutLocation.split(/\s+/);
+  if (words.length === 1) {
+    return { firstName: words[0], lastName: null, location: locationMatch?.[1]?.trim() ?? null };
+  }
+  const surnameStart = words.length >= 3 ? words.length - 2 : 1;
+  return {
+    firstName: words.slice(0, surnameStart).join(" "),
+    lastName: words.slice(surnameStart).join(" "),
+    location: locationMatch?.[1]?.trim() ?? null,
+  };
+}
+
+function isPersonName(value: string) {
+  const normalized = normalize(value);
+  return /^[a-zñ' -]{2,80}$/i.test(normalized) &&
+    !/\b(oficial|seguridad|vacante|puesto|rrhh|recursos humanos|opcion)\b/.test(normalized);
+}
+
+function isIdentification(value: string) {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 9 && digits.length <= 15 && /^[\d\s-]+$/.test(value.trim());
+}
+
+function promptForStep(step: RecruitmentWhatsAppStep, data: Record<string, string | null>) {
+  const prompts: Partial<Record<RecruitmentWhatsAppStep, string>> = {
+    first_name: data.first_name ? "Confirmame nuevamente tu nombre completo." : "¿Cuál es tu nombre completo?",
+    last_name: "¿Cuáles son tus apellidos?",
+    identification: "Compartime tu número de identificación.",
+    email: "¿Cuál es tu correo electrónico? También podés responder *omitir*.",
+    province: "¿En cuál provincia vivís?",
+    canton: "¿En cuál cantón?",
+    district: "¿Cuál es tu distrito?",
+    transportation: "¿Contás con transporte propio o facilidad para trasladarte?",
+    driver_license: "¿Tenés licencia de conducir? Indicame el tipo o respondé *no*.",
+    experience_summary: "Contame brevemente sobre tu experiencia laboral.",
+    availability: "¿Cuál es tu disponibilidad para iniciar?",
+    confirmation: applicationSummary(data),
+  };
+  return prompts[step] ?? "Continuemos con tu postulación.";
 }
 
 function isRecruitmentIntent(value: string) {
