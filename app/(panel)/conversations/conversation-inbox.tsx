@@ -28,10 +28,12 @@ export function ConversationInbox({
   closed,
   conversations,
   selectedId,
+  whatsappNumberId,
 }: {
   closed: boolean;
   conversations: ConversationInboxItem[];
   selectedId: string;
+  whatsappNumberId: string | null;
 }) {
   const [query, setQuery] = useState("");
   const [attentionFilter, setAttentionFilter] = useState<AttentionFilter>("all");
@@ -61,7 +63,7 @@ export function ConversationInbox({
         {visibleConversations.length ? visibleConversations.map((conversation) => {
           const active = conversation.id === selectedId;
           return (
-            <Link aria-current={active ? "page" : undefined} className={`inbox-item attention-${conversation.attention}${active ? " active" : ""}`} href={`/conversations?${closed ? "closed=true&" : ""}conversation=${conversation.id}`} key={conversation.id}>
+            <Link aria-current={active ? "page" : undefined} className={`inbox-item attention-${conversation.attention}${active ? " active" : ""}`} href={conversationHref(conversation.id, closed, whatsappNumberId)} key={conversation.id}>
               <span className="contact-avatar">{(conversation.contactName ?? conversation.phoneNumber ?? "C").charAt(0).toUpperCase()}</span>
               <span><strong>{conversation.contactName ?? "Contacto sin nombre"}</strong><small>{conversation.topic ?? "Conversación sin tema"}</small>{conversation.attention !== "clear" ? <em className={`conversation-attention-badge ${conversation.attention}`}>{conversation.attention === "overdue" ? `Rezagada · ${formatWait(conversation.waitMinutes)}` : "Sin respuesta"}</em> : null}</span>
               <time dateTime={conversation.activityAt}>{formatShortDate(conversation.activityAt)}</time>
@@ -77,4 +79,11 @@ function formatWait(minutes: number) {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
+}
+
+function conversationHref(conversationId: string, closed: boolean, whatsappNumberId: string | null) {
+  const params = new URLSearchParams({ conversation: conversationId });
+  if (closed) params.set("closed", "true");
+  if (whatsappNumberId) params.set("whatsapp", whatsappNumberId);
+  return `/conversations?${params.toString()}`;
 }
