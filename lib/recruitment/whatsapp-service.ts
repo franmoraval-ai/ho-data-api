@@ -69,8 +69,12 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   }
 
   if (session?.step === "complete" && session.application_id) {
-    const documentReply = await handleCandidateDocuments(args, session.application_id);
-    if (documentReply) return { handled: true, replyText: documentReply };
+    const normalized = args.incomingText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const continuesDocuments = Boolean(args.media) || /\b(documento|documentos|archivo|archivos|requisito|requisitos|expediente)\b/.test(normalized);
+    if (continuesDocuments) {
+      const documentReply = await handleCandidateDocuments(args, session.application_id);
+      if (documentReply) return { handled: true, replyText: documentReply };
+    }
   }
 
   const transition = getRecruitmentWhatsAppTransition({
