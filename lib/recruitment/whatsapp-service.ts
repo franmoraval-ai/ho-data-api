@@ -82,6 +82,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     message: args.incomingText,
     session,
     welcomeMessage: args.welcomeMessage,
+    hasMedia: Boolean(args.media),
   });
 
   if (!transition.handled) return { handled: false, replyText: "" };
