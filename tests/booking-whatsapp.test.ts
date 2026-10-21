@@ -22,6 +22,8 @@ test("webhook routes booking before generic case and AI processing", async () =>
   assert.match(service, /slug=eq\.reservaciones/);
   assert.match(service, /booking_enabled=eq\.true/);
   assert.match(service, /input === "menu"/);
+  assert.match(service, /isBookingIntent/);
+  assert.match(service, /if \(!isBookingIntent\(input\)\) return \{ handled: false/);
   assert.match(service, /input === "cancelar"/);
   assert.match(service, /appointment_conflict/);
   assert.match(service, /status: "confirmed", source: "whatsapp"/);
