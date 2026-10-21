@@ -49,12 +49,14 @@ export function getRecruitmentWhatsAppTransition({
   session,
   welcomeMessage,
   hasMedia = false,
+  initialData = {},
 }: {
   jobs: RecruitmentWhatsAppJob[];
   message: string;
   session: RecruitmentWhatsAppSession | null;
   welcomeMessage?: string | null;
   hasMedia?: boolean;
+  initialData?: Record<string, string | null>;
 }): RecruitmentWhatsAppTransition {
   const value = message.trim();
   const normalized = normalize(value);
@@ -79,13 +81,13 @@ export function getRecruitmentWhatsAppTransition({
         `Recibí tu archivo y quedó guardado en esta conversación. Para asociarlo correctamente a tu postulación, elegí primero una vacante:\n\n${jobListMessage(jobs)}`,
         "job_selection",
         null,
-        {}
+        initialData
       );
     }
     if (!isRecruitmentIntent(normalized)) {
       return transition("", "menu", null, {}, false, false);
     }
-    return transition(jobListMessage(jobs), "job_selection", null, {});
+    return transition(jobListMessage(jobs), "job_selection", null, initialData);
   }
 
   if (isMainMenuCommand(normalized)) {
@@ -150,8 +152,8 @@ export function getRecruitmentWhatsAppTransition({
       );
     }
     return transition(
-      selectedJobMessage(selectedJob),
-      "first_name",
+      selectedJobMessage(selectedJob, current.data),
+      nextStepAfterJobSelection(current.data),
       selectedJob.id,
       current.data
     );
@@ -358,7 +360,7 @@ function jobListMessage(jobs: RecruitmentWhatsAppJob[]) {
   return `¡Claro que sí! 👮 Estas son las oportunidades disponibles en este momento:\n\n${options.join("\n")}\n\nDecime el número de la vacante que te interesa y te cuento los detalles.\nTambién podés escribir *menú principal* para volver.`;
 }
 
-function selectedJobMessage(job: RecruitmentWhatsAppJob) {
+function selectedJobMessage(job: RecruitmentWhatsAppJob, data: Record<string, string | null> = {}) {
   const facts = [
     job.department ? `*Departamento:* ${job.department}` : null,
     job.location ? `*Ubicación:* ${job.location}` : null,
@@ -371,14 +373,29 @@ function selectedJobMessage(job: RecruitmentWhatsAppJob) {
     facts.length ? facts.join("\n") : null,
     job.description ? `*Descripción del puesto:*\n${truncateDetail(job.description)}` : null,
     job.requirements ? `*Requisitos:*\n${truncateDetail(job.requirements)}` : null,
-    "Vamos paso a paso. Para comenzar, ¿cuál es tu nombre?",
+    data.first_name
+      ? `Ya tengo registrado tu nombre como *${[data.first_name, data.last_name].filter(Boolean).join(" ")}*. ${promptForStep(nextStepAfterJobSelection(data), data)}`
+      : "Vamos paso a paso. Para comenzar, ¿cuál es tu nombre completo?",
   ];
   return sections.filter(Boolean).join("\n\n");
+}
+
+function nextStepAfterJobSelection(data: Record<string, string | null>): RecruitmentWhatsAppStep {
+  if (!data.first_name) return "first_name";
+  if (!data.last_name) return "last_name";
+  if (!data.identification) return "identification";
+  if (!data.email) return "email";
+  return "province";
 }
 
 function answerJobQuestion(value: string, job: RecruitmentWhatsAppJob | null) {
   if (!job) return null;
 
+  if (/\b(?:portacion|porte)\b.*\b(?:no tengo|no cuento|vencid[oa]|sin)\b|\b(?:no tengo|no cuento|sin)\b.*\b(?:portacion|porte)\b/.test(value)) {
+    return job.requirements && /portacion|armas/i.test(job.requirements)
+      ? "Gracias por aclararlo. Esta vacante indica como requisito contar con el carné de portación vigente. Guardaremos tu información para revisión de RR.HH., pero este requisito puede ser indispensable para avanzar."
+      : "Gracias por aclarar que actualmente no contás con portación. RR.HH. revisará este dato según los requisitos de la vacante.";
+  }
   if (/\b(salario|sueldo|paga|pagan|remuneracion|cuanto pagan|cuanto seria)\b/.test(value)) {
     return "El salario no está indicado en la publicación. RR.HH. te confirmará el monto y las condiciones antes de avanzar.";
   }
