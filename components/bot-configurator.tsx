@@ -52,6 +52,7 @@ export function BotConfigurator({
   const assignedNumber = numbers.find(
     (number) => number.assistantId === assistant?.id
   );
+  const activeNumberId = assistant?.active ? assignedNumber?.id : undefined;
 
   return (
     <section className="content-panel bot-configuration" id="bot-configuration">
@@ -92,11 +93,33 @@ export function BotConfigurator({
             >
               {numbers.map((number) => (
                 <option key={number.id} value={number.id}>
-                  {number.label || number.phoneNumberId}
+                  {number.label || number.phoneNumberId} —{" "}
+                  {number.id === activeNumberId ? "Bot activo" : "Bot inactivo"}
                 </option>
               ))}
             </select>
           </label>
+
+          <div className="bot-number-status bot-field-full" aria-label="Estado del bot por número">
+            <strong>
+              {activeNumberId
+                ? `Bot activo en ${assignedNumber?.label || assignedNumber?.phoneNumberId}`
+                : "El bot no está activo en ningún número"}
+            </strong>
+            <ul>
+              {numbers.map((number) => {
+                const isActive = number.id === activeNumberId;
+                return (
+                  <li key={number.id}>
+                    <span>{number.label || number.phoneNumberId}</span>
+                    <span className={isActive ? "status-pill success" : "status-pill"}>
+                      {isActive ? "Bot activo" : "Bot inactivo"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
           <label>
             Nombre del asistente
