@@ -30,7 +30,7 @@ type ConversationAttentionRow = {
 };
 
 export default async function ConversationsPage({ searchParams }: {
-  searchParams: Promise<{ conversation?: string; closed?: string }>;
+  searchParams: Promise<{ conversation?: string; closed?: string; whatsapp?: string }>;
 }) {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
@@ -42,11 +42,26 @@ export default async function ConversationsPage({ searchParams }: {
   const showClosed = resolvedSearchParams.closed === "true";
 
   const supabase = await createClient();
-  const { data: conversations } = await supabase
-    .from("conversations")
-    .select("id, contact_id, topic, status, is_active, automation_paused, last_message_at, updated_at")
+  const { data: whatsappNumbers } = await supabase
+    .from("whatsapp_numbers")
+    .select("id, label, phone_number_id")
     .eq("company_id", membership.companyId)
-    .eq("is_active", !showClosed)
+    .eq("active", true)
+    .order("label", { ascending: true, nullsFirst: false });
+  const requestedWhatsAppNumberId = resolvedSearchParams.whatsapp;
+  const selectedWhatsAppNumberId = whatsappNumbers?.some((number) => number.id === requestedWhatsAppNumberId)
+    ? requestedWhatsAppNumberId ?? null
+    : null;
+
+  let conversationsQuery = supabase
+    .from("conversations")
+    .select("id, contact_id, whatsapp_number_id, topic, status, is_active, automation_paused, last_message_at, updated_at")
+    .eq("company_id", membership.companyId)
+    .eq("is_active", !showClosed);
+  if (selectedWhatsAppNumberId) {
+    conversationsQuery = conversationsQuery.eq("whatsapp_number_id", selectedWhatsAppNumberId);
+  }
+  const { data: conversations } = await conversationsQuery
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(100);
 
@@ -119,6 +134,10 @@ export default async function ConversationsPage({ searchParams }: {
       ])
     : [{ data: [] }, { data: null }];
   const lead = leadResult.data;
+  const numberQuery = selectedWhatsAppNumberId ? `whatsapp=${encodeURIComponent(selectedWhatsAppNumberId)}` : "";
+  const archiveHref = showClosed
+    ? `/conversations${numberQuery ? `?${numberQuery}` : ""}`
+    : `/conversations?closed=true${numberQuery ? `&${numberQuery}` : ""}`;
 
   return (
     <div className="page-stack conversation-page">
@@ -130,8 +149,21 @@ export default async function ConversationsPage({ searchParams }: {
           <p>{showClosed ? "Conversaciones cerradas con sus mensajes y contexto conservados." : "Mensajes, contexto comercial y contacto en una sola bandeja."}</p>
         </div>
         <div className="page-header-actions">
+          <form className="conversation-number-filter" method="get">
+            {showClosed ? <input name="closed" type="hidden" value="true" /> : null}
+            <label>
+              <span className="sr-only">Número de WhatsApp</span>
+              <select defaultValue={selectedWhatsAppNumberId ?? ""} name="whatsapp">
+                <option value="">Todos los números</option>
+                {(whatsappNumbers ?? []).map((number) => (
+                  <option key={number.id} value={number.id}>{number.label?.trim() || number.phone_number_id}</option>
+                ))}
+              </select>
+            </label>
+            <button className="table-action-button" type="submit">Ver número</button>
+          </form>
           <span className="record-count">{conversations?.length ?? 0} {showClosed ? "cerradas" : "activas"}</span>
-          <Link className="archive-toggle" href={showClosed ? "/conversations" : "/conversations?closed=true"}>{showClosed ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showClosed ? "Volver a activas" : "Ver historial"}</Link>
+          <Link className="archive-toggle" href={archiveHref}>{showClosed ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showClosed ? "Volver a activas" : "Ver historial"}</Link>
         </div>
       </header>
 
@@ -141,6 +173,7 @@ export default async function ConversationsPage({ searchParams }: {
             closed={showClosed}
             conversations={conversationItems}
             selectedId={selectedConversation.id}
+            whatsappNumberId={selectedWhatsAppNumberId}
           />
 
           <div className="conversation-thread">

@@ -58,11 +58,17 @@ test("conversation inbox is searchable without losing active or closed navigatio
   assert.match(inbox, /conversation\.contactName/);
   assert.match(inbox, /conversation\.phoneNumber/);
   assert.match(inbox, /conversation\.topic/);
-  assert.match(inbox, /closed \? "closed=true&" : ""/);
+  assert.match(inbox, /params\.set\("closed", "true"\)/);
+  assert.match(inbox, /params\.set\("whatsapp", whatsappNumberId\)/);
   assert.match(inbox, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(inbox, /Sin coincidencias/);
   assert.match(page, /<ConversationInbox/);
   assert.match(page, /selectedId=\{selectedConversation\.id\}/);
+  assert.match(page, /from\("whatsapp_numbers"\)/);
+  assert.match(page, /name="whatsapp"/);
+  assert.match(page, /Todos los números/);
+  assert.match(page, /\.eq\("whatsapp_number_id", selectedWhatsAppNumberId\)/);
+  assert.match(page, /whatsappNumberId=\{selectedWhatsAppNumberId\}/);
 });
 
 test("active conversations identify unanswered and overdue messages", async () => {
