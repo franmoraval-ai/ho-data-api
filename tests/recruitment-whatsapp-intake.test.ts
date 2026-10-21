@@ -281,14 +281,21 @@ test("media sent before selecting a vacancy is acknowledged and preserves the in
     hasMedia: true,
   });
   assert.equal(firstImage.handled, true);
-  assert.equal(firstImage.step, "job_selection");
+  assert.equal(firstImage.step, "menu");
   assert.match(firstImage.replyText, /archivo/);
-  assert.match(firstImage.replyText, /1\. Oficial de seguridad/);
+  assert.match(firstImage.replyText, /otra consulta/);
+
+  const choseRecruitment = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "1",
+    session: asSession(firstImage),
+  });
+  assert.equal(choseRecruitment.step, "job_selection");
 
   const secondImage = getRecruitmentWhatsAppTransition({
     jobs,
     message: "",
-    session: asSession(firstImage),
+    session: asSession(choseRecruitment),
     hasMedia: true,
   });
   assert.equal(secondImage.step, "job_selection");
