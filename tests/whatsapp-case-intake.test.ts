@@ -226,14 +226,24 @@ test("human review enables payment only when the case is ready to process", asyn
 });
 
 test("bot configuration assigns automation only to the selected WhatsApp number", async () => {
-  const actions = await readFile("app/(panel)/clients/[id]/actions.ts", "utf8");
+  const [clientActions, selfServiceActions] = await Promise.all([
+    readFile("app/(panel)/clients/[id]/actions.ts", "utf8"),
+    readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
+  ]);
 
-  const clearAllCommercialNumbers =
-    /update\(\{ assistant_id: null \}\)[\s\S]*?eq\("company_id", authorization\.companyId\)[\s\S]*?eq\("mode", "commercial"\)/;
-  const assignSelectedNumberOnlyWhenActive =
-    /if \(active\) \{[\s\S]*?update\(\{ assistant_id: savedAssistantId \}\)[\s\S]*?eq\("id", whatsappNumberId\)[\s\S]*?eq\("company_id", authorization\.companyId\)[\s\S]*?eq\("mode", "commercial"\)/;
+  for (const [actions, companyScope] of [
+    [clientActions, "authorization\\.companyId"],
+    [selfServiceActions, "membership\\.companyId"],
+  ]) {
+    const clearAllCommercialNumbers = new RegExp(
+      `update\\(\\{ assistant_id: null \\}\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)`
+    );
+    const assignSelectedNumberOnlyWhenActive = new RegExp(
+      `if \\(active\\) \\{[\\s\\S]*?update\\(\\{ assistant_id: savedAssistantId \\}\\)[\\s\\S]*?eq\\("id", whatsappNumberId\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)`
+    );
 
-  assert.match(actions, clearAllCommercialNumbers);
-  assert.match(actions, assignSelectedNumberOnlyWhenActive);
-  assert.doesNotMatch(actions, /eq\("assistant_id", savedAssistantId\)/);
+    assert.match(actions, clearAllCommercialNumbers);
+    assert.match(actions, assignSelectedNumberOnlyWhenActive);
+    assert.doesNotMatch(actions, /eq\\("assistant_id", savedAssistantId\\)/);
+  }
 });
