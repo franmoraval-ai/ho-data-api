@@ -29,7 +29,7 @@ function historicMedia(message: { whatsapp_message_id: string | null; message_ty
   };
 }
 
-export async function GET(request: Request, context: RouteContext<"/api/messages/[id]/media">) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const membership = await getCurrentMembership();
   if (!membership) return new Response("Unauthorized", { status: 401 });
   const { id } = await context.params;
