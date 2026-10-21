@@ -80,6 +80,8 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     welcomeMessage: args.welcomeMessage,
   });
 
+  if (!transition.handled) return { handled: false, replyText: "" };
+
   let applicationId: string | null = session?.application_id ?? null;
   if (transition.complete) {
     if (!transition.selectedJobId || !transition.data.first_name) {
@@ -103,10 +105,10 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
           target_province: transition.data.province,
           target_canton: transition.data.canton,
           target_district: transition.data.district,
-          target_preferred_schedule: transition.data.preferred_schedule,
+          target_preferred_schedule: null,
           target_transportation: transition.data.transportation,
           target_driver_license: transition.data.driver_license,
-          target_weekend_availability: transition.data.weekend_availability,
+          target_weekend_availability: null,
           target_experience_summary: transition.data.experience_summary,
           target_availability: transition.data.availability,
         }),
