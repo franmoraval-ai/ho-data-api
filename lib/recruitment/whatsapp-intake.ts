@@ -77,9 +77,17 @@ export function getRecruitmentWhatsAppTransition({
 
   if (!session) {
     if (hasMedia) {
+      if (Object.keys(initialData).length > 0) {
+        return transition(
+          `Recibí tu archivo y quedó guardado en esta conversación. Para asociarlo correctamente a tu postulación, elegí primero una vacante:\n\n${jobListMessage(jobs)}`,
+          "job_selection",
+          null,
+          initialData
+        );
+      }
       return transition(
-        `Recibí tu archivo y quedó guardado en esta conversación. Para asociarlo correctamente a tu postulación, elegí primero una vacante:\n\n${jobListMessage(jobs)}`,
-        "job_selection",
+        "Recibí tu archivo y quedó guardado. Para indicar a qué proceso corresponde, respondé *1* si querés postularte a una vacante o *2* si es otra consulta de Recursos Humanos.",
+        "menu",
         null,
         initialData
       );
