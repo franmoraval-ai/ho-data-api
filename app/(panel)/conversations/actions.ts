@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
+import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { decryptMetaAccessToken } from "@/lib/meta/embedded-signup";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -203,7 +205,7 @@ export async function sendConversationToApplications(formData: FormData): Promis
   const [{ data: conversation }, { data: job }] = await Promise.all([
     admin
       .from("conversations")
-      .select("id, contact_id")
+      .select("id, contact_id, whatsapp_number_id")
       .eq("id", conversationId)
       .eq("company_id", membership.companyId)
       .maybeSingle(),
@@ -252,13 +254,112 @@ export async function sendConversationToApplications(formData: FormData): Promis
     return;
   }
 
+  let importedDocuments = 0;
+  const { error: requirementError } = await admin.rpc("request_recruitment_documents", {
+    target_company_id: membership.companyId,
+    target_application_id: applicationId,
+  });
+
+  if (!requirementError) {
+    const [
+      { data: application },
+      { data: requirements },
+      { data: mediaMessages },
+      { data: channel },
+    ] = await Promise.all([
+      admin
+        .from("recruitment_job_applications")
+        .select("candidate_id")
+        .eq("id", applicationId)
+        .eq("company_id", membership.companyId)
+        .maybeSingle(),
+      admin
+        .from("recruitment_document_requirements")
+        .select("id, status, position")
+        .eq("application_id", applicationId)
+        .eq("company_id", membership.companyId)
+        .eq("status", "pending")
+        .order("position"),
+      admin
+        .from("messages")
+        .select("whatsapp_message_id, media_id, media_filename, created_at")
+        .eq("conversation_id", conversation.id)
+        .eq("company_id", membership.companyId)
+        .eq("direction", "inbound")
+        .not("media_id", "is", null)
+        .order("created_at"),
+      admin
+        .from("whatsapp_numbers")
+        .select("company_id, waba_id")
+        .eq("id", conversation.whatsapp_number_id)
+        .maybeSingle(),
+    ]);
+
+    const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const secret = process.env.SUPABASE_SECRET_KEY;
+    const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+    const headers = secret
+      ? { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }
+      : null;
+    const integrationToken =
+      channel?.waba_id && channel.company_id && encryptionKey && headers && supabaseUrl
+        ? await getMetaIntegrationAccessToken({
+            companyId: channel.company_id,
+            encryptionKey,
+            headers,
+            supabaseUrl,
+            wabaId: channel.waba_id,
+          })
+        : null;
+    const accessToken = integrationToken ?? process.env.WHATSAPP_ACCESS_TOKEN ?? null;
+
+    if (application?.candidate_id && requirements?.length && mediaMessages?.length &&
+        supabaseUrl && headers && accessToken) {
+      const availableMessages = mediaMessages.filter(
+        (message) => message.media_id && message.whatsapp_message_id
+      );
+      const documentsToImport = requirements
+        .slice(0, availableMessages.length)
+        .map((requirement, index) => ({ requirement, message: availableMessages[index] }));
+
+      for (const { requirement, message } of documentsToImport) {
+        try {
+          await storeRecruitmentWhatsAppDocument({
+            accessToken,
+            apiVersion: process.env.WHATSAPP_API_VERSION ?? "v26.0",
+            applicationId,
+            candidateId: application.candidate_id,
+            companyId: membership.companyId,
+            fileName: message.media_filename ?? undefined,
+            headers,
+            mediaId: message.media_id,
+            requirementId: requirement.id,
+            supabaseUrl,
+            whatsappMessageId: message.whatsapp_message_id,
+          });
+          importedDocuments += 1;
+        } catch (documentError) {
+          console.warn("Existing WhatsApp document could not be imported", {
+            applicationId,
+            messageId: message.whatsapp_message_id,
+            message: documentError instanceof Error ? documentError.message : "unknown",
+          });
+        }
+      }
+    }
+  }
+
   await admin.from("audit_events").insert({
     company_id: membership.companyId,
     actor_id: membership.userId,
     action: "recruitment.application_created_from_conversation",
     resource_type: "recruitment_job_application",
     resource_id: applicationId,
-    details: { conversation_id: conversation.id, job_id: job.id },
+    details: {
+      conversation_id: conversation.id,
+      job_id: job.id,
+      imported_documents: importedDocuments,
+    },
   });
 
   revalidatePath("/conversations");
