@@ -1,3 +1,4 @@
+import { extractCandidateContextFromConversation } from "@/lib/recruitment/candidate-name";
 import {
   getRecruitmentWhatsAppTransition,
   type RecruitmentWhatsAppJob,
@@ -77,12 +78,33 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
     }
   }
 
+  let initialData: Record<string, string | null> = {};
+  if (!session || !session.data.first_name || !session.data.experience_summary) {
+    const historyResponse = await fetch(
+      `${args.supabaseUrl}/rest/v1/messages?company_id=eq.${encodeURIComponent(args.companyId)}` +
+        `&conversation_id=eq.${encodeURIComponent(args.conversationId)}` +
+        "&select=direction,message_text&order=created_at.asc&limit=80",
+      { headers: args.headers }
+    );
+    if (historyResponse.ok) {
+      const turns = await historyResponse.json() as Array<{
+        direction: string | null;
+        message_text: string | null;
+      }>;
+      initialData = extractCandidateContextFromConversation(turns);
+      if (session) {
+        session = { ...session, data: { ...initialData, ...session.data } };
+      }
+    }
+  }
+
   const transition = getRecruitmentWhatsAppTransition({
     jobs,
     message: args.incomingText,
     session,
     welcomeMessage: args.welcomeMessage,
     hasMedia: Boolean(args.media),
+    initialData,
   });
 
   if (!transition.handled) return { handled: false, replyText: "" };
