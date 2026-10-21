@@ -4237,6 +4237,37 @@ input:focus-visible {
   grid-column: 1 / -1;
 }
 
+.bot-number-status {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fafcfb;
+  padding: 12px;
+}
+
+.bot-number-status > strong {
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.bot-number-status ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-number-status li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .bot-form-actions {
   display: flex;
   align-items: center;
