@@ -36,10 +36,13 @@ test("the private security prompt prevents impersonation and unsafe collection",
   assert.match(privateSecurityAssistantPrompt, /recopilar información y documentos/);
   assert.match(privateSecurityAssistantPrompt, /No eres funcionario ni representante/);
   assert.match(privateSecurityAssistantPrompt, /Nunca solicites contraseñas/);
-  assert.match(privateSecurityAssistantPrompt, /solicita únicamente los comprobantes faltantes del checklist/);
+  assert.match(privateSecurityAssistantPrompt, /una sola pregunta breve a la vez/);
+  assert.match(privateSecurityAssistantPrompt, /solicita únicamente el siguiente dato o comprobante faltante/);
+  assert.match(privateSecurityAssistantPrompt, /escribe cancelar/);
   assert.match(privateSecurityAssistantPrompt, /https:\/\/www\.controlpas\.go\.cr/);
-  assert.match(simpleAgentIntakeMessage, /1\. Nombre completo/);
-  assert.match(simpleAgentIntakeMessage, /4\. \*CON ARMA\* o \*SIN ARMA\*/);
+  assert.match(simpleAgentIntakeMessage, /nombre completo/);
+  assert.match(simpleAgentIntakeMessage, /paso a paso/);
+  assert.doesNotMatch(simpleAgentIntakeMessage, /4\. \*CON ARMA\* o \*SIN ARMA\*/);
   assert.match(simpleAgentIntakeMessage, /autorización final corresponde al Ministerio/);
 });
 
@@ -63,6 +66,13 @@ test("the webhook creates one tenant-scoped case and seeds its checklist", async
   assert.match(route, /ensureWhatsAppCase/);
   assert.match(route, /automationPaused/);
   assert.match(route, /reply_sent: false, automation_paused: true/);
+  assert.match(route, /requestsHumanSupport/);
+  assert.match(route, /flow: "human_handoff"/);
+  assert.ok(
+    route.indexOf("if (requestsHumanSupport(incomingText))") <
+      route.indexOf("const recruitmentIntake = await handleRecruitmentWhatsAppIntake"),
+    "human handoff must be handled before specialized bots"
+  );
   assert.match(route, /isFirstAssistantReply/);
   assert.match(route, /assistant\?\.welcome_message/);
   assert.match(service, /company_id=eq/);
@@ -71,6 +81,8 @@ test("the webhook creates one tenant-scoped case and seeds its checklist", async
   assert.match(service, /existingCases\.find\(\(caseFile\) => caseFile\.status === "ready_to_submit"\)/);
   assert.match(service, /on_conflict=company_id,case_file_id,requirement_key/);
   assert.match(service, /source: "whatsapp"/);
+  assert.match(service, /const selectedProcess = detectedProcess;/);
+  assert.doesNotMatch(service, /options\.hasMedia \? "otro"/);
   assert.match(service, /official_sources/);
   assert.match(service, /requirement_key=in\.\(examen_armas,portacion_vigente\)/);
   assert.match(service, /status: armedService \? "missing" : "not_applicable"/);

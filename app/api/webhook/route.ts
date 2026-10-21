@@ -199,6 +199,12 @@ function extractOpenAIText(data: OpenAIResponse) {
   return null;
 }
 
+function requestsHumanSupport(text?: string | null) {
+  const normalized = (text ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return /\b(hablar|comunicarme|contactar|atencion)\b.*\b(persona|humano|asesor|agente|representante)\b/.test(normalized) ||
+    /\b(persona|humano|asesor|agente|representante)\b.*\b(hablar|ayuda|atencion)\b/.test(normalized);
+}
+
 function detectPricingQuestion(text?: string | null) {
   const normalized = (text ?? "")
     .toLowerCase()
@@ -1474,6 +1480,38 @@ if (!conversationId) {
       );
     }
 
+    if (requestsHumanSupport(incomingText)) {
+      const pausedAt = new Date().toISOString();
+      const pauseResponse = await fetch(
+        `${supabaseUrl}/rest/v1/conversations?id=eq.${encodeURIComponent(conversationId)}&company_id=eq.${encodeURIComponent(companyId)}`,
+        {
+          method: "PATCH",
+          headers: { ...supabaseHeaders, Prefer: "return=minimal" },
+          body: JSON.stringify({ automation_paused: true, automation_paused_at: pausedAt, automation_paused_by: null, updated_at: pausedAt }),
+        }
+      );
+      if (!pauseResponse.ok) throw new Error("Conversation human handoff failed");
+      const replySent = await sendWebhookTextReply({
+        accessToken: whatsappToken, apiVersion, companyId, contactId, contactName, conversationId,
+        eventKey: context.eventKey, existingMessageId: context.replyMessageId, headers: supabaseHeaders,
+        incomingPhoneNumberId, rawPayload: body, recipientPhone: message.from,
+        replyText: "Claro. Pausé las respuestas automáticas y una persona del equipo continuará la conversación por este medio.",
+        supabaseUrl,
+      });
+      return Response.json(
+        { received: true, saved: true, reply_sent: replySent, automation_paused: true, flow: "human_handoff" },
+        { status: 200 }
+      );
+    }
+
+    if (automationPaused) {
+      console.log("Respuesta automática pausada por intervención humana", { companyId, conversationId });
+      return Response.json(
+        { received: true, saved: true, reply_sent: false, automation_paused: true },
+        { status: 200 }
+      );
+    }
+
     const recruitmentIntake = await handleRecruitmentWhatsAppIntake({
       accessToken: whatsappToken,
       apiVersion,
@@ -1660,17 +1698,6 @@ if (!conversationId) {
       }
     }
 
-    if (automationPaused) {
-      console.log("Respuesta automática pausada por intervención humana", {
-        companyId,
-        conversationId,
-      });
-      return Response.json(
-        { received: true, saved: true, reply_sent: false, automation_paused: true },
-        { status: 200 }
-      );
-    }
-
     // ==================================================
     // 6. HISTORIAL
     // ==================================================
@@ -1762,8 +1789,8 @@ if (!conversationId) {
       openAiApiKey &&
       incomingText &&
       assistant &&
-      !isFirstAssistantReply &&
-      !mediaProgressReply
+      !mediaProgressReply &&
+      !(isFirstAssistantReply && isSiempreAlDiaPricingQuestion)
     ) {
       const aiInput = history
         .filter(
@@ -1988,8 +2015,9 @@ notes contiene únicamente información comercial útil que no encaje claramente
               if (
                 salesResult.reply_text
               ) {
-                replyText =
-                  salesResult.reply_text;
+                replyText = isFirstAssistantReply && assistant.welcome_message
+                  ? `${assistant.welcome_message.trim()}\n\n${salesResult.reply_text}`
+                  : salesResult.reply_text;
               }
             } catch (error) {
               console.error(

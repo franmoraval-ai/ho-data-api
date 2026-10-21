@@ -112,7 +112,7 @@ export async function ensureWhatsAppCase(
   const detectedProcess = options.incomingText
     ? detectWhatsAppCaseProcess(options.incomingText)
     : null;
-  const selectedProcess = detectedProcess ?? (options.hasMedia ? "otro" : null);
+  const selectedProcess = detectedProcess;
   const armedService = options.incomingText ? detectArmedService(options.incomingText) : null;
 
   const lookup = await fetch(

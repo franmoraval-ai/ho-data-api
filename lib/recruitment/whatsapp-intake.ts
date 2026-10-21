@@ -12,6 +12,7 @@ export type RecruitmentWhatsAppStep =
   | "driver_license"
   | "experience_summary"
   | "availability"
+  | "confirmation"
   | "complete";
 
 export type RecruitmentWhatsAppJob = {
@@ -61,6 +62,15 @@ export function getRecruitmentWhatsAppTransition({
     return transition("", "menu", null, { ...current.data, route: "general" }, false, false);
   }
 
+  if (session && (normalized === "cancelar" || normalized === "salir")) {
+    return transition(
+      "Proceso de postulación cancelado. Podés escribir *vacantes* cuando querás comenzar de nuevo.",
+      "menu",
+      null,
+      { route: "general" }
+    );
+  }
+
   if (!session) {
     if (!isRecruitmentIntent(normalized)) {
       return transition("", "menu", null, {}, false, false);
@@ -77,6 +87,9 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   if (current.step === "complete") {
+    if (!isRecruitmentIntent(normalized)) {
+      return transition("", "complete", current.selected_job_id, current.data, false, false);
+    }
     return transition(
       "¡Tu postulación ya quedó registrada! ✅\n\nSi querés consultar otra oportunidad, escribí *menú principal*.",
       "complete",
@@ -167,14 +180,49 @@ export function getRecruitmentWhatsAppTransition({
     return transition("Ya casi terminamos 🙌 ¿Cuál es tu disponibilidad para iniciar?", "availability", current.selected_job_id, data);
   }
 
-  data.availability = value;
+  if (current.step === "availability") {
+    data.availability = value;
+    return transition(applicationSummary(data), "confirmation", current.selected_job_id, data);
+  }
+
+  if (["confirmar", "confirmo", "si", "sí"].includes(normalized)) {
+    return transition(
+      "¡Muchas gracias! ✅ Tu postulación quedó registrada correctamente.\n\nEl equipo de Recursos Humanos revisará la información y, si necesita algo más, te contactará por este medio.",
+      "complete",
+      current.selected_job_id,
+      data,
+      true
+    );
+  }
+  if (normalized === "corregir" || normalized === "volver") {
+    return transition(
+      "Vamos a corregir tus datos. ¿Cuál es tu nombre?",
+      "first_name",
+      current.selected_job_id,
+      {}
+    );
+  }
   return transition(
-    "¡Muchas gracias! ✅ Tu postulación quedó registrada correctamente.\n\nEl equipo de Recursos Humanos revisará la información y, si necesita algo más, te contactará por este medio.",
-    "complete",
+    "Respondé *confirmar* para registrar la postulación, *corregir* para empezar los datos nuevamente o *cancelar* para salir.",
+    "confirmation",
     current.selected_job_id,
-    data,
-    true
+    data
   );
+}
+
+function applicationSummary(data: Record<string, string | null>) {
+  return `Revisá tus datos antes de registrar la postulación:
+
+*Nombre:* ${[data.first_name, data.last_name].filter(Boolean).join(" ")}
+*Identificación:* ${data.identification ?? "No indicada"}
+*Correo:* ${data.email ?? "Omitido"}
+*Ubicación:* ${[data.district, data.canton, data.province].filter(Boolean).join(", ")}
+*Transporte:* ${data.transportation ?? "No indicado"}
+*Licencia:* ${data.driver_license ?? "No indicada"}
+*Experiencia:* ${data.experience_summary ?? "No indicada"}
+*Disponibilidad para iniciar:* ${data.availability ?? "No indicada"}
+
+Respondé *confirmar* para continuar, *corregir* para ingresar los datos nuevamente o *cancelar* para salir.`;
 }
 
 function transition(
@@ -235,7 +283,7 @@ function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
 }
 
 function isRecruitmentIntent(value: string) {
-  return /\b(vacante|vacantes|trabajo|empleo|puesto|postular|postulacion|aplicar|curriculum|curriculo|cv)\b/.test(value);
+  return /\b(vacante|vacantes|trabajo|empleo|puesto|postular|postulacion|aplicar|curriculum|curriculo|cv|brete|bretear|oportunidad(?:es)? laboral(?:es)?)\b/.test(value);
 }
 
 function isVacancyOption(value: string) {
