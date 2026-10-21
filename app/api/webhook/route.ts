@@ -9,6 +9,7 @@ import {
 } from "@/lib/cases/whatsapp-intake";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
 import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
+import { extractCandidateNameFromMessages, splitCandidateName } from "@/lib/recruitment/candidate-name";
 import { handleRecruitmentWhatsAppIntake } from "@/lib/recruitment/whatsapp-service";
 import {
   claimPendingWebhookEvents,
@@ -2389,13 +2390,20 @@ if (leadRecord.qualified === true) {
       const tied = scoredJobs[1] && scoredJobs[1].score === bestMatch?.score;
 
       if (bestMatch && bestMatch.score >= 2 && !tied) {
-        const cleanedName = (leadRecord.contact_person ?? contactName ?? "Candidato de WhatsApp")
-          .replace(/[^\p{L}\p{M}' -]/gu, " ")
-          .replace(/\s+/g, " ")
-          .trim();
-        const nameParts = cleanedName.split(/\s+/).filter(Boolean);
-        const firstName = nameParts.shift() ?? "Candidato";
-        const lastName = nameParts.join(" ") || null;
+        const statedName = extractCandidateNameFromMessages([
+          ...history
+            .filter((item) => item.direction === "inbound")
+            .map((item) => item.message_text),
+          incomingText,
+        ]);
+        const analyzedName = splitCandidateName(leadRecord.contact_person);
+        const whatsappName = splitCandidateName(contactName);
+        const candidateName = statedName ?? analyzedName ?? whatsappName ?? {
+          firstName: "Candidato",
+          lastName: null,
+        };
+        const firstName = candidateName.firstName;
+        const lastName = candidateName.lastName;
         const applicationResponse = await fetch(
           `${supabaseUrl}/rest/v1/rpc/create_recruitment_whatsapp_application`,
           {
