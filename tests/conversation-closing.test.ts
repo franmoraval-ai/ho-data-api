@@ -58,7 +58,8 @@ test("conversation inbox is searchable without losing active or closed navigatio
   assert.match(inbox, /conversation\.contactName/);
   assert.match(inbox, /conversation\.phoneNumber/);
   assert.match(inbox, /conversation\.topic/);
-  assert.match(inbox, /closed \? "closed=true&" : ""/);
+  assert.match(inbox, /params\.set\("closed", "true"\)/);
+  assert.match(inbox, /params\.set\("whatsapp", whatsappNumberId\)/);
   assert.match(inbox, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(inbox, /Sin coincidencias/);
   assert.match(page, /<ConversationInbox/);
