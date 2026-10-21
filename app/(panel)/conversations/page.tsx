@@ -44,7 +44,7 @@ export default async function ConversationsPage({ searchParams }: {
   const supabase = await createClient();
   const { data: whatsappNumbers } = await supabase
     .from("whatsapp_numbers")
-    .select("id, label, phone_number_id")
+    .select("id, label, phone_number_id, assistant_id")
     .eq("company_id", membership.companyId)
     .eq("active", true)
     .order("label", { ascending: true, nullsFirst: false });
@@ -57,9 +57,12 @@ export default async function ConversationsPage({ searchParams }: {
     .order("created_at", { ascending: false });
 
   const requestedWhatsAppNumberId = resolvedSearchParams.whatsapp;
+  const configuredWhatsAppNumberId = whatsappNumbers?.find((number) => number.assistant_id)?.id
+    ?? whatsappNumbers?.[0]?.id
+    ?? null;
   const selectedWhatsAppNumberId = whatsappNumbers?.some((number) => number.id === requestedWhatsAppNumberId)
-    ? requestedWhatsAppNumberId ?? null
-    : null;
+    ? requestedWhatsAppNumberId ?? configuredWhatsAppNumberId
+    : configuredWhatsAppNumberId;
 
   let conversationsQuery = supabase
     .from("conversations")
@@ -108,11 +111,10 @@ export default async function ConversationsPage({ searchParams }: {
         : "clear" as const,
       waitMinutes,
     } satisfies ConversationInboxItem;
-  }).sort((first, second) => {
-    const rank = { overdue: 0, unanswered: 1, clear: 2 } as const;
-    return rank[first.attention] - rank[second.attention]
-      || new Date(second.activityAt).getTime() - new Date(first.activityAt).getTime();
-  });
+  }).sort(
+    (first, second) =>
+      new Date(second.activityAt).getTime() - new Date(first.activityAt).getTime()
+  );
 
   const requestedId = resolvedSearchParams.conversation;
   const selectedConversation =
@@ -162,13 +164,12 @@ export default async function ConversationsPage({ searchParams }: {
             <label>
               <span className="sr-only">Número de WhatsApp</span>
               <select defaultValue={selectedWhatsAppNumberId ?? ""} name="whatsapp">
-                <option value="">Todos los números</option>
                 {(whatsappNumbers ?? []).map((number) => (
                   <option key={number.id} value={number.id}>{number.label?.trim() || number.phone_number_id}</option>
                 ))}
               </select>
             </label>
-            <button className="table-action-button" type="submit">Ver número</button>
+            <button className="table-action-button" type="submit">Cambiar número</button>
           </form>
           <span className="record-count">{conversations?.length ?? 0} {showClosed ? "cerradas" : "activas"}</span>
           <Link className="archive-toggle" href={archiveHref}>{showClosed ? <ArrowLeft aria-hidden="true" size={15} /> : <Archive aria-hidden="true" size={15} />}{showClosed ? "Volver a activas" : "Ver historial"}</Link>
