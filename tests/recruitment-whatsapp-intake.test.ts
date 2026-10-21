@@ -168,7 +168,7 @@ test("recruitment WhatsApp intake captures a complete application one answer at 
   assert.equal(current.step, "confirmation");
   assert.equal(current.data.first_name, "Ana");
   assert.equal(current.data.availability, "Inmediata");
-  assert.match(current.replyText, /Confirma tus datos/);
+  assert.match(current.replyText, /Revisá tus datos/);
   assert.match(current.replyText, /Ana Mora Solano/);
 
   current = getRecruitmentWhatsAppTransition({
