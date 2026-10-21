@@ -64,6 +64,7 @@ type AppSidebarProps = {
   email: string;
   isInternal: boolean;
   modules: DashboardModule[];
+  newConversationCount: number;
   role: Role;
 };
 
@@ -72,6 +73,7 @@ export function AppSidebar({
   email,
   isInternal,
   modules,
+  newConversationCount,
   role,
 }: AppSidebarProps) {
   const pathname = usePathname();
@@ -117,6 +119,11 @@ export function AppSidebar({
               <ModuleIcon name={iconName ?? ""} />
             )}
             <span>{label}</span>
+            {href === "/conversations" && newConversationCount > 0 ? (
+              <span className="nav-notification-badge" aria-label={`${newConversationCount} conversaciones nuevas`}>
+                {newConversationCount > 99 ? "99+" : newConversationCount}
+              </span>
+            ) : null}
           </Link>
         );
       })}
