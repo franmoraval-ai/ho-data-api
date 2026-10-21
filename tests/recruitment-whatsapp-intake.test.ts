@@ -218,6 +218,38 @@ test("recruitment WhatsApp intake can restart and rejects invalid email", () => 
   assert.deepEqual(restarted.data, {});
 });
 
+test("media sent before selecting a vacancy is acknowledged and preserves the intake step", () => {
+  const firstImage = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "",
+    session: null,
+    hasMedia: true,
+  });
+  assert.equal(firstImage.handled, true);
+  assert.equal(firstImage.step, "job_selection");
+  assert.match(firstImage.replyText, /archivo/);
+  assert.match(firstImage.replyText, /1\. Oficial de seguridad/);
+
+  const secondImage = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "",
+    session: asSession(firstImage),
+    hasMedia: true,
+  });
+  assert.equal(secondImage.step, "job_selection");
+  assert.match(secondImage.replyText, /También recibí este archivo/);
+
+  const imageDuringName = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "",
+    session: { step: "first_name", selected_job_id: "job-1", data: {} },
+    hasMedia: true,
+  });
+  assert.equal(imageDuringName.step, "first_name");
+  assert.equal(imageDuringName.data.first_name, undefined);
+  assert.match(imageDuringName.replyText, /nombre completo/);
+});
+
 test("recruitment intake preserves context when candidates send rich or out-of-order answers", () => {
   const both = getRecruitmentWhatsAppTransition({
     jobs,
