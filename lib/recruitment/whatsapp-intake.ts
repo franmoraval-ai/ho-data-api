@@ -48,11 +48,13 @@ export function getRecruitmentWhatsAppTransition({
   message,
   session,
   welcomeMessage,
+  hasMedia = false,
 }: {
   jobs: RecruitmentWhatsAppJob[];
   message: string;
   session: RecruitmentWhatsAppSession | null;
   welcomeMessage?: string | null;
+  hasMedia?: boolean;
 }): RecruitmentWhatsAppTransition {
   const value = message.trim();
   const normalized = normalize(value);
@@ -72,6 +74,14 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   if (!session) {
+    if (hasMedia) {
+      return transition(
+        `Recibí tu archivo y quedó guardado en esta conversación. Para asociarlo correctamente a tu postulación, elegí primero una vacante:\n\n${jobListMessage(jobs)}`,
+        "job_selection",
+        null,
+        {}
+      );
+    }
     if (!isRecruitmentIntent(normalized)) {
       return transition("", "menu", null, {}, false, false);
     }
@@ -114,6 +124,14 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   if (current.step === "job_selection") {
+    if (hasMedia && !value) {
+      return transition(
+        `También recibí este archivo y lo conservaré en la conversación. Ahora indicame el número de la vacante:\n\n${jobListMessage(jobs)}`,
+        "job_selection",
+        null,
+        current.data
+      );
+    }
     if (isMultipleJobSelection(normalized)) {
       return transition(
         `¡Con gusto podés postularte a varias! Para no mezclar tus datos, registremos una vacante a la vez. Elegí primero el número de una:\n\n${jobListMessage(jobs)}`,
@@ -160,6 +178,15 @@ export function getRecruitmentWhatsAppTransition({
       `Listo, cambié la postulación a *${changedJob.title}*${changedJob.location ? ` en *${changedJob.location}*` : ""}. Conservé los datos que ya me diste.\n\n${promptForStep(current.step, current.data)}`,
       current.step,
       changedJob.id,
+      current.data
+    );
+  }
+
+  if (hasMedia && !value) {
+    return transition(
+      `Archivo recibido y guardado. Para continuar: ${promptForStep(current.step, current.data)}`,
+      current.step,
+      current.selected_job_id,
       current.data
     );
   }
