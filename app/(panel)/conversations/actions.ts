@@ -369,14 +369,14 @@ export async function sendConversationToApplications(formData: FormData): Promis
         .maybeSingle(),
       admin
         .from("recruitment_document_requirements")
-        .select("id, status, position")
+        .select("id, document_kind, status, position")
         .eq("application_id", applicationId)
         .eq("company_id", membership.companyId)
         .eq("status", "pending")
         .order("position"),
       admin
         .from("messages")
-        .select("whatsapp_message_id, media_id, media_filename, created_at")
+        .select("whatsapp_message_id, media_id, media_filename, message_text, created_at")
         .eq("conversation_id", conversation.id)
         .eq("company_id", membership.companyId)
         .eq("direction", "inbound")
@@ -412,9 +412,18 @@ export async function sendConversationToApplications(formData: FormData): Promis
       const availableMessages = mediaMessages.filter(
         (message) => message.media_id && message.whatsapp_message_id
       );
-      const documentsToImport = requirements
-        .slice(0, availableMessages.length)
-        .map((requirement, index) => ({ requirement, message: availableMessages[index] }));
+      const usedMessageIds = new Set<string>();
+      const documentsToImport = requirements.flatMap((requirement) => {
+        const message = availableMessages.find((candidateMessage) => {
+          if (usedMessageIds.has(candidateMessage.whatsapp_message_id)) return false;
+          return classifyRecruitmentDocument(
+            [candidateMessage.media_filename, candidateMessage.message_text].filter(Boolean).join(" ")
+          ) === requirement.document_kind;
+        });
+        if (!message) return [];
+        usedMessageIds.add(message.whatsapp_message_id);
+        return [{ requirement, message }];
+      });
 
       for (const { requirement, message } of documentsToImport) {
         try {
@@ -459,6 +468,15 @@ export async function sendConversationToApplications(formData: FormData): Promis
   revalidatePath("/conversations");
   revalidatePath("/modules/recruitment");
   redirect("/modules/recruitment");
+}
+
+function classifyRecruitmentDocument(value: string) {
+  const normalized = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(cv|curriculum|hoja de vida)\b/.test(normalized)) return "resume";
+  if (/\b(delincuencia|antecedentes|record criminal)\b/.test(normalized)) return "criminal_record";
+  if (/\bcedula\b/.test(normalized) && /\b(frente|frontal|anverso)\b/.test(normalized)) return "identity_front";
+  if (/\bcedula\b/.test(normalized) && /\b(atras|reverso|posterior)\b/.test(normalized)) return "identity_back";
+  return null;
 }
 
 export async function resumeConversationAutomation(formData: FormData): Promise<void> {
