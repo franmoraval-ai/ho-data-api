@@ -21,12 +21,27 @@ export default async function PanelLayout({
     : await getCompanyDashboardModules(membership.companyId);
 
   const supabase = await createClient();
-  const { data: activeConversations } = await supabase
+  const { data: configuredWhatsAppNumber } = await supabase
+    .from("whatsapp_numbers")
+    .select("id")
+    .eq("company_id", membership.companyId)
+    .eq("active", true)
+    .eq("mode", "commercial")
+    .not("assistant_id", "is", null)
+    .limit(1)
+    .maybeSingle();
+  let activeConversationQuery = supabase
     .from("conversations")
     .select("id")
     .eq("company_id", membership.companyId)
-    .eq("is_active", true)
-    .limit(500);
+    .eq("is_active", true);
+  if (configuredWhatsAppNumber?.id) {
+    activeConversationQuery = activeConversationQuery.eq(
+      "whatsapp_number_id",
+      configuredWhatsAppNumber.id
+    );
+  }
+  const { data: activeConversations } = await activeConversationQuery.limit(500);
   const activeConversationIds = (activeConversations ?? []).map((conversation) => conversation.id);
   const { data: attentionRows } = activeConversationIds.length
     ? await supabase.rpc("get_conversation_attention", {
