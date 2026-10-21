@@ -283,7 +283,7 @@ function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
 }
 
 function isRecruitmentIntent(value: string) {
-  return /\b(vacante|vacantes|trabajo|empleo|puesto|postular|postulacion|aplicar|curriculum|curriculo|cv)\b/.test(value);
+  return /\b(vacante|vacantes|trabajo|empleo|puesto|postular|postulacion|aplicar|curriculum|curriculo|cv|brete|bretear|oportunidad(?:es)? laboral(?:es)?)\b/.test(value);
 }
 
 function isVacancyOption(value: string) {
