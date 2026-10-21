@@ -26,13 +26,36 @@ export async function sendConversationReply(
 ): Promise<ConversationReplyState> {
   const conversationId = formData.get("conversation_id");
   const messageText = formData.get("message_text");
+  const attachmentValue = formData.get("attachment");
   if (typeof conversationId !== "string" || typeof messageText !== "string") {
     return { error: "Datos de respuesta inválidos." };
   }
 
   const text = messageText.trim();
-  if (!text || text.length > 4096) {
-    return { error: "Escribe una respuesta de hasta 4096 caracteres." };
+  const attachment = attachmentValue instanceof File && attachmentValue.size > 0
+    ? attachmentValue
+    : null;
+  if (!text && !attachment) {
+    return { error: "Escribe una respuesta o selecciona un archivo." };
+  }
+  if (text.length > (attachment ? 1024 : 4096)) {
+    return { error: attachment
+      ? "El comentario del archivo puede tener hasta 1024 caracteres."
+      : "Escribe una respuesta de hasta 4096 caracteres." };
+  }
+  if (attachment && attachment.size > 10 * 1024 * 1024) {
+    return { error: "El archivo no puede superar 10 MB." };
+  }
+  const allowedTypes = new Set([
+    "image/jpeg", "image/png", "image/webp",
+    "application/pdf", "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain",
+  ]);
+  if (attachment && !allowedTypes.has(attachment.type)) {
+    return { error: "Formato no permitido. Usa imagen, PDF, Word, Excel o texto." };
   }
 
   const membership = await getCurrentMembership();
@@ -105,8 +128,48 @@ export async function sendConversationReply(
   }
 
   const apiVersion = process.env.WHATSAPP_API_VERSION ?? "v26.0";
+  let uploadedMediaId: string | null = null;
+  let outgoingType = "text";
+  if (attachment) {
+    const uploadBody = new FormData();
+    uploadBody.set("messaging_product", "whatsapp");
+    uploadBody.set("type", attachment.type);
+    uploadBody.set("file", attachment, attachment.name);
+    try {
+      const uploadResponse = await fetch(
+        `https://graph.facebook.com/${apiVersion}/${whatsappNumber.phone_number_id}/media`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: uploadBody,
+        }
+      );
+      const uploadResult = await uploadResponse.json() as { id?: string; error?: { message?: string } };
+      uploadedMediaId = uploadResult.id ?? null;
+      if (!uploadResponse.ok || !uploadedMediaId) {
+        console.error("Manual WhatsApp media upload failed", {
+          status: uploadResponse.status,
+          message: uploadResult.error?.message,
+          companyId: membership.companyId,
+          conversationId,
+        });
+        return { error: "WhatsApp rechazó el archivo. Revisa el formato o tamaño." };
+      }
+    } catch {
+      return { error: "No fue posible subir el archivo a WhatsApp." };
+    }
+    outgoingType = attachment.type.startsWith("image/") ? "image" : "document";
+  }
+
   let sendResponse: Response;
   try {
+    const mediaContent = uploadedMediaId
+      ? {
+          id: uploadedMediaId,
+          ...(text ? { caption: text } : {}),
+          ...(outgoingType === "document" ? { filename: attachment?.name } : {}),
+        }
+      : null;
     sendResponse = await fetch(
       `https://graph.facebook.com/${apiVersion}/${whatsappNumber.phone_number_id}/messages`,
       {
@@ -119,8 +182,10 @@ export async function sendConversationReply(
           messaging_product: "whatsapp",
           recipient_type: "individual",
           to: contact.phone_number,
-          type: "text",
-          text: { preview_url: false, body: text },
+          type: outgoingType,
+          ...(mediaContent
+            ? { [outgoingType]: mediaContent }
+            : { text: { preview_url: false, body: text } }),
         }),
       }
     );
@@ -148,8 +213,11 @@ export async function sendConversationReply(
     whatsapp_message_id: whatsappMessageId,
     phone_number: contact.phone_number,
     contact_name: contact.name,
-    message_type: "text",
-    message_text: text,
+    message_type: outgoingType,
+    message_text: text || null,
+    media_id: uploadedMediaId,
+    media_mime_type: attachment?.type ?? null,
+    media_filename: attachment?.name ?? null,
     direction: "outbound",
     status: "sent",
     raw_payload: sendResult,
@@ -183,7 +251,7 @@ export async function sendConversationReply(
   ]);
 
   revalidatePath("/conversations");
-  return { success: "Respuesta enviada." };
+  return { success: attachment ? "Archivo enviado." : "Respuesta enviada." };
 }
 
 
