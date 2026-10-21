@@ -259,3 +259,24 @@ test("bot configurator shows active and inactive status for every WhatsApp numbe
   assert.match(configurator, /Bot inactivo/);
   assert.match(configurator, /numbers\.map/);
 });
+
+
+test("bot toggle neutralizes the legacy default-assistant trigger before changing numbers", async () => {
+  const paths = [
+    "app/(panel)/clients/[id]/actions.ts",
+    "app/(panel)/settings/assistant/actions.ts",
+  ];
+
+  for (const actions of await Promise.all(paths.map((path) => readFile(path, "utf8")))) {
+    const deactivate = actions.indexOf("const deactivatedAssistants");
+    const clearAssignments = actions.indexOf("const previousAssignments");
+    const assignSelected = actions.indexOf("const assignment");
+    const activateSelected = actions.indexOf("const activation");
+
+    assert.match(actions, /active: false/);
+    assert.ok(deactivate > -1 && deactivate < clearAssignments);
+    assert.ok(clearAssignments < assignSelected);
+    assert.ok(assignSelected < activateSelected);
+    assert.match(actions, /update\(\{ active: true, updated_at:/);
+  }
+});
