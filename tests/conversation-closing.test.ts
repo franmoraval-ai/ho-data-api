@@ -141,3 +141,20 @@ test("the conversation workspace refreshes while the tab is visible", async () =
   assert.match(liveRefresh, /document\.visibilityState !== "visible"/);
   assert.match(liveRefresh, /clearInterval/);
 });
+
+
+test("new inbound conversations show WhatsApp-style notification badges", async () => {
+  const [layout, sidebar, inbox] = await Promise.all([
+    readFile("app/(panel)/layout.tsx", "utf8"),
+    readFile("components/app-sidebar.tsx", "utf8"),
+    readFile("app/(panel)/conversations/conversation-inbox.tsx", "utf8"),
+  ]);
+
+  assert.match(layout, /get_conversation_attention/);
+  assert.match(layout, /last_direction === "inbound"/);
+  assert.match(layout, /newConversationCount=\{newConversationCount\}/);
+  assert.match(sidebar, /nav-notification-badge/);
+  assert.match(sidebar, /conversaciones nuevas/);
+  assert.match(inbox, />Nuevas <span>/);
+  assert.match(inbox, /: "Nuevo"/);
+});
