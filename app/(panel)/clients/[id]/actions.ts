@@ -275,7 +275,9 @@ export async function saveAssistantConfiguration(
     system_prompt: systemPrompt,
     welcome_message: welcomeMessage,
     fallback_message: fallbackMessage,
-    active,
+    // Keep it inactive while assignments are cleared. The database has a
+    // legacy trigger that otherwise reassigns active default assistants.
+    active: false,
     updated_at: new Date().toISOString(),
   };
 
@@ -304,6 +306,14 @@ export async function saveAssistantConfiguration(
     savedAssistantId = created.data.id;
   }
 
+  const deactivatedAssistants = await admin
+    .from("assistants")
+    .update({ active: false, updated_at: new Date().toISOString() })
+    .eq("company_id", authorization.companyId);
+  if (deactivatedAssistants.error) {
+    return { error: "El asistente se guardó, pero no fue posible apagar las asignaciones anteriores." };
+  }
+
   // A company can have several registered numbers, but the bot must answer
   // only through the commercial number explicitly selected here.
   const previousAssignments = await admin
@@ -324,6 +334,19 @@ export async function saveAssistantConfiguration(
       .eq("mode", "commercial");
     if (assignment.error) {
       return { error: "El asistente se guardó, pero no fue posible asignarlo al número." };
+    }
+  }
+
+  if (active) {
+    const activation = await admin
+      .from("assistants")
+      .update({ active: true, updated_at: new Date().toISOString() })
+      .eq("id", savedAssistantId)
+      .eq("company_id", authorization.companyId)
+      .select("id")
+      .maybeSingle();
+    if (activation.error || !activation.data) {
+      return { error: "El número fue seleccionado, pero no fue posible encender el bot." };
     }
   }
 
