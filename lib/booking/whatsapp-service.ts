@@ -6,6 +6,7 @@ type Resource = { id: string; name: string; location_id: string | null };
 const menu = "¡Hola! 👋 Con gusto te ayudamos con tu cita.\n\n1. Reservar una cita\n2. Ver servicios disponibles\n\nPuedes escribir *menú* o *cancelar* en cualquier momento.";
 const normalize = (value: string) => value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const numbered = <T extends { name: string }>(items: T[]) => items.map((item, index) => `${index + 1}. ${item.name}`).join("\n");
+const isBookingIntent = (value: string) => /\b(cita|citas|reservar|reservacion|agendar|agenda|turno|servicio|servicios|disponibilidad|horario)\b/.test(value);
 const choice = <T,>(items: T[], input: string) => { const value = Number(input.match(/\d+/)?.[0]); return Number.isInteger(value) && value >= 1 ? items[value - 1] ?? null : null; };
 
 export async function handleBookingWhatsAppIntake(args: Args) {
@@ -35,7 +36,15 @@ export async function handleBookingWhatsAppIntake(args: Args) {
     await save(args, { step: "menu", service_id: null, resource_id: null, completed_appointment_id: null, data: {} });
     return { handled: true, replyText: "Tu cita fue cancelada. Si deseas reservar nuevamente, responde *1*." };
   }
-  if (!session || input === "menu" || input === "inicio" || input === "volver") {
+  if (!session) {
+    if (!isBookingIntent(input)) return { handled: false, replyText: "" };
+    await save(args, { step: "menu", service_id: null, resource_id: null, completed_appointment_id: null, data: {} });
+    return { handled: true, replyText: menu };
+  }
+  if (session.step === "complete" && !isBookingIntent(input) && input !== "menu" && input !== "inicio" && input !== "volver") {
+    return { handled: false, replyText: "" };
+  }
+  if (input === "menu" || input === "inicio" || input === "volver") {
     await save(args, { step: "menu", service_id: null, resource_id: null, completed_appointment_id: null, data: {} });
     return { handled: true, replyText: menu };
   }
