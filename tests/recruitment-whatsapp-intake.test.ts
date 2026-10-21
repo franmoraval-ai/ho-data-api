@@ -367,3 +367,18 @@ test("recruitment records can be permanently deleted without orphaning documents
   assert.match(workspace, /Eliminar postulante definitivamente/);
   assert.match(workspace, /window\.confirm/);
 });
+
+test("moving an application to preselection requests documents immediately", async () => {
+  const [actions, processor] = await Promise.all([
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("lib/recruitment/document-request-outbox.ts", "utf8"),
+  ]);
+
+  assert.match(actions, /\["profile_incomplete", "screening", "qualified"\]/);
+  assert.match(actions, /request_recruitment_documents/);
+  assert.match(actions, /enqueue_recruitment_document_request/);
+  assert.match(actions, /processRecruitmentDocumentRequests\(1\)/);
+  assert.match(processor, /getMetaIntegrationAccessToken/);
+  assert.match(processor, /select=phone_number_id,waba_id,company_id/);
+  assert.match(processor, /WhatsApp credential unavailable/);
+});
