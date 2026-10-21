@@ -36,3 +36,47 @@ export function splitCandidateName(value: string | null | undefined): CandidateN
     lastName: words.slice(surnameStart).join(" "),
   };
 }
+
+
+export function extractCandidateContextFromConversation(
+  turns: Array<{ direction?: string | null; message_text?: string | null }>
+) {
+  const data: Record<string, string | null> = {};
+  let pendingField: "name" | "location" | "experience" | null = null;
+
+  for (const turn of turns) {
+    const text = turn.message_text?.trim();
+    if (!text) continue;
+    const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+    if (turn.direction === "outbound") {
+      if (/nombre completo|cual es tu nombre|compart.*nombre/.test(normalized)) pendingField = "name";
+      else if (/provincia.*canton.*distrito|donde viv|en que zona/.test(normalized)) pendingField = "location";
+      else if (/experiencia.*seguridad|has trabajado.*seguridad|ya tenes experiencia/.test(normalized)) pendingField = "experience";
+      continue;
+    }
+
+    if (turn.direction !== "inbound" || !pendingField) continue;
+    if (pendingField === "name") {
+      const parsed = splitCandidateName(text);
+      if (parsed) {
+        data.first_name = parsed.firstName;
+        data.last_name = parsed.lastName;
+      }
+    } else if (pendingField === "location" && /^[\p{L}\p{M}' .-]{2,100}$/u.test(text)) {
+      data.district = text;
+    } else if (pendingField === "experience" && text.length >= 8) {
+      data.experience_summary = text;
+    }
+    pendingField = null;
+  }
+
+  const explicitName = extractCandidateNameFromMessages(
+    turns.filter((turn) => turn.direction === "inbound").map((turn) => turn.message_text)
+  );
+  if (!data.first_name && explicitName) {
+    data.first_name = explicitName.firstName;
+    data.last_name = explicitName.lastName;
+  }
+  return data;
+}
