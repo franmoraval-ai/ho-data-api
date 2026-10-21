@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+import { extractCandidateNameFromMessages, splitCandidateName } from "@/lib/recruitment/candidate-name";
 import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { decryptMetaAccessToken } from "@/lib/meta/embedded-signup";
@@ -219,18 +220,43 @@ export async function sendConversationToApplications(formData: FormData): Promis
   ]);
   if (!conversation || !job) return;
 
-  const { data: contact } = await admin
-    .from("contacts")
-    .select("name, phone_number")
-    .eq("id", conversation.contact_id)
-    .eq("company_id", membership.companyId)
-    .maybeSingle();
+  const [{ data: contact }, { data: intakeSession }, { data: conversationMessages }] = await Promise.all([
+    admin
+      .from("contacts")
+      .select("name, phone_number")
+      .eq("id", conversation.contact_id)
+      .eq("company_id", membership.companyId)
+      .maybeSingle(),
+    admin
+      .from("recruitment_whatsapp_sessions")
+      .select("data")
+      .eq("conversation_id", conversation.id)
+      .eq("company_id", membership.companyId)
+      .maybeSingle(),
+    admin
+      .from("messages")
+      .select("message_text")
+      .eq("conversation_id", conversation.id)
+      .eq("company_id", membership.companyId)
+      .eq("direction", "inbound")
+      .order("created_at"),
+  ]);
   if (!contact) return;
 
-  const nameParts = (contact.name?.trim() || contact.phone_number || "Candidato de WhatsApp")
-    .split(/\s+/);
-  const firstName = nameParts.shift() ?? "Candidato";
-  const lastName = nameParts.join(" ") || null;
+  const sessionData = intakeSession?.data as Record<string, string | null> | null;
+  const nameFromSession = sessionData?.first_name
+    ? { firstName: sessionData.first_name, lastName: sessionData.last_name ?? null }
+    : null;
+  const nameFromConversation = extractCandidateNameFromMessages(
+    (conversationMessages ?? []).map((item) => item.message_text)
+  );
+  const nameFromWhatsApp = splitCandidateName(contact.name);
+  const candidateName = nameFromSession ?? nameFromConversation ?? nameFromWhatsApp ?? {
+    firstName: "Candidato",
+    lastName: null,
+  };
+  const firstName = candidateName.firstName;
+  const lastName = candidateName.lastName;
 
   const { data: applicationId, error } = await admin.rpc(
     "create_recruitment_whatsapp_application",
