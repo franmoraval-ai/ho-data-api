@@ -1,3 +1,5 @@
+import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+
 type OutboxRequest = {
   id: string;
   company_id: string;
@@ -8,8 +10,7 @@ type OutboxRequest = {
 export async function processRecruitmentDocumentRequests(limit = 10) {
   const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
-  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-  if (!supabaseUrl || !secret || !accessToken) return { claimed: 0, processed: 0, failed: 0 };
+  if (!supabaseUrl || !secret) return { claimed: 0, processed: 0, failed: 0 };
   const headers = { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
   const claimResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/claim_recruitment_document_requests`, {
     method: "POST",
@@ -22,7 +23,7 @@ export async function processRecruitmentDocumentRequests(limit = 10) {
 
   for (const request of requests) {
     try {
-      await processRequest(request, supabaseUrl, headers, accessToken);
+      await processRequest(request, supabaseUrl, headers);
       await completeRequest(request.id, null, supabaseUrl, headers);
       processed += 1;
     } catch (error) {
@@ -40,8 +41,7 @@ export async function processRecruitmentDocumentRequests(limit = 10) {
 async function processRequest(
   request: OutboxRequest,
   supabaseUrl: string,
-  headers: Record<string, string>,
-  accessToken: string
+  headers: Record<string, string>
 ) {
   const application = await getOne<{ candidate_id: string }>(
     `${supabaseUrl}/rest/v1/recruitment_job_applications?id=eq.${request.application_id}&company_id=eq.${request.company_id}&select=candidate_id`,
@@ -58,10 +58,22 @@ async function processRequest(
     `${supabaseUrl}/rest/v1/conversations?id=eq.${candidate.whatsapp_conversation_id}&select=whatsapp_number_id`,
     headers
   );
-  const channel = await getOne<{ phone_number_id: string }>(
-    `${supabaseUrl}/rest/v1/whatsapp_numbers?id=eq.${conversation.whatsapp_number_id}&select=phone_number_id`,
+  const channel = await getOne<{ phone_number_id: string; waba_id: string | null; company_id: string }>(
+    `${supabaseUrl}/rest/v1/whatsapp_numbers?id=eq.${conversation.whatsapp_number_id}&select=phone_number_id,waba_id,company_id`,
     headers
   );
+  const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+  const integrationToken = channel.waba_id && encryptionKey
+    ? await getMetaIntegrationAccessToken({
+        companyId: channel.company_id,
+        encryptionKey,
+        headers,
+        supabaseUrl,
+        wabaId: channel.waba_id,
+      })
+    : null;
+  const accessToken = integrationToken ?? process.env.WHATSAPP_ACCESS_TOKEN ?? null;
+  if (!accessToken) throw new Error("WhatsApp credential unavailable for recruitment document request");
   const requirement = await getOne<{ label: string }>(
     `${supabaseUrl}/rest/v1/recruitment_document_requirements?company_id=eq.${request.company_id}` +
       `&application_id=eq.${request.application_id}&status=eq.pending&select=label&order=position.asc&limit=1`,
