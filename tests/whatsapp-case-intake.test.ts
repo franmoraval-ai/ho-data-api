@@ -224,3 +224,16 @@ test("human review enables payment only when the case is ready to process", asyn
   assert.match(migration, /'validacion_controlpas'/);
   assert.match(migration, /Nunca solicites validacion_controlpas al cliente/);
 });
+
+test("bot configuration assigns automation only to the selected WhatsApp number", async () => {
+  const actions = await readFile("app/(panel)/clients/[id]/actions.ts", "utf8");
+
+  const clearAllCommercialNumbers =
+    /update\(\{ assistant_id: null \}\)[\s\S]*?eq\("company_id", authorization\.companyId\)[\s\S]*?eq\("mode", "commercial"\)/;
+  const assignSelectedNumberOnlyWhenActive =
+    /if \(active\) \{[\s\S]*?update\(\{ assistant_id: savedAssistantId \}\)[\s\S]*?eq\("id", whatsappNumberId\)[\s\S]*?eq\("company_id", authorization\.companyId\)[\s\S]*?eq\("mode", "commercial"\)/;
+
+  assert.match(actions, clearAllCommercialNumbers);
+  assert.match(actions, assignSelectedNumberOnlyWhenActive);
+  assert.doesNotMatch(actions, /eq\("assistant_id", savedAssistantId\)/);
+});
