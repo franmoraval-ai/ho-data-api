@@ -36,7 +36,7 @@ test("the private security prompt prevents impersonation and unsafe collection",
   assert.match(privateSecurityAssistantPrompt, /recopilar información y documentos/);
   assert.match(privateSecurityAssistantPrompt, /No eres funcionario ni representante/);
   assert.match(privateSecurityAssistantPrompt, /Nunca solicites contraseñas/);
-  assert.match(privateSecurityAssistantPrompt, /una pregunta breve a la vez/);
+  assert.match(privateSecurityAssistantPrompt, /una sola pregunta breve a la vez/);
   assert.match(privateSecurityAssistantPrompt, /solicita únicamente la información o los comprobantes faltantes/);
   assert.match(privateSecurityAssistantPrompt, /cancelar o salir/);
   assert.match(privateSecurityAssistantPrompt, /https:\/\/www\.controlpas\.go\.cr/);
