@@ -8,7 +8,7 @@ import { useActionState, useState } from "react";
 import {
   changeApplicationStage, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
-  deleteRecruitmentJob, scheduleRecruitmentInterview,
+  deleteRecruitmentJob, scheduleRecruitmentInterview, updateRecruitmentCandidateName,
   type RecruitmentActionState,
 } from "./recruitment-actions";
 
@@ -68,6 +68,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const [interviewState, interviewAction, interviewPending] = useActionState(scheduleRecruitmentInterview, initialState);
   const [followupState, followupAction, followupPending] = useActionState(createRecruitmentFollowup, initialState);
   const [customStageState, customStageAction, customStagePending] = useActionState(createRecruitmentStage, initialState);
+  const [nameState, nameAction, namePending] = useActionState(updateRecruitmentCandidateName, initialState);
 
   const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const jobById = new Map(jobs.map((job) => [job.id, job]));
@@ -179,6 +180,13 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Expediente de talento</p><h2>{fullName(candidateById.get(selected.candidate_id))}</h2><span>{jobById.get(selected.job_id)?.title}</span></div><button className="icon-button" onClick={() => setSelectedId(null)} aria-label="Cerrar"><X size={18} /></button></header>
           <CandidateDetail candidate={candidateById.get(selected.candidate_id)} />
+          {canManage && candidateById.get(selected.candidate_id) && <DrawerForm title="Editar nombre del postulante" action={nameAction} pending={namePending} state={nameState}>
+            <input type="hidden" name="candidate_id" value={selected.candidate_id} />
+            <div className="ats-form-pair">
+              <label>Nombre<input name="first_name" defaultValue={candidateById.get(selected.candidate_id)?.first_name ?? ""} required /></label>
+              <label>Apellidos<input name="last_name" defaultValue={candidateById.get(selected.candidate_id)?.last_name ?? ""} /></label>
+            </div>
+          </DrawerForm>}
           <DocumentChecklist requirements={requirements.filter((item) => item.application_id === selected.id)} />
           {canManage && <>
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
