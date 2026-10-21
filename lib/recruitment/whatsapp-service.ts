@@ -93,7 +93,17 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
       }>;
       initialData = extractCandidateContextFromConversation(turns);
       if (session) {
-        session = { ...session, data: { ...initialData, ...session.data } };
+        const storedName = (session.data.first_name ?? "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+        const storedNameIsAnswer = /\b(portacion|salario|sueldo|horario|requisito|licencia)\b/.test(storedName);
+        session = {
+          ...session,
+          data: storedNameIsAnswer
+            ? { ...session.data, ...initialData }
+            : { ...initialData, ...session.data },
+        };
       }
     }
   }
