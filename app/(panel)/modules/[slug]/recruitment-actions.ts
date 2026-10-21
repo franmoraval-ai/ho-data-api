@@ -6,6 +6,7 @@ import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageRecruitment } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
+import { sendRecruitmentInterviewNotification } from "@/lib/recruitment/interview-notification";
 import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
@@ -153,7 +154,7 @@ export async function changeApplicationStage(
 
   const supabase = await createClient();
   const { data: applicationBefore } = await supabase.from("recruitment_job_applications")
-    .select("document_request_sent_at")
+    .select("document_request_sent_at, stage_id")
     .eq("id", applicationId).eq("company_id", membership.companyId).maybeSingle();
   const { error } = await supabase.rpc("change_recruitment_application_stage", {
     target_company_id: membership.companyId,
@@ -192,15 +193,48 @@ export async function changeApplicationStage(
       }
     }
   }
+  let interviewNotified = false;
+  if (stage?.stage_key === "interview_scheduled" && applicationBefore?.stage_id !== stageId) {
+    const { data: interview } = await supabase
+      .from("recruitment_interviews")
+      .select("scheduled_at, duration_minutes, location")
+      .eq("application_id", applicationId)
+      .eq("company_id", membership.companyId)
+      .order("scheduled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!interview) {
+      return { error: "Etapa actualizada, pero no existe una cita con fecha y hora. Programa la entrevista para poder notificar al postulante." };
+    }
+    try {
+      await sendRecruitmentInterviewNotification({
+        applicationId,
+        companyId: membership.companyId,
+        durationMinutes: interview.duration_minutes,
+        location: interview.location,
+        scheduledAt: interview.scheduled_at,
+      });
+      interviewNotified = true;
+    } catch (notificationError) {
+      console.error("Interview WhatsApp notification failed", {
+        applicationId,
+        companyId: membership.companyId,
+        message: notificationError instanceof Error ? notificationError.message : "unknown",
+      });
+      return { error: "Etapa actualizada, pero no se pudo enviar la cita por WhatsApp. Revisa el canal e inténtalo nuevamente." };
+    }
+  }
   revalidatePath(recruitmentPath);
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key) &&
       !applicationBefore?.document_request_sent_at && !documentsQueued) {
     return { error: "Etapa actualizada y checklist creado, pero no se pudo programar la solicitud. Puedes guardar nuevamente para reintentar." };
   }
   return {
-    success: documentsQueued
-      ? "Etapa actualizada. La solicitud de documentos fue programada por WhatsApp."
-      : "Etapa actualizada.",
+    success: interviewNotified
+      ? "Etapa actualizada. La información de la cita fue enviada por WhatsApp."
+      : documentsQueued
+        ? "Etapa actualizada. La solicitud de documentos fue programada por WhatsApp."
+        : "Etapa actualizada.",
   };
 }
 
@@ -214,18 +248,60 @@ export async function scheduleRecruitmentInterview(
   const scheduledAt = requiredText(formData, "scheduled_at");
   if (!applicationId || !scheduledAt) return { error: "Postulación y fecha son obligatorias." };
 
+  const scheduledDate = new Date(scheduledAt);
+  if (Number.isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
+    return { error: "La fecha y hora de la cita deben ser futuras." };
+  }
+  const durationMinutes = Number(requiredText(formData, "duration_minutes") ?? 30);
+  const location = optionalText(formData, "location");
   const supabase = await createClient();
   const { error } = await supabase.from("recruitment_interviews").insert({
     company_id: membership.companyId,
     application_id: applicationId,
-    scheduled_at: new Date(scheduledAt).toISOString(),
-    duration_minutes: Number(requiredText(formData, "duration_minutes") ?? 30),
-    location: optionalText(formData, "location"),
+    scheduled_at: scheduledDate.toISOString(),
+    duration_minutes: durationMinutes,
+    location,
     interviewer_id: membership.userId,
   });
   if (error) return { error: "No se pudo programar la entrevista." };
+
+  const { data: scheduledStage } = await supabase
+    .from("recruitment_stage_definitions")
+    .select("id")
+    .eq("company_id", membership.companyId)
+    .eq("stage_key", "interview_scheduled")
+    .maybeSingle();
+  if (scheduledStage) {
+    const { error: stageError } = await supabase.rpc("change_recruitment_application_stage", {
+      target_company_id: membership.companyId,
+      target_application_id: applicationId,
+      target_stage_id: scheduledStage.id,
+      target_note: "Cita programada y notificada por WhatsApp.",
+      target_hire_date: null,
+    });
+    if (stageError) return { error: "La cita fue guardada, pero no se pudo actualizar su estado." };
+  }
+
+  try {
+    await sendRecruitmentInterviewNotification({
+      applicationId,
+      companyId: membership.companyId,
+      durationMinutes,
+      location,
+      scheduledAt: scheduledDate.toISOString(),
+    });
+  } catch (notificationError) {
+    console.error("Interview WhatsApp notification failed", {
+      applicationId,
+      companyId: membership.companyId,
+      message: notificationError instanceof Error ? notificationError.message : "unknown",
+    });
+    revalidatePath(recruitmentPath);
+    return { error: "La cita quedó programada, pero no se pudo enviar por WhatsApp. Revisa el canal y vuelve a guardar la cita." };
+  }
+
   revalidatePath(recruitmentPath);
-  return { success: "Entrevista programada." };
+  return { success: "Cita programada y enviada al postulante por WhatsApp." };
 }
 
 export async function createRecruitmentFollowup(
