@@ -89,6 +89,39 @@ export async function createCandidateApplication(
   return { success: "Postulación creada." };
 }
 
+export async function updateRecruitmentCandidateName(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const candidateId = requiredText(formData, "candidate_id");
+  const firstName = requiredText(formData, "first_name");
+  const lastName = optionalText(formData, "last_name");
+  if (!candidateId || !firstName) return { error: "El nombre es obligatorio." };
+  if (firstName.length > 80 || (lastName?.length ?? 0) > 120) {
+    return { error: "El nombre o los apellidos son demasiado largos." };
+  }
+  if (/\d/.test(firstName) || (lastName && /\d/.test(lastName))) {
+    return { error: "El nombre y los apellidos no deben contener números." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recruitment_candidate_profiles")
+    .update({
+      first_name: firstName,
+      last_name: lastName,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", candidateId)
+    .eq("company_id", membership.companyId);
+  if (error) return { error: "No se pudo actualizar el nombre del postulante." };
+
+  revalidatePath(recruitmentPath);
+  return { success: "Nombre del postulante actualizado." };
+}
+
 export async function deleteRecruitmentJob(
   _previousState: RecruitmentActionState,
   formData: FormData
