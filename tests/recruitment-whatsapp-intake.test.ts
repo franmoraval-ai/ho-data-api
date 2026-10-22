@@ -679,6 +679,9 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(page, /candidate\.contact_id/);
   assert.match(page, /candidateByContact/);
   assert.match(page, /conversationRows\.data/);
+  assert.match(page, /recruitment_whatsapp_sessions/);
+  assert.match(page, /applicationByConversation/);
+  assert.match(page, /applicationByConversation\.get\(message\.conversation_id\)/);
   assert.match(page, /importedFileNames/);
   assert.match(page, /message\.message_type === "document"/);
   assert.match(page, /download_url: `\/api\/messages\/\$\{message\.id\}\/media`/);

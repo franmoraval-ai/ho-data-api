@@ -165,14 +165,23 @@ async function RecruitmentModule({
   const contactIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
     candidate.contact_id ? [candidate.contact_id] : []
   ))];
-  const conversationRows = contactIds.length ? await supabase.from("conversations")
-    .select("id, contact_id")
-    .eq("company_id", companyId)
-    .in("contact_id", contactIds)
-    .order("last_message_at", { ascending: false }) : { data: [], error: null };
+  const [conversationRows, sessionRows] = contactIds.length ? await Promise.all([
+    supabase.from("conversations")
+      .select("id, contact_id")
+      .eq("company_id", companyId)
+      .in("contact_id", contactIds)
+      .order("last_message_at", { ascending: false }),
+    supabase.from("recruitment_whatsapp_sessions")
+      .select("conversation_id, application_id, updated_at")
+      .eq("company_id", companyId)
+      .in("contact_id", contactIds)
+      .not("application_id", "is", null)
+      .order("updated_at", { ascending: false }),
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
   const conversationIds = [...new Set([
     ...directConversationIds,
     ...(conversationRows.data ?? []).map((conversation) => conversation.id),
+    ...(sessionRows.data ?? []).map((session) => session.conversation_id),
   ])];
   const mediaRows = conversationIds.length ? await supabase.from("messages")
     .select("id, conversation_id, whatsapp_message_id, message_type, media_filename, media_mime_type, created_at")
@@ -182,7 +191,7 @@ async function RecruitmentModule({
     .in("message_type", ["image", "document"])
     .order("created_at", { ascending: false }) : { data: [], error: null };
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, conversationRows, mediaRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, conversationRows, sessionRows, mediaRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -218,10 +227,17 @@ async function RecruitmentModule({
     const candidate = candidateByContact.get(conversation.contact_id);
     if (candidate && !candidateByConversation.has(conversation.id)) candidateByConversation.set(conversation.id, candidate);
   }
+  const applicationByConversation = new Map<string, string>();
+  for (const session of sessionRows.data ?? []) {
+    if (session.application_id && !applicationByConversation.has(session.conversation_id)) {
+      applicationByConversation.set(session.conversation_id, session.application_id);
+    }
+  }
   const conversationDocuments = (mediaRows.data ?? []).flatMap((message) => {
     if (message.whatsapp_message_id && importedMessageIds.has(message.whatsapp_message_id)) return [];
     const candidate = candidateByConversation.get(message.conversation_id);
-    const applicationId = candidate ? applicationByCandidate.get(candidate.id) : null;
+    const applicationId = applicationByConversation.get(message.conversation_id) ??
+      (candidate ? applicationByCandidate.get(candidate.id) : null);
     if (!applicationId) return [];
     if (message.message_type === "document" && message.media_filename &&
         importedFileNames.get(applicationId)?.has(message.media_filename.trim().toLocaleLowerCase("es"))) return [];
