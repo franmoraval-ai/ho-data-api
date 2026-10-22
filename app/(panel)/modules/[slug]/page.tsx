@@ -8,6 +8,7 @@ import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { getConfiguredWidgetKeys } from "@/lib/module-analytics";
 import { canManageBookings, canManageCases, canManageHr, canManageRecruitment, canManageServiceCatalog } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { CaseWorkspace, type CaseFile } from "./case-workspace";
 import { BookingWorkspace, type Appointment, type AvailabilityRule, type BookingLocation, type BookingResource, type BookingService } from "./booking-workspace";
 import { HrWorkspace, type HrEvaluation, type HrPerson, type HrRequest } from "./hr-workspace";
@@ -132,6 +133,7 @@ async function RecruitmentModule({
   dashboardModule: { name: string; description: string | null; icon: string };
 }) {
   const supabase = await createClient();
+  const admin = createAdminClient();
   const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows] = await Promise.all([
     supabase.from("recruitment_stage_definitions")
       .select("id, name, category, color, position")
@@ -171,7 +173,7 @@ async function RecruitmentModule({
       .eq("company_id", companyId)
       .in("contact_id", contactIds)
       .order("last_message_at", { ascending: false }),
-    supabase.from("recruitment_whatsapp_sessions")
+    admin.from("recruitment_whatsapp_sessions")
       .select("conversation_id, application_id, updated_at")
       .eq("company_id", companyId)
       .in("contact_id", contactIds)

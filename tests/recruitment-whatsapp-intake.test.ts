@@ -677,7 +677,11 @@ test("historic WhatsApp recruitment images can be analyzed from the dossier", as
   assert.match(actions, /analyzeRecruitmentConversationDocuments/);
   assert.match(actions, /storeRecruitmentWhatsAppDocument/);
   assert.match(actions, /getMetaIntegrationAccessToken/);
+  assert.match(actions, /historicRecruitmentMediaId/);
+  assert.match(actions, /message\.media_id \?\? historicRecruitmentMediaId/);
+  assert.match(actions, /raw_payload/);
   assert.match(workspace, /Analizar archivos de WhatsApp/);
+  assert.match(await readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"), /admin\.from\("recruitment_whatsapp_sessions"\)/);
 });
 
 test("unidentified recruitment files remain available for manual classification", async () => {

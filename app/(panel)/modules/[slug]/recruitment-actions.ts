@@ -15,6 +15,24 @@ import { createClient } from "@/lib/supabase/server";
 export type RecruitmentActionState = { error?: string; success?: string };
 const recruitmentPath = "/modules/recruitment";
 
+function findWhatsAppPayload(value: unknown, messageId: string): Record<string, unknown> | null {
+  if (!value || typeof value !== "object") return null;
+  if (!Array.isArray(value) && (value as Record<string, unknown>).id === messageId) return value as Record<string, unknown>;
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    const found = findWhatsAppPayload(child, messageId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function historicRecruitmentMediaId(message: { whatsapp_message_id: string | null; message_type: string | null; raw_payload: unknown }) {
+  if (!message.whatsapp_message_id || !message.message_type) return null;
+  const stored = findWhatsAppPayload(message.raw_payload, message.whatsapp_message_id);
+  const media = stored?.[message.message_type];
+  if (!media || typeof media !== "object" || Array.isArray(media)) return null;
+  return typeof (media as Record<string, unknown>).id === "string" ? (media as Record<string, unknown>).id as string : null;
+}
+
 export async function analyzeRecruitmentConversationDocuments(
   _previousState: RecruitmentActionState,
   formData: FormData
@@ -39,9 +57,9 @@ export async function analyzeRecruitmentConversationDocuments(
   const [{ data: conversation }, { data: mediaMessages }] = await Promise.all([
     admin.from("conversations").select("whatsapp_number_id").eq("id", conversationId)
       .eq("company_id", membership.companyId).maybeSingle(),
-    admin.from("messages").select("whatsapp_message_id,media_id,media_filename,message_text")
+    admin.from("messages").select("whatsapp_message_id,message_type,media_id,media_filename,message_text,raw_payload")
       .eq("conversation_id", conversationId).eq("company_id", membership.companyId)
-      .eq("direction", "inbound").not("media_id", "is", null).order("created_at"),
+      .eq("direction", "inbound").in("message_type", ["image", "document"]).order("created_at"),
   ]);
   if (!conversation?.whatsapp_number_id || !mediaMessages?.length) return { error: "No hay archivos de WhatsApp para analizar." };
   const { data: channel } = await admin.from("whatsapp_numbers").select("waba_id")
@@ -55,13 +73,14 @@ export async function analyzeRecruitmentConversationDocuments(
   if (!accessToken) return { error: "No se pudo acceder a los archivos de WhatsApp." };
   let imported = 0;
   for (const message of mediaMessages) {
-    if (!message.media_id || !message.whatsapp_message_id) continue;
+    const mediaId = message.media_id ?? historicRecruitmentMediaId(message);
+    if (!mediaId || !message.whatsapp_message_id) continue;
     try {
       await storeRecruitmentWhatsAppDocument({
         accessToken, apiVersion: process.env.WHATSAPP_API_VERSION ?? "v26.0",
         applicationId, candidateId: application.candidate_id, companyId: membership.companyId,
         documentKind: classifyRecruitmentDocument([message.media_filename, message.message_text].filter(Boolean).join(" ")),
-        fileName: message.media_filename ?? undefined, headers, mediaId: message.media_id,
+        fileName: message.media_filename ?? undefined, headers, mediaId,
         requirementId: null, supabaseUrl, whatsappMessageId: message.whatsapp_message_id,
       });
       imported += 1;
