@@ -668,4 +668,7 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(page, /createSignedUrl/);
   assert.match(workspace, /Sin identificar/);
   assert.match(workspace, /Asignar tipo/);
+  assert.match(workspace, /!requirements\.length && !documents\.length/);
+  assert.match(workspace, /document\.mime_type\.startsWith\("image\/"\)/);
+  assert.match(workspace, /ats-document-thumbnail/);
 });
