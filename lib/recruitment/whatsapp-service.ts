@@ -223,12 +223,13 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
   const requirements = await requirementsResponse.json() as Array<{
     id: string; label: string; status: string; position: number;
   }>;
-  if (!requirements.length) return null;
-
   const pending = requirements.find((requirement) => requirement.status === "pending");
-  if (!pending) return "¡Gracias! Su expediente documental está completo y listo para revisión de RR.HH.";
   if (!args.media) {
-    return `Para continuar con su expediente, envíe ahora: *${pending.label}*. Puede ser una foto clara o un archivo PDF.`;
+    return pending
+      ? `Para continuar con su expediente, envíe ahora: *${pending.label}*. Puede ser una foto clara o un archivo PDF.`
+      : requirements.length
+        ? "¡Gracias! Su expediente documental está completo y listo para revisión de RR.HH."
+        : null;
   }
   const existingDocumentResponse = await fetch(
     `${args.supabaseUrl}/rest/v1/recruitment_candidate_documents` +
@@ -238,7 +239,9 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
   );
   if (!existingDocumentResponse.ok) throw new Error("Recruitment document retry lookup failed");
   if (((await existingDocumentResponse.json()) as unknown[]).length) {
-    return `Documento recibido. Ahora envíe: *${pending.label}*.`;
+    return pending
+      ? `Documento recibido. Ahora envíe: *${pending.label}*.`
+      : "Este archivo ya estaba agregado a su expediente.";
   }
   if (!args.accessToken) throw new Error("Recruitment document token missing");
 
@@ -265,11 +268,14 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
     documentKind: classifyRecruitmentDocument(
       [args.media.fileName, args.incomingText].filter(Boolean).join(" ")
     ) ?? undefined,
-    requirementId: pending.id,
+      requirementId: pending?.id ?? null,
     supabaseUrl: args.supabaseUrl,
     whatsappMessageId: args.whatsappMessageId,
   });
 
+  if (!pending) {
+    return "Archivo recibido y agregado a su expediente para revisión de RR.HH.";
+  }
   const next = requirements.find(
     (requirement) => requirement.status === "pending" && requirement.id !== pending.id
   );

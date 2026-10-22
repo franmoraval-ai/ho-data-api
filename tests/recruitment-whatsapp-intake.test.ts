@@ -660,6 +660,9 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(migration, /requirement\.document_kind = document\.document_kind/);
   assert.match(service, /importEarlierConversationDocuments/);
   assert.match(service, /requirementId: null/);
+  assert.match(service, /requirementId: pending\?\.id \?\? null/);
+  assert.match(service, /Archivo recibido y agregado a su expediente/);
+  assert.doesNotMatch(service, /if \(!requirements\.length\) return null/);
   assert.match(actions, /classifyRecruitmentCandidateDocument/);
   assert.match(page, /recruitment_candidate_documents/);
   assert.match(page, /createSignedUrl/);
