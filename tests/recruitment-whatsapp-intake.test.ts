@@ -666,6 +666,18 @@ test("recruitment images are recognized by content and matched to pending requir
   assert.match(documents, /document_kind=eq/);
   assert.match(documents, /classification_status: requirementId \? "classified" : "unclassified"/);
   assert.match(page, /seenConversationDocuments/);
+  assert.match(documents, /OPENAI_VISION_MODEL/);
+});
+
+test("historic WhatsApp recruitment images can be analyzed from the dossier", async () => {
+  const [actions, workspace] = await Promise.all([
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
+  ]);
+  assert.match(actions, /analyzeRecruitmentConversationDocuments/);
+  assert.match(actions, /storeRecruitmentWhatsAppDocument/);
+  assert.match(actions, /getMetaIntegrationAccessToken/);
+  assert.match(workspace, /Analizar archivos de WhatsApp/);
 });
 
 test("unidentified recruitment files remain available for manual classification", async () => {

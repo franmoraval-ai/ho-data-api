@@ -7,7 +7,7 @@ import {
 import Image from "next/image";
 import { useActionState, useState } from "react";
 import {
-  changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
+  analyzeRecruitmentConversationDocuments, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
   deleteRecruitmentJob, scheduleRecruitmentInterview, updateRecruitmentCandidateName,
   type RecruitmentActionState,
@@ -263,6 +263,7 @@ function DocumentChecklist({ canManage, documents, requirements }: {
 }) {
   if (!requirements.length && !documents.length) return <section className="ats-drawer-form"><h3>Documentos</h3><p className="ats-column-empty">Se solicitarán al avanzar a preselección.</p></section>;
   const unclassified = documents.filter((document) => document.persisted !== false && document.classification_status === "unclassified");
+  const conversationFiles = documents.filter((document) => document.persisted === false);
   return <section className="ats-drawer-form"><h3>Documentos</h3>{requirements.length ? <div className="ats-document-list">
     {requirements.map((requirement) => <div key={requirement.id} className={requirement.status === "received" ? "received" : "pending"}>
       {requirement.status === "received" ? <Check size={15} /> : <FileText size={15} />}
@@ -277,7 +278,15 @@ function DocumentChecklist({ canManage, documents, requirements }: {
       {document.download_url ? <a aria-label={`Descargar ${document.file_name}`} className="ats-document-download" href={document.download_url} rel="noreferrer" target="_blank"><Download size={15} /></a> : null}
       {canManage && requirements.length > 0 && document.persisted !== false && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
     </article>)}
-  </div> : null}{requirements.length > 0 && unclassified.length ? <p className="ats-document-warning">{unclassified.length} {unclassified.length === 1 ? "archivo necesita" : "archivos necesitan"} clasificación manual.</p> : null}</section>;
+  </div> : null}{canManage && conversationFiles.length ? <AnalyzeConversationDocumentsForm applicationId={conversationFiles[0].application_id} /> : null}{requirements.length > 0 && unclassified.length ? <p className="ats-document-warning">{unclassified.length} {unclassified.length === 1 ? "archivo necesita" : "archivos necesitan"} clasificación manual.</p> : null}</section>;
+}
+function AnalyzeConversationDocumentsForm({ applicationId }: { applicationId: string }) {
+  const [state, action, pending] = useActionState(analyzeRecruitmentConversationDocuments, initialState);
+  return <form action={action} className="ats-document-analyzer">
+    <input name="application_id" type="hidden" value={applicationId} />
+    <button disabled={pending} type="submit">{pending ? "Analizando imágenes..." : "Analizar archivos de WhatsApp"}</button>
+    <ActionMessage state={state} />
+  </form>;
 }
 function DocumentClassificationForm({ documentId, requirements }: { documentId: string; requirements: RecruitmentDocumentRequirement[] }) {
   const [state, action, pending] = useActionState(classifyRecruitmentCandidateDocument, initialState);

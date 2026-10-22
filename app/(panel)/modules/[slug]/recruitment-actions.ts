@@ -7,10 +7,71 @@ import { canManageRecruitment } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
 import { sendRecruitmentInterviewNotification } from "@/lib/recruitment/interview-notification";
+import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
+import { classifyRecruitmentDocument } from "@/lib/recruitment/document-classification";
+import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
 import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
 const recruitmentPath = "/modules/recruitment";
+
+export async function analyzeRecruitmentConversationDocuments(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const applicationId = requiredText(formData, "application_id");
+  if (!applicationId) return { error: "La postulación no es válida." };
+  const admin = createAdminClient();
+  const { data: application } = await admin.from("recruitment_job_applications")
+    .select("candidate_id").eq("id", applicationId).eq("company_id", membership.companyId).maybeSingle();
+  if (!application) return { error: "No se encontró la postulación." };
+  const [{ data: session }, { data: candidate }] = await Promise.all([
+    admin.from("recruitment_whatsapp_sessions").select("conversation_id")
+      .eq("application_id", applicationId).eq("company_id", membership.companyId)
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    admin.from("recruitment_candidate_profiles").select("whatsapp_conversation_id")
+      .eq("id", application.candidate_id).eq("company_id", membership.companyId).maybeSingle(),
+  ]);
+  const conversationId = session?.conversation_id ?? candidate?.whatsapp_conversation_id;
+  if (!conversationId) return { error: "El expediente no tiene una conversación de WhatsApp vinculada." };
+  const [{ data: conversation }, { data: mediaMessages }] = await Promise.all([
+    admin.from("conversations").select("whatsapp_number_id").eq("id", conversationId)
+      .eq("company_id", membership.companyId).maybeSingle(),
+    admin.from("messages").select("whatsapp_message_id,media_id,media_filename,message_text")
+      .eq("conversation_id", conversationId).eq("company_id", membership.companyId)
+      .eq("direction", "inbound").not("media_id", "is", null).order("created_at"),
+  ]);
+  if (!conversation?.whatsapp_number_id || !mediaMessages?.length) return { error: "No hay archivos de WhatsApp para analizar." };
+  const { data: channel } = await admin.from("whatsapp_numbers").select("waba_id")
+    .eq("id", conversation.whatsapp_number_id).eq("company_id", membership.companyId).maybeSingle();
+  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+  if (!channel?.waba_id || !supabaseUrl || !secret || !encryptionKey) return { error: "La integración de WhatsApp no está disponible." };
+  const headers = { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
+  const accessToken = await getMetaIntegrationAccessToken({ companyId: membership.companyId, encryptionKey, headers, supabaseUrl, wabaId: channel.waba_id });
+  if (!accessToken) return { error: "No se pudo acceder a los archivos de WhatsApp." };
+  let imported = 0;
+  for (const message of mediaMessages) {
+    if (!message.media_id || !message.whatsapp_message_id) continue;
+    try {
+      await storeRecruitmentWhatsAppDocument({
+        accessToken, apiVersion: process.env.WHATSAPP_API_VERSION ?? "v26.0",
+        applicationId, candidateId: application.candidate_id, companyId: membership.companyId,
+        documentKind: classifyRecruitmentDocument([message.media_filename, message.message_text].filter(Boolean).join(" ")),
+        fileName: message.media_filename ?? undefined, headers, mediaId: message.media_id,
+        requirementId: null, supabaseUrl, whatsappMessageId: message.whatsapp_message_id,
+      });
+      imported += 1;
+    } catch (error) {
+      console.warn("Historic recruitment media analysis failed", { applicationId, messageId: message.whatsapp_message_id, message: error instanceof Error ? error.message : "unknown" });
+    }
+  }
+  revalidatePath(recruitmentPath);
+  return imported ? { success: `${imported} archivo(s) analizado(s).` } : { error: "No se pudo analizar ningún archivo; algunos medios pueden haber vencido." };
+}
 
 async function authorizeRecruitment() {
   const membership = await getCurrentMembership();
