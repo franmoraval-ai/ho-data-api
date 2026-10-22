@@ -148,11 +148,13 @@ test("delivery statuses are stored without entering the commercial flow", async 
 });
 
 test("webhook operations can isolate failures without widening retry eligibility", async () => {
-  const [table, page, actions, sidebar] = await Promise.all([
+  const [table, page, actions, sidebar, liveRefresh, retryButton] = await Promise.all([
     readFile("app/(panel)/webhooks/webhook-event-table.tsx", "utf8"),
     readFile("app/(panel)/webhooks/page.tsx", "utf8"),
     readFile("app/(panel)/webhooks/actions.ts", "utf8"),
     readFile("components/app-sidebar.tsx", "utf8"),
+    readFile("app/(panel)/webhooks/operations-live-refresh.tsx", "utf8"),
+    readFile("app/(panel)/webhooks/retry-number-button.tsx", "utf8"),
   ]);
 
   assert.match(table, /normalize\("NFD"\)/);
@@ -169,6 +171,11 @@ test("webhook operations can isolate failures without widening retry eligibility
   assert.match(actions, /eq\("company_id", membership\.companyId\)/);
   assert.match(actions, /event\.partition_key\.split\(":"\)\[1\]/);
   assert.match(sidebar, /Operación de bots/);
+  assert.match(liveRefresh, /15_000/);
+  assert.match(liveRefresh, /document\.visibilityState/);
+  assert.match(retryButton, /retryFailedWebhookEventsForNumber/);
+  assert.match(actions, /like\("partition_key", `%:\$\{number\.phone_number_id\}:%`\)/);
+  assert.match(actions, /webhook\.number_failures_retried/);
 });
 
 test("batched Meta payloads preserve every message and delivery status", () => {

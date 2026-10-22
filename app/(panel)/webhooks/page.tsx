@@ -6,6 +6,8 @@ import { getCurrentMembership } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { WebhookEventTable, type WebhookEventItem } from "./webhook-event-table";
+import { OperationsLiveRefresh } from "./operations-live-refresh";
+import { RetryNumberButton } from "./retry-number-button";
 
 type AssistantRelation = { name: string; active: boolean };
 type AttentionRow = { conversation_id: string; last_direction: string; wait_minutes: number };
@@ -115,6 +117,7 @@ export default async function WebhooksPage({ searchParams }: {
 
   return (
     <div className="page-stack">
+      <OperationsLiveRefresh />
       <header className="page-header">
         <div><p className="eyebrow">Control y recuperación</p><h1>Operación de bots</h1><p>Salud por número, conversaciones esperando respuesta y eventos recuperables.</p></div>
         <form className="conversation-number-filter" method="get">
@@ -153,6 +156,7 @@ export default async function WebhooksPage({ searchParams }: {
         })}</tbody></table></div> : <div className="empty-state"><CheckCircle2 aria-hidden="true" size={28} /><h2>Sin pendientes críticos</h2><p>No hay conversaciones esperando ni formularios pausados en este número.</p></div>}
       </section>
 
+      <div className="section-heading"><div><p className="eyebrow">Recuperación automática</p><h2>Control de errores</h2></div>{selectedNumberId ? <RetryNumberButton count={failedEvents.length} whatsappNumberId={selectedNumberId} /> : null}</div>
       <WebhookEventTable events={eventRecords as WebhookEventItem[]} />
     </div>
   );
