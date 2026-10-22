@@ -62,6 +62,19 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   if (!sessionResponse.ok) throw new Error("Recruitment session lookup failed");
   const sessions = await sessionResponse.json() as RecruitmentWhatsAppSession[];
   let session: RecruitmentWhatsAppSession | null = sessions[0] ?? null;
+  const normalizedIncoming = args.incomingText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  if (session?.step === "complete" && session.application_id) {
+    const rejectedNotice = await getRejectedApplicationNotice(args, session.application_id);
+    if (rejectedNotice) {
+      const requestsAnotherVacancy = /\b(nueva|nuevas|otra|otras)\s+(vacante|vacantes|oportunidad|oportunidades)\b|\b(volver a postular|quiero postular|quiero trabajar)\b/.test(normalizedIncoming);
+      if (requestsAnotherVacancy) {
+        session = null;
+      } else {
+        return { handled: true, replyText: rejectedNotice };
+      }
+    }
+  }
   if (
     session?.selected_job_id &&
     session.step !== "complete" &&
@@ -71,8 +84,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   }
 
   if (session?.step === "complete" && session.application_id) {
-    const normalized = args.incomingText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const continuesDocuments = Boolean(args.media) || /\b(documento|documentos|archivo|archivos|requisito|requisitos|expediente)\b/.test(normalized);
+    const continuesDocuments = Boolean(args.media) || /\b(documento|documentos|archivo|archivos|requisito|requisitos|expediente)\b/.test(normalizedIncoming);
     if (continuesDocuments) {
       const documentReply = await handleCandidateDocuments(args, session.application_id);
       if (documentReply) return { handled: true, replyText: documentReply };
@@ -209,6 +221,43 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   if (!saveSessionResponse.ok) throw new Error("Recruitment session save failed");
 
   return { handled: transition.handled, replyText: transition.replyText };
+}
+
+async function getRejectedApplicationNotice(args: IntakeArgs, applicationId: string) {
+  const applicationResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_job_applications` +
+      `?id=eq.${encodeURIComponent(applicationId)}` +
+      `&company_id=eq.${encodeURIComponent(args.companyId)}` +
+      `&select=stage_id,job_id&limit=1`,
+    { headers: args.headers }
+  );
+  if (!applicationResponse.ok) throw new Error("Recruitment application status lookup failed");
+  const applications = await applicationResponse.json() as Array<{ stage_id: string; job_id: string }>;
+  const application = applications[0];
+  if (!application) return null;
+
+  const [stageResponse, jobResponse] = await Promise.all([
+    fetch(
+      `${args.supabaseUrl}/rest/v1/recruitment_stage_definitions` +
+        `?id=eq.${encodeURIComponent(application.stage_id)}` +
+        `&company_id=eq.${encodeURIComponent(args.companyId)}` +
+        `&select=category&limit=1`,
+      { headers: args.headers }
+    ),
+    fetch(
+      `${args.supabaseUrl}/rest/v1/recruitment_job_openings` +
+        `?id=eq.${encodeURIComponent(application.job_id)}` +
+        `&company_id=eq.${encodeURIComponent(args.companyId)}` +
+        `&select=title&limit=1`,
+      { headers: args.headers }
+    ),
+  ]);
+  if (!stageResponse.ok || !jobResponse.ok) throw new Error("Recruitment rejection status lookup failed");
+  const stages = await stageResponse.json() as Array<{ category: string }>;
+  if (stages[0]?.category !== "rejected") return null;
+  const jobs = await jobResponse.json() as Array<{ title: string }>;
+  const jobLabel = jobs[0]?.title ? ` para *${jobs[0].title}*` : "";
+  return `Gracias por escribirnos. Te informamos que tu postulación${jobLabel} fue cerrada y no continúa en el proceso de selección.\n\nAgradecemos mucho tu interés. Si querés conocer otras oportunidades, respondé *nuevas vacantes*.`;
 }
 
 async function handleCandidateDocuments(args: IntakeArgs, applicationId: string) {

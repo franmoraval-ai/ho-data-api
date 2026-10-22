@@ -502,6 +502,15 @@ test("recruitment WhatsApp persistence is tenant scoped and service-only", async
   assert.doesNotMatch(completionFix, /application\.candidate_id = candidate_id/);
 });
 
+test("discarded applications notify candidates when they write again", async () => {
+  const service = await readFile("lib/recruitment/whatsapp-service.ts", "utf8");
+  assert.match(service, /getRejectedApplicationNotice/);
+  assert.match(service, /category !== "rejected"/);
+  assert.match(service, /fue cerrada y no continúa en el proceso de selección/);
+  assert.match(service, /respondé \*nuevas vacantes\*/);
+  assert.match(service, /requestsAnotherVacancy[\s\S]*session = null/);
+});
+
 test("webhook routes recruitment before case and sales processing", async () => {
   const [route, service, channelMigration] = await Promise.all([
     readFile("app/api/webhook/route.ts", "utf8"),
