@@ -679,6 +679,8 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(page, /candidate\.contact_id/);
   assert.match(page, /candidateByContact/);
   assert.match(page, /conversationRows\.data/);
+  assert.match(page, /importedFileNames/);
+  assert.match(page, /message\.message_type === "document"/);
   assert.match(page, /download_url: `\/api\/messages\/\$\{message\.id\}\/media`/);
   assert.match(page, /documents=\{\[\.\.\.documents, \.\.\.conversationDocuments\]\}/);
   assert.match(workspace, /Sin identificar/);
@@ -687,4 +689,5 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(workspace, /document\.mime_type\.startsWith\("image\/"\)/);
   assert.match(workspace, /ats-document-thumbnail/);
   assert.match(workspace, /document\.persisted !== false/);
+  assert.match(workspace, /Desde conversación de WhatsApp/);
 });

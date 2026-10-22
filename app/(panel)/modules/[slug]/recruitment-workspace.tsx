@@ -262,7 +262,7 @@ function DocumentChecklist({ canManage, documents, requirements }: {
   requirements: RecruitmentDocumentRequirement[];
 }) {
   if (!requirements.length && !documents.length) return <section className="ats-drawer-form"><h3>Documentos</h3><p className="ats-column-empty">Se solicitarán al avanzar a preselección.</p></section>;
-  const unclassified = documents.filter((document) => document.classification_status === "unclassified");
+  const unclassified = documents.filter((document) => document.persisted !== false && document.classification_status === "unclassified");
   return <section className="ats-drawer-form"><h3>Documentos</h3>{requirements.length ? <div className="ats-document-list">
     {requirements.map((requirement) => <div key={requirement.id} className={requirement.status === "received" ? "received" : "pending"}>
       {requirement.status === "received" ? <Check size={15} /> : <FileText size={15} />}
@@ -273,7 +273,7 @@ function DocumentChecklist({ canManage, documents, requirements }: {
     <strong>Archivos recibidos</strong>
     {documents.map((document) => <article className={document.classification_status === "unclassified" ? "unclassified" : "classified"} key={document.id}>
       {document.download_url && document.mime_type.startsWith("image/") ? <a className="ats-document-thumbnail" href={document.download_url} rel="noreferrer" target="_blank" title={`Ver ${document.file_name}`}><Image alt={document.file_name} height={48} src={document.download_url} unoptimized width={48} /></a> : <span>{document.classification_status === "unclassified" ? <FileQuestion size={16} /> : <FileText size={16} />}</span>}
-      <div><strong title={document.file_name}>{document.file_name}</strong><small>{document.classification_status === "unclassified" ? "Sin identificar" : requirements.find((item) => item.id === document.requirement_id)?.label ?? "Clasificado"}</small></div>
+      <div><strong title={document.file_name}>{document.file_name}</strong><small>{document.persisted === false ? "Desde conversación de WhatsApp" : document.classification_status === "unclassified" ? "Sin identificar" : requirements.find((item) => item.id === document.requirement_id)?.label ?? "Clasificado"}</small></div>
       {document.download_url ? <a aria-label={`Descargar ${document.file_name}`} className="ats-document-download" href={document.download_url} rel="noreferrer" target="_blank"><Download size={15} /></a> : null}
       {canManage && requirements.length > 0 && document.persisted !== false && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
     </article>)}
