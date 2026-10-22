@@ -133,12 +133,6 @@ export default async function ClientDetailPage({
     };
   });
 
-  const configuredAssistantId = whatsappNumbers.find(
-    (number) => number.mode === "commercial" && number.assistantId
-  )?.assistantId;
-  const assistant = assistants.data?.find(
-    (candidate) => candidate.id === configuredAssistantId
-  ) ?? assistants.data?.[0] ?? null;
   const conversationNumbers = whatsappNumbers
     .filter((number) => number.mode === "commercial")
     .map((number) => ({
@@ -212,7 +206,7 @@ export default async function ClientDetailPage({
         numbers={whatsappNumbers}
       />
       <BotConfigurator
-        assistant={assistant ? {
+        assistants={(assistants.data ?? []).map((assistant) => ({
           id: assistant.id,
           name: assistant.name,
           area: assistant.area,
@@ -220,7 +214,7 @@ export default async function ClientDetailPage({
           welcomeMessage: assistant.welcome_message,
           fallbackMessage: assistant.fallback_message,
           active: assistant.active,
-        } : null}
+        }))}
         companyId={id}
         numbers={conversationNumbers}
         saveAction={saveAssistantConfiguration}
