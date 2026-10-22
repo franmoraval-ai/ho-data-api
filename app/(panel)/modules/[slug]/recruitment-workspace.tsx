@@ -187,6 +187,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
               <label>Apellidos<input name="last_name" defaultValue={candidateById.get(selected.candidate_id)?.last_name ?? ""} /></label>
             </div>
           </DrawerForm>}
+          {selected.notes ? <section className="ats-drawer-form ats-candidate-observations"><h3>Observaciones del postulante</h3><p>{selected.notes}</p></section> : null}
           <DocumentChecklist requirements={requirements.filter((item) => item.application_id === selected.id)} />
           {canManage && <>
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>

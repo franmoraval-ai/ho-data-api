@@ -155,6 +155,36 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
       throw new Error(`Recruitment application creation failed: ${await applicationResponse.text()}`);
     }
     applicationId = await applicationResponse.json() as string;
+    if (transition.data.requirement_observations) {
+      const observationText = `Observaciones declaradas por WhatsApp: ${transition.data.requirement_observations}`;
+      const currentNotesResponse = await fetch(
+        `${args.supabaseUrl}/rest/v1/recruitment_job_applications` +
+          `?id=eq.${encodeURIComponent(applicationId)}` +
+          `&company_id=eq.${encodeURIComponent(args.companyId)}` +
+          `&select=notes&limit=1`,
+        { headers: args.headers }
+      );
+      if (!currentNotesResponse.ok) throw new Error("Recruitment application notes lookup failed");
+      const currentNotesRows = await currentNotesResponse.json() as Array<{ notes: string | null }>;
+      const currentNotes = currentNotesRows[0]?.notes?.trim() ?? "";
+      const notes = currentNotes.includes(observationText)
+        ? currentNotes
+        : [currentNotes, observationText].filter(Boolean).join("\n");
+      const notesResponse = await fetch(
+        `${args.supabaseUrl}/rest/v1/recruitment_job_applications` +
+          `?id=eq.${encodeURIComponent(applicationId)}` +
+          `&company_id=eq.${encodeURIComponent(args.companyId)}`,
+        {
+          method: "PATCH",
+          headers: { ...args.headers, Prefer: "return=minimal" },
+          body: JSON.stringify({
+            notes,
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      );
+      if (!notesResponse.ok) throw new Error("Recruitment requirement observations save failed");
+    }
   }
 
   const saveSessionResponse = await fetch(

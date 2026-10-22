@@ -405,7 +405,7 @@ export async function sendConversationToApplications(formData: FormData): Promis
             wabaId: channel.waba_id,
           })
         : null;
-    const accessToken = integrationToken ?? process.env.WHATSAPP_ACCESS_TOKEN ?? null;
+    const accessToken = integrationToken;
 
     if (application?.candidate_id && requirements?.length && mediaMessages?.length &&
         supabaseUrl && headers && accessToken) {

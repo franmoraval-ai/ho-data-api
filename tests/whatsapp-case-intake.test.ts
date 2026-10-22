@@ -225,7 +225,7 @@ test("human review enables payment only when the case is ready to process", asyn
   assert.match(migration, /Nunca solicites validacion_controlpas al cliente/);
 });
 
-test("bot configuration assigns automation only to the selected WhatsApp number", async () => {
+test("bot configuration independently assigns automation to all selected WhatsApp numbers", async () => {
   const [clientActions, selfServiceActions] = await Promise.all([
     readFile("app/(panel)/clients/[id]/actions.ts", "utf8"),
     readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
@@ -235,16 +235,16 @@ test("bot configuration assigns automation only to the selected WhatsApp number"
     [clientActions, "authorization\\.companyId"],
     [selfServiceActions, "membership\\.companyId"],
   ]) {
-    const clearAllCommercialNumbers = new RegExp(
-      `update\\(\\{ assistant_id: null \\}\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)`
+    const clearOnlyThisBot = new RegExp(
+      `update\\(\\{ assistant_id: null \\}\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)[\\s\\S]*?eq\\("assistant_id", savedAssistantId\\)`
     );
-    const assignSelectedNumberOnlyWhenActive = new RegExp(
-      `if \\(active\\) \\{[\\s\\S]*?update\\(\\{ assistant_id: savedAssistantId \\}\\)[\\s\\S]*?eq\\("id", whatsappNumberId\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)`
+    const assignSelectedNumbersOnlyWhenActive = new RegExp(
+      `if \\(active && whatsappNumberIds\\.length\\) \\{[\\s\\S]*?update\\(\\{ assistant_id: savedAssistantId \\}\\)[\\s\\S]*?in\\("id", whatsappNumberIds\\)[\\s\\S]*?eq\\("company_id", ${companyScope}\\)[\\s\\S]*?eq\\("mode", "commercial"\\)`
     );
 
-    assert.match(actions, clearAllCommercialNumbers);
-    assert.match(actions, assignSelectedNumberOnlyWhenActive);
-    assert.doesNotMatch(actions, /eq\\("assistant_id", savedAssistantId\\)/);
+    assert.match(actions, clearOnlyThisBot);
+    assert.match(actions, assignSelectedNumbersOnlyWhenActive);
+    assert.match(actions, /replacedAssistantIds/);
   }
 });
 
@@ -252,32 +252,35 @@ test("bot configuration assigns automation only to the selected WhatsApp number"
 test("bot configurator shows active and inactive status for every WhatsApp number", async () => {
   const configurator = await readFile("components/bot-configurator.tsx", "utf8");
 
-  assert.match(configurator, /activeNumberId/);
+  assert.match(configurator, /assignedNumbers/);
   assert.match(configurator, /Estado del bot por número/);
-  assert.match(configurator, /Bot activo en/);
-  assert.match(configurator, /Bot activo/);
+  assert.match(configurator, /Activo en/);
+  assert.match(configurator, /Este bot está activo aquí/);
   assert.match(configurator, /Bot inactivo/);
+  assert.match(configurator, /name="whatsapp_number_ids"/);
   assert.match(configurator, /numbers\.map/);
 });
 
 
-test("bot toggle neutralizes the legacy default-assistant trigger before changing numbers", async () => {
+test("bot toggle clears its own assignments before assigning and activating selected numbers", async () => {
   const paths = [
     "app/(panel)/clients/[id]/actions.ts",
     "app/(panel)/settings/assistant/actions.ts",
   ];
 
   for (const actions of await Promise.all(paths.map((path) => readFile(path, "utf8")))) {
-    const deactivate = actions.indexOf("const deactivatedAssistants");
-    const clearAssignments = actions.indexOf("const previousAssignments");
+    const clearAssignments = Math.max(
+      actions.indexOf("const previousAssignments"),
+      actions.indexOf("const cleared")
+    );
     const assignSelected = actions.indexOf("const assignment");
     const activateSelected = actions.indexOf("const activation");
 
     assert.match(actions, /active: false/);
-    assert.ok(deactivate > -1 && deactivate < clearAssignments);
+    assert.ok(clearAssignments > -1);
     assert.ok(clearAssignments < assignSelected);
     assert.ok(assignSelected < activateSelected);
-    assert.match(actions, /update\(\{ active: true, updated_at:/);
+    assert.match(actions, /active: active && whatsappNumberIds\.length > 0/);
   }
 });
 

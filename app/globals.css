@@ -96,6 +96,8 @@
 .ats-document-list > div { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; font-size: 10px; }
 .ats-document-list > div.received { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
 .ats-document-list small { color: inherit; }
+.ats-candidate-observations { border-color: #fed7aa; background: #fff7ed; }
+.ats-candidate-observations p { margin: 0; color: #9a3412; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
 .ats-job-detail { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding: 20px 22px; }
 .ats-job-detail h3 { margin: 0; font-size: 12px; }
 .ats-job-detail p { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }

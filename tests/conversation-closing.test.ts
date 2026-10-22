@@ -173,5 +173,5 @@ test("conversation view defaults to the configured bot number and newest activit
   assert.match(page, /new Date\(second\.activityAt\)/);
   assert.match(page, /Cambiar número/);
   assert.match(layout, /not\("assistant_id", "is", null\)/);
-  assert.match(layout, /\.eq\("whatsapp_number_id", configuredWhatsAppNumber\.id\)/);
+  assert.match(layout, /activeConversationQuery\.eq\([\s\S]*?"whatsapp_number_id",[\s\S]*?configuredWhatsAppNumber\.id/);
 });

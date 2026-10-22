@@ -168,6 +168,23 @@ export function getRecruitmentWhatsAppTransition({
   }
 
   const activeJob = jobs.find((job) => job.id === current.selected_job_id) ?? null;
+  const requirementDisclosure = detectRequirementDisclosure(normalized, activeJob);
+  if (requirementDisclosure) {
+    const data = {
+      ...current.data,
+      requirement_observations: appendObservation(
+        current.data.requirement_observations,
+        requirementDisclosure.observation
+      ),
+    };
+    return transition(
+      `${requirementDisclosure.reply}\n\nPara continuar con tu postulación: ${promptForStep(current.step, data)}`,
+      current.step,
+      current.selected_job_id,
+      data
+    );
+  }
+
   const jobQuestionReply = answerJobQuestion(normalized, activeJob);
   if (jobQuestionReply) {
     return transition(
@@ -331,6 +348,7 @@ function applicationSummary(data: Record<string, string | null>) {
 *Licencia:* ${data.driver_license ?? "No indicada"}
 *Experiencia:* ${data.experience_summary ?? "No indicada"}
 *Disponibilidad para iniciar:* ${data.availability ?? "No indicada"}
+${data.requirement_observations ? `*Observaciones sobre requisitos:* ${data.requirement_observations}\n` : ""}
 
 Respondé *confirmar* para continuar, *corregir* para ingresar los datos nuevamente o *cancelar* para salir.`;
 }
@@ -399,11 +417,6 @@ function nextStepAfterJobSelection(data: Record<string, string | null>): Recruit
 function answerJobQuestion(value: string, job: RecruitmentWhatsAppJob | null) {
   if (!job) return null;
 
-  if (/\b(?:portacion|porte)\b.*\b(?:no tengo|no cuento|vencid[oa]|sin)\b|\b(?:no tengo|no cuento|sin)\b.*\b(?:portacion|porte)\b/.test(value)) {
-    return job.requirements && /portacion|armas/i.test(job.requirements)
-      ? "Gracias por aclararlo. Esta vacante indica como requisito contar con el carné de portación vigente. Guardaremos tu información para revisión de RR.HH., pero este requisito puede ser indispensable para avanzar."
-      : "Gracias por aclarar que actualmente no contás con portación. RR.HH. revisará este dato según los requisitos de la vacante.";
-  }
   if (/\b(salario|sueldo|paga|pagan|remuneracion|cuanto pagan|cuanto seria)\b/.test(value)) {
     return "El salario no está indicado en la publicación. RR.HH. te confirmará el monto y las condiciones antes de avanzar.";
   }
@@ -433,8 +446,53 @@ function answerJobQuestion(value: string, job: RecruitmentWhatsAppJob | null) {
   return null;
 }
 
+function detectRequirementDisclosure(value: string, job: RecruitmentWhatsAppJob | null) {
+  if (!job) return null;
+  const requirements = normalize(job.requirements ?? "");
+  const negative = /\b(no tengo|no cuento|no poseo|no dispongo|sin|vencid[oa]|se vencio|esta vencid[oa])\b/;
+  if (!negative.test(value)) return null;
+
+  const disclosures = [
+    {
+      pattern: /\b(portacion|porte|carnet de armas|permiso de armas)\b/,
+      label: "No cuenta con portación vigente",
+      required: /portacion|armas/.test(requirements),
+    },
+    {
+      pattern: /\b(acreditacion|carnet de seguridad|agente de seguridad)\b/,
+      label: "No cuenta con acreditación vigente",
+      required: /acreditacion|carnet de seguridad|agente de seguridad/.test(requirements),
+    },
+    {
+      pattern: /\b(licencia|licencia de conducir)\b/,
+      label: "No cuenta con licencia de conducir",
+      required: /licencia/.test(requirements),
+    },
+    {
+      pattern: /\b(experiencia|he trabajado|trabajado)\b/,
+      label: "Indica no contar con experiencia",
+      required: /experiencia/.test(requirements),
+    },
+  ];
+  const disclosure = disclosures.find((item) => item.pattern.test(value));
+  if (!disclosure) return null;
+
+  return {
+    observation: disclosure.label,
+    reply: disclosure.required
+      ? `Gracias por aclararlo. Esta vacante indica ese punto como requisito. Lo dejaré registrado para que RR.HH. lo revise; podría ser indispensable para avanzar.`
+      : `Gracias por aclararlo. Lo dejaré registrado para que RR.HH. lo revise según las condiciones de la vacante.`,
+  };
+}
+
+function appendObservation(current: string | null | undefined, observation: string) {
+  const observations = (current ?? "").split(" · ").filter(Boolean);
+  if (!observations.includes(observation)) observations.push(observation);
+  return observations.join(" · ");
+}
+
 function findJob(jobs: RecruitmentWhatsAppJob[], normalized: string) {
-  const optionMatch = normalized.match(/^(?:opcion\s*)?(\d+)(?:\b|\s*[-.)])/);
+  const optionMatch = normalized.match(/^(?:opcion\s*)?(\d+)(?:\s*$|\s*[.)]\s*|\s+-\s+)/);
   const option = optionMatch ? Number.parseInt(optionMatch[1], 10) : Number.NaN;
   if (Number.isInteger(option) && option >= 1 && option <= jobs.length) return jobs[option - 1];
 

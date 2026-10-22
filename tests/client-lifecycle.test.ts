@@ -80,7 +80,7 @@ test("client assistants are editable, tenant-scoped, assigned, and audited", asy
   assert.doesNotMatch(actions, /details: \{[^}]*system_prompt/);
   assert.match(configurator, /name="system_prompt"/);
   assert.match(configurator, /name="active"/);
-  assert.match(configurator, /name="whatsapp_number_id"/);
+  assert.match(configurator, /name="whatsapp_number_ids"/);
   assert.match(detailPage, /<BotConfigurator/);
 });
 

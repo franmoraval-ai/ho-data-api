@@ -269,8 +269,28 @@ test("recruitment reuses name, location and experience from the earlier conversa
   assert.equal(requirementAnswer.step, "identification");
   assert.equal(requirementAnswer.data.first_name, "Elias Alberto");
   assert.equal(requirementAnswer.data.identification, undefined);
+  assert.equal(requirementAnswer.data.requirement_observations, "No cuenta con portación vigente");
   assert.match(requirementAnswer.replyText, /requisito/);
   assert.match(requirementAnswer.replyText, /identificación/);
+});
+
+test("requirement disclosures are retained without consuming the pending field", () => {
+  const first = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "Portación no tengo",
+    session: { step: "first_name", selected_job_id: "job-1", data: {} },
+  });
+  assert.equal(first.step, "first_name");
+  assert.equal(first.data.first_name, undefined);
+  assert.equal(first.data.requirement_observations, "No cuenta con portación vigente");
+
+  const repeated = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "No cuento con portación",
+    session: asSession(first),
+  });
+  assert.equal(repeated.data.requirement_observations, "No cuenta con portación vigente");
+  assert.match(repeated.replyText, /nombre completo/);
 });
 
 test("media sent before selecting a vacancy is acknowledged and preserves the intake step", () => {
@@ -420,7 +440,7 @@ function asSession(transition: ReturnType<typeof getRecruitmentWhatsAppTransitio
     assert.match(selected.replyText, /Descripción del puesto:[\s\S]*Control de acceso/);
     assert.match(selected.replyText, /Requisitos:[\s\S]*Carnet de portación/);
     assert.match(selected.replyText, /Fecha límite/);
-    assert.match(selected.replyText, /¿cuál es tu nombre\?/);
+    assert.match(selected.replyText, /¿cuál es tu nombre completo\?/);
   });
 test("recruitment WhatsApp persistence is tenant scoped and service-only", async () => {
   const [migration, completionFix] = await Promise.all([

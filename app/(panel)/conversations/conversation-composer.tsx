@@ -16,7 +16,8 @@ export function ConversationComposer({ conversationId }: { conversationId: strin
   useEffect(() => {
     if (state.success) {
       formRef.current?.reset();
-      setFileName(null);
+      const resetAttachment = window.setTimeout(() => setFileName(null), 0);
+      return () => window.clearTimeout(resetAttachment);
     }
   }, [state]);
 
