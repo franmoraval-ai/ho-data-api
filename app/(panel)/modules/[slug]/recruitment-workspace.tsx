@@ -47,7 +47,7 @@ export type RecruitmentDocumentRequirement = {
 export type RecruitmentCandidateDocument = {
   id: string; application_id: string; requirement_id: string | null; document_kind: string | null;
   classification_status: string; file_name: string; mime_type: string; size_bytes: number;
-  source: string; created_at: string; download_url: string | null;
+  source: string; created_at: string; download_url: string | null; persisted?: boolean;
 };
 
 type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
@@ -275,7 +275,7 @@ function DocumentChecklist({ canManage, documents, requirements }: {
       {document.download_url && document.mime_type.startsWith("image/") ? <a className="ats-document-thumbnail" href={document.download_url} rel="noreferrer" target="_blank" title={`Ver ${document.file_name}`}><Image alt={document.file_name} height={48} src={document.download_url} unoptimized width={48} /></a> : <span>{document.classification_status === "unclassified" ? <FileQuestion size={16} /> : <FileText size={16} />}</span>}
       <div><strong title={document.file_name}>{document.file_name}</strong><small>{document.classification_status === "unclassified" ? "Sin identificar" : requirements.find((item) => item.id === document.requirement_id)?.label ?? "Clasificado"}</small></div>
       {document.download_url ? <a aria-label={`Descargar ${document.file_name}`} className="ats-document-download" href={document.download_url} rel="noreferrer" target="_blank"><Download size={15} /></a> : null}
-      {canManage && requirements.length > 0 && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
+      {canManage && requirements.length > 0 && document.persisted !== false && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
     </article>)}
   </div> : null}{requirements.length > 0 && unclassified.length ? <p className="ats-document-warning">{unclassified.length} {unclassified.length === 1 ? "archivo necesita" : "archivos necesitan"} clasificación manual.</p> : null}</section>;
 }

@@ -140,7 +140,7 @@ async function RecruitmentModule({
       .select("id, title, department, location, employment_type, description, requirements, status, openings_count, closes_at, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
     supabase.from("recruitment_candidate_profiles")
-      .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage")
+      .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage, whatsapp_conversation_id")
       .eq("company_id", companyId).neq("status", "archived").order("created_at", { ascending: false }).limit(500),
     supabase.from("recruitment_job_applications")
       .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
@@ -155,11 +155,22 @@ async function RecruitmentModule({
       .select("id, application_id, document_kind, label, position, required, status, received_at")
       .eq("company_id", companyId).order("position"),
     supabase.from("recruitment_candidate_documents")
-      .select("id, application_id, requirement_id, document_kind, classification_status, file_name, storage_path, mime_type, size_bytes, source, created_at")
+      .select("id, application_id, requirement_id, document_kind, classification_status, file_name, storage_path, mime_type, size_bytes, source, whatsapp_message_id, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
   ]);
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows]
+  const conversationIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
+    candidate.whatsapp_conversation_id ? [candidate.whatsapp_conversation_id] : []
+  ))];
+  const mediaRows = conversationIds.length ? await supabase.from("messages")
+    .select("id, conversation_id, whatsapp_message_id, message_type, media_filename, media_mime_type, created_at")
+    .eq("company_id", companyId)
+    .eq("direction", "inbound")
+    .in("conversation_id", conversationIds)
+    .in("message_type", ["image", "document"])
+    .order("created_at", { ascending: false }) : { data: [], error: null };
+
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, mediaRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -167,8 +178,36 @@ async function RecruitmentModule({
   const documents = await Promise.all((documentRows.data ?? []).map(async (document) => {
     const { data } = await supabase.storage.from("recruitment-documents")
       .createSignedUrl(document.storage_path, 600);
-    return { ...document, download_url: data?.signedUrl ?? null };
+    return { ...document, download_url: data?.signedUrl ?? null, persisted: true };
   }));
+  const importedMessageIds = new Set((documentRows.data ?? []).flatMap((document) =>
+    document.whatsapp_message_id ? [document.whatsapp_message_id] : []
+  ));
+  const applicationByCandidate = new Map((applicationRows.data ?? []).map((application) => [application.candidate_id, application.id]));
+  const candidateByConversation = new Map((candidateRows.data ?? []).flatMap((candidate) =>
+    candidate.whatsapp_conversation_id ? [[candidate.whatsapp_conversation_id, candidate] as const] : []
+  ));
+  const conversationDocuments = (mediaRows.data ?? []).flatMap((message) => {
+    if (message.whatsapp_message_id && importedMessageIds.has(message.whatsapp_message_id)) return [];
+    const candidate = candidateByConversation.get(message.conversation_id);
+    const applicationId = candidate ? applicationByCandidate.get(candidate.id) : null;
+    if (!applicationId) return [];
+    const isImage = message.message_type === "image";
+    return [{
+      id: `conversation-${message.id}`,
+      application_id: applicationId,
+      requirement_id: null,
+      document_kind: null,
+      classification_status: "unclassified",
+      file_name: message.media_filename || (isImage ? "Imagen recibida por WhatsApp" : "Documento recibido por WhatsApp"),
+      mime_type: message.media_mime_type || (isImage ? "image/jpeg" : "application/pdf"),
+      size_bytes: 0,
+      source: "whatsapp",
+      created_at: message.created_at,
+      download_url: `/api/messages/${message.id}/media`,
+      persisted: false,
+    }];
+  });
 
   return (
     <div className="page-stack ats-page">
@@ -185,7 +224,7 @@ async function RecruitmentModule({
         interviews={(interviewRows.data ?? []) as RecruitmentInterview[]}
         followups={(followupRows.data ?? []) as RecruitmentFollowup[]}
         requirements={(requirementRows.data ?? []) as RecruitmentDocumentRequirement[]}
-        documents={documents}
+        documents={[...documents, ...conversationDocuments]}
       />
     </div>
   );
