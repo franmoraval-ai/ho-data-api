@@ -639,7 +639,6 @@ function isMainMenuCommand(value: string) {
     value.includes("menu principal") ||
     value.includes("volver al menu") ||
     value.includes("regresar al menu") ||
-    value === "volver" ||
     value === "regresar";
 }
 

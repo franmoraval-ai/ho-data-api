@@ -204,7 +204,8 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
               <input type="hidden" name="application_id" value={selected.id} />
               <select name="stage_id" defaultValue={selected.stage_id}>{stages.map((stage) => <option value={stage.id} key={stage.id}>{stage.name}</option>)}</select>
-              <textarea name="note" placeholder="Nota del cambio" rows={2} />
+              <textarea name="note" placeholder="Motivo obligatorio al descartar o retirar" rows={2} />
+              <label>Fecha de ingreso (obligatoria al contratar)<input name="hire_date" type="date" /></label>
             </DrawerForm>
             <DrawerForm title="Programar entrevista" action={interviewAction} pending={interviewPending} state={interviewState}>
               <input type="hidden" name="application_id" value={selected.id} />

@@ -84,6 +84,11 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   let session: RecruitmentWhatsAppSession | null = sessions[0] ?? null;
   const normalizedIncoming = args.incomingText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+  if (session?.application_id && ["complete", "menu"].includes(session.step)) {
+    if (normalizedIncoming === "2" || /\b(estado|estatus|como va|seguimiento|consultar(?: mi| la)? postulacion|mi postulacion)\b/.test(normalizedIncoming)) {
+      return { handled: true, replyText: await getApplicationStatusNotice(args, session.application_id) };
+    }
+  }
   if (session?.step === "complete" && session.application_id) {
     const rejectedNotice = await getRejectedApplicationNotice(args, session.application_id);
     if (rejectedNotice) {
@@ -241,6 +246,33 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   if (!saveSessionResponse.ok) throw new Error("Recruitment session save failed");
 
   return { handled: transition.handled, replyText: transition.replyText };
+}
+
+async function getApplicationStatusNotice(args: IntakeArgs, applicationId: string) {
+  const applicationResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_job_applications?id=eq.${encodeURIComponent(applicationId)}` +
+      `&company_id=eq.${encodeURIComponent(args.companyId)}&select=stage_id,job_id&limit=1`,
+    { headers: args.headers }
+  );
+  if (!applicationResponse.ok) throw new Error("Recruitment status lookup failed");
+  const application = (await applicationResponse.json() as Array<{ stage_id: string; job_id: string }>)[0];
+  if (!application) return "No encontré una postulación activa asociada a esta conversación.";
+  const [stageResponse, jobResponse, interviewResponse] = await Promise.all([
+    fetch(`${args.supabaseUrl}/rest/v1/recruitment_stage_definitions?id=eq.${application.stage_id}&company_id=eq.${args.companyId}&select=name,category&limit=1`, { headers: args.headers }),
+    fetch(`${args.supabaseUrl}/rest/v1/recruitment_job_openings?id=eq.${application.job_id}&company_id=eq.${args.companyId}&select=title&limit=1`, { headers: args.headers }),
+    fetch(`${args.supabaseUrl}/rest/v1/recruitment_interviews?application_id=eq.${applicationId}&company_id=eq.${args.companyId}&status=eq.scheduled&scheduled_at=gte.${encodeURIComponent(new Date().toISOString())}&select=scheduled_at,location&order=scheduled_at.asc&limit=1`, { headers: args.headers }),
+  ]);
+  if (!stageResponse.ok || !jobResponse.ok || !interviewResponse.ok) throw new Error("Recruitment status details lookup failed");
+  const stage = (await stageResponse.json() as Array<{ name: string; category: string }>)[0];
+  const job = (await jobResponse.json() as Array<{ title: string }>)[0];
+  const interview = (await interviewResponse.json() as Array<{ scheduled_at: string; location: string | null }>)[0];
+  const details = [`*Vacante:* ${job?.title ?? "Proceso de selección"}`, `*Estado actual:* ${stage?.name ?? "En revisión"}`];
+  if (interview) {
+    const date = new Intl.DateTimeFormat("es-CR", { dateStyle: "full", timeStyle: "short", timeZone: "America/Costa_Rica" }).format(new Date(interview.scheduled_at));
+    details.push(`*Próxima entrevista:* ${date}${interview.location ? ` · ${interview.location}` : ""}`);
+  }
+  details.push(stage?.category === "rejected" ? "Podés escribir *nuevas vacantes* para consultar otras oportunidades." : "RR.HH. te contactará por este medio cuando exista una actualización.");
+  return `Este es el estado de tu postulación:\n\n${details.join("\n")}`;
 }
 
 async function getRejectedApplicationNotice(args: IntakeArgs, applicationId: string) {

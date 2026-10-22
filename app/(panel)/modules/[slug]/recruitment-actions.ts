@@ -7,6 +7,7 @@ import { canManageRecruitment } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
 import { sendRecruitmentInterviewNotification } from "@/lib/recruitment/interview-notification";
+import { hasRecruitmentStageNotification, sendRecruitmentStageNotification } from "@/lib/recruitment/stage-notification";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
 import { classifyRecruitmentDocument } from "@/lib/recruitment/document-classification";
 import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
@@ -14,6 +15,17 @@ import { createClient } from "@/lib/supabase/server";
 
 export type RecruitmentActionState = { error?: string; success?: string };
 const recruitmentPath = "/modules/recruitment";
+const canonicalStageTransitions: Record<string, string[]> = {
+  new: ["profile_incomplete", "screening", "rejected", "withdrawn"],
+  profile_incomplete: ["screening", "rejected", "withdrawn"],
+  screening: ["profile_incomplete", "qualified", "rejected", "withdrawn"],
+  qualified: ["interview_pending", "interview_scheduled", "rejected", "withdrawn"],
+  interview_pending: ["interview_scheduled", "rejected", "withdrawn"],
+  interview_scheduled: ["interview_pending", "interviewed", "rejected", "withdrawn"],
+  interviewed: ["offer", "rejected", "withdrawn"],
+  offer: ["hired", "rejected", "withdrawn"],
+  hired: [], rejected: [], withdrawn: [],
+};
 
 function findWhatsAppPayload(value: unknown, messageId: string): Record<string, unknown> | null {
   if (!value || typeof value !== "object") return null;
@@ -361,6 +373,17 @@ export async function changeApplicationStage(
       .select("stage_key").eq("id", stageId).eq("company_id", membership.companyId).maybeSingle(),
   ]);
   if (!applicationBefore || !stage) return { error: "Postulación o etapa inválida." };
+  const { data: currentStage } = await supabase.from("recruitment_stage_definitions")
+    .select("stage_key").eq("id", applicationBefore.stage_id).eq("company_id", membership.companyId).maybeSingle();
+  if (!currentStage) return { error: "No se encontró la etapa actual." };
+  if (currentStage.stage_key !== stage.stage_key && canonicalStageTransitions[currentStage.stage_key] && canonicalStageTransitions[stage.stage_key] &&
+      !canonicalStageTransitions[currentStage.stage_key].includes(stage.stage_key)) {
+    return { error: "Ese salto de etapa no está permitido. Avanza por la siguiente etapa del proceso." };
+  }
+  const stageNote = optionalText(formData, "note");
+  const hireDate = optionalText(formData, "hire_date");
+  if (["rejected", "withdrawn"].includes(stage.stage_key) && !stageNote) return { error: "Indica el motivo del descarte o retiro." };
+  if (stage.stage_key === "hired" && !hireDate) return { error: "Indica la fecha de ingreso antes de contratar." };
 
   let scheduledInterview: { scheduled_at: string; duration_minutes: number; location: string | null } | null = null;
   if (stage.stage_key === "interview_scheduled") {
@@ -384,14 +407,14 @@ export async function changeApplicationStage(
     target_company_id: membership.companyId,
     target_application_id: applicationId,
     target_stage_id: stageId,
-    target_note: optionalText(formData, "note"),
-    target_hire_date: optionalText(formData, "hire_date"),
+    target_note: stageNote,
+    target_hire_date: hireDate,
   });
   if (error) return { error: "No se pudo cambiar la etapa." };
   let documentsQueued = false;
   let documentsAlreadyComplete = false;
   let documentsAwaitingReview = false;
-  if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
+  if (stage && ["profile_incomplete", "screening"].includes(stage.stage_key)) {
     const { error: requirementError } = await supabase.rpc(
       "request_recruitment_documents",
       { target_company_id: membership.companyId, target_application_id: applicationId }
@@ -453,13 +476,25 @@ export async function changeApplicationStage(
     }
   }
   revalidatePath(recruitmentPath);
-  if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key) &&
+  if (stage && ["profile_incomplete", "screening"].includes(stage.stage_key) &&
       !applicationBefore?.document_request_sent_at && !documentsAlreadyComplete && !documentsAwaitingReview && !documentsQueued) {
     return { error: "Etapa actualizada y checklist creado, pero no se pudo programar la solicitud. Puedes guardar nuevamente para reintentar." };
+  }
+  let stageNotified = false;
+  if (applicationBefore.stage_id !== stageId && hasRecruitmentStageNotification(stage.stage_key)) {
+    try {
+      await sendRecruitmentStageNotification({ applicationId, companyId: membership.companyId, note: stageNote, stageKey: stage.stage_key });
+      stageNotified = true;
+    } catch (notificationError) {
+      console.error("Recruitment stage notification failed", { applicationId, stageKey: stage.stage_key, message: notificationError instanceof Error ? notificationError.message : "unknown" });
+      return { error: "Etapa actualizada, pero no se pudo enviar el aviso por WhatsApp." };
+    }
   }
   return {
     success: interviewNotified
       ? "Etapa actualizada. La información de la cita fue enviada por WhatsApp."
+      : stageNotified
+        ? "Etapa actualizada y notificada por WhatsApp."
       : documentsAlreadyComplete
         ? "Etapa actualizada. Los documentos enviados anteriormente fueron reconocidos y el expediente ya está completo."
       : documentsAwaitingReview

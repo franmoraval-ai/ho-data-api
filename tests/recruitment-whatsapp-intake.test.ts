@@ -511,6 +511,32 @@ test("discarded applications notify candidates when they write again", async () 
   assert.match(service, /requestsAnotherVacancy[\s\S]*session = null/);
 });
 
+test("recruitment stages enforce an ordered workflow and notify candidates", async () => {
+  const [actions, notification, workspace, labelMigration, intake, service] = await Promise.all([
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("lib/recruitment/stage-notification.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
+    readFile("supabase/migrations/202610220004_recruitment_stage_labels.sql", "utf8"),
+    readFile("lib/recruitment/whatsapp-intake.ts", "utf8"),
+    readFile("lib/recruitment/whatsapp-service.ts", "utf8"),
+  ]);
+  assert.match(actions, /canonicalStageTransitions/);
+  assert.match(actions, /Ese salto de etapa no está permitido/);
+  assert.match(actions, /Indica el motivo del descarte o retiro/);
+  assert.match(actions, /Indica la fecha de ingreso antes de contratar/);
+  assert.match(actions, /sendRecruitmentStageNotification/);
+  assert.doesNotMatch(actions, /\["profile_incomplete", "screening", "qualified"\]/);
+  assert.match(notification, /qualified:/);
+  assert.match(notification, /rejected:/);
+  assert.match(notification, /withdrawn:/);
+  assert.match(workspace, /Fecha de ingreso \(obligatoria al contratar\)/);
+  assert.match(labelMigration, /Calificado/);
+  assert.doesNotMatch(intake, /value === "volver"/);
+  assert.match(service, /getApplicationStatusNotice/);
+  assert.match(service, /\*Estado actual:\*/);
+  assert.match(service, /normalizedIncoming === "2"/);
+});
+
 test("webhook routes recruitment before case and sales processing", async () => {
   const [route, service, channelMigration] = await Promise.all([
     readFile("app/api/webhook/route.ts", "utf8"),
@@ -625,7 +651,7 @@ test("moving an application to preselection requests documents immediately", asy
     readFile("lib/recruitment/document-request-outbox.ts", "utf8"),
   ]);
 
-  assert.match(actions, /\["profile_incomplete", "screening", "qualified"\]/);
+  assert.match(actions, /\["profile_incomplete", "screening"\]/);
   assert.match(actions, /request_recruitment_documents/);
   assert.match(actions, /enqueue_recruitment_document_request/);
   assert.match(actions, /processRecruitmentDocumentRequests\(1\)/);
