@@ -646,6 +646,20 @@ test("manual WhatsApp application conversion imports existing conversation docum
   assert.match(actions, /\.eq\("status", "pending"\)/);
 });
 
+test("existing WhatsApp files pause additional document requests until HR review", async () => {
+  const [service, actions] = await Promise.all([
+    readFile("lib/recruitment/whatsapp-service.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+  ]);
+  assert.match(service, /message_type=in\.\(image,document\)/);
+  assert.match(service, /storedMediaId\(message\)/);
+  assert.match(service, /RR\.HH\. los revisará antes de solicitar información o documentos adicionales/);
+  assert.match(service, /requirementId: null/);
+  assert.match(actions, /documentsAwaitingReview/);
+  assert.match(actions, /Ya existen archivos en el expediente/);
+  assert.match(actions, /!documentsAwaitingReview && !documentsQueued/);
+});
+
 test("recruitment document classification is conservative and accent insensitive", () => {
   assert.equal(classifyRecruitmentDocument("CV María.pdf"), "resume");
   assert.equal(classifyRecruitmentDocument("Hoja de delincuencia vigente"), "criminal_record");
@@ -706,7 +720,6 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(migration, /requirement\.document_kind = document\.document_kind/);
   assert.match(service, /importEarlierConversationDocuments/);
   assert.match(service, /requirementId: null/);
-  assert.match(service, /requirementId: pending\?\.id \?\? null/);
   assert.match(service, /Archivo recibido y agregado a su expediente/);
   assert.doesNotMatch(service, /if \(!requirements\.length\) return null/);
   assert.match(actions, /classifyRecruitmentCandidateDocument/);

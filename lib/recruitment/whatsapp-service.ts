@@ -22,6 +22,26 @@ type IntakeArgs = {
   welcomeMessage?: string | null;
 };
 
+function findStoredWhatsAppMessage(value: unknown, messageId: string): Record<string, unknown> | null {
+  if (!value || typeof value !== "object") return null;
+  if (!Array.isArray(value) && (value as Record<string, unknown>).id === messageId) return value as Record<string, unknown>;
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    const found = findStoredWhatsAppMessage(child, messageId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function storedMediaId(message: { whatsapp_message_id: string | null; message_type: string | null; media_id: string | null; raw_payload: unknown }) {
+  if (message.media_id) return message.media_id;
+  if (!message.whatsapp_message_id || !message.message_type) return null;
+  const payload = findStoredWhatsAppMessage(message.raw_payload, message.whatsapp_message_id);
+  const media = payload?.[message.message_type];
+  return media && typeof media === "object" && !Array.isArray(media) && typeof (media as Record<string, unknown>).id === "string"
+    ? (media as Record<string, unknown>).id as string
+    : null;
+}
+
 export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
   const moduleResponse = await fetch(
     `${args.supabaseUrl}/rest/v1/dashboard_modules?slug=eq.reclutamiento&active=eq.true&select=id&limit=1`,
@@ -273,7 +293,18 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
     id: string; label: string; status: string; position: number;
   }>;
   const pending = requirements.find((requirement) => requirement.status === "pending");
+  const existingFilesResponse = await fetch(
+    `${args.supabaseUrl}/rest/v1/recruitment_candidate_documents` +
+      `?company_id=eq.${encodeURIComponent(args.companyId)}` +
+      `&application_id=eq.${encodeURIComponent(applicationId)}&select=id&limit=1`,
+    { headers: args.headers }
+  );
+  if (!existingFilesResponse.ok) throw new Error("Recruitment existing documents lookup failed");
+  const hasFilesAwaitingReview = ((await existingFilesResponse.json()) as unknown[]).length > 0;
   if (!args.media) {
+    if (hasFilesAwaitingReview && pending) {
+      return "Ya recibimos archivos para su expediente. RR.HH. los revisará antes de solicitar información o documentos adicionales.";
+    }
     return pending
       ? `Para continuar con su expediente, envíe ahora: *${pending.label}*. Puede ser una foto clara o un archivo PDF.`
       : requirements.length
@@ -317,20 +348,12 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
     documentKind: classifyRecruitmentDocument(
       [args.media.fileName, args.incomingText].filter(Boolean).join(" ")
     ) ?? undefined,
-      requirementId: pending?.id ?? null,
+      requirementId: null,
     supabaseUrl: args.supabaseUrl,
     whatsappMessageId: args.whatsappMessageId,
   });
 
-  if (!pending) {
-    return "Archivo recibido y agregado a su expediente para revisión de RR.HH.";
-  }
-  const next = requirements.find(
-    (requirement) => requirement.status === "pending" && requirement.id !== pending.id
-  );
-  return next
-    ? `Documento recibido. Ahora envíe: *${next.label}*.`
-    : "¡Gracias! Recibimos todos los documentos solicitados. RR.HH. revisará su expediente.";
+  return "Archivo recibido y agregado a su expediente. RR.HH. revisará la documentación antes de solicitar algo adicional.";
 }
 
 async function importEarlierConversationDocuments(args: IntakeArgs, applicationId: string) {
@@ -346,8 +369,8 @@ async function importEarlierConversationDocuments(args: IntakeArgs, applicationI
       `${args.supabaseUrl}/rest/v1/messages` +
         `?company_id=eq.${encodeURIComponent(args.companyId)}` +
         `&conversation_id=eq.${encodeURIComponent(args.conversationId)}` +
-        `&direction=eq.inbound&media_id=not.is.null` +
-        `&select=whatsapp_message_id,media_id,media_filename,message_text&order=created_at.asc`,
+        `&direction=eq.inbound&message_type=in.(image,document)` +
+        `&select=whatsapp_message_id,message_type,media_id,media_filename,message_text,raw_payload&order=created_at.asc`,
       { headers: args.headers }
     ),
   ]);
@@ -357,14 +380,17 @@ async function importEarlierConversationDocuments(args: IntakeArgs, applicationI
   const applications = await applicationResponse.json() as Array<{ candidate_id: string }>;
   const messages = await messagesResponse.json() as Array<{
     whatsapp_message_id: string | null;
+    message_type: string | null;
     media_id: string | null;
     media_filename: string | null;
     message_text: string | null;
+    raw_payload: unknown;
   }>;
   if (!applications[0]) return;
 
   for (const message of messages) {
-    if (!message.whatsapp_message_id || !message.media_id) continue;
+    const mediaId = storedMediaId(message);
+    if (!message.whatsapp_message_id || !mediaId) continue;
     try {
       await storeRecruitmentWhatsAppDocument({
         accessToken: args.accessToken,
@@ -377,7 +403,7 @@ async function importEarlierConversationDocuments(args: IntakeArgs, applicationI
         ),
         fileName: message.media_filename ?? undefined,
         headers: args.headers,
-        mediaId: message.media_id,
+        mediaId,
         requirementId: null,
         supabaseUrl: args.supabaseUrl,
         whatsappMessageId: message.whatsapp_message_id,

@@ -390,6 +390,7 @@ export async function changeApplicationStage(
   if (error) return { error: "No se pudo cambiar la etapa." };
   let documentsQueued = false;
   let documentsAlreadyComplete = false;
+  let documentsAwaitingReview = false;
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
     const { error: requirementError } = await supabase.rpc(
       "request_recruitment_documents",
@@ -404,7 +405,14 @@ export async function changeApplicationStage(
       .eq("status", "pending");
     if (pendingCountError) return { error: "Etapa actualizada, pero no se pudo verificar la documentación pendiente." };
     documentsAlreadyComplete = (pendingDocumentCount ?? 0) === 0;
-    if (!applicationBefore?.document_request_sent_at && !documentsAlreadyComplete) {
+    const { count: receivedFileCount, error: receivedFileError } = await supabase
+      .from("recruitment_candidate_documents")
+      .select("id", { count: "exact", head: true })
+      .eq("company_id", membership.companyId)
+      .eq("application_id", applicationId);
+    if (receivedFileError) return { error: "Etapa actualizada, pero no se pudieron verificar los archivos recibidos." };
+    documentsAwaitingReview = !documentsAlreadyComplete && (receivedFileCount ?? 0) > 0;
+    if (!applicationBefore?.document_request_sent_at && !documentsAlreadyComplete && !documentsAwaitingReview) {
       const { error: enqueueError } = await supabase.rpc("enqueue_recruitment_document_request", {
         target_company_id: membership.companyId,
         target_application_id: applicationId,
@@ -446,7 +454,7 @@ export async function changeApplicationStage(
   }
   revalidatePath(recruitmentPath);
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key) &&
-      !applicationBefore?.document_request_sent_at && !documentsAlreadyComplete && !documentsQueued) {
+      !applicationBefore?.document_request_sent_at && !documentsAlreadyComplete && !documentsAwaitingReview && !documentsQueued) {
     return { error: "Etapa actualizada y checklist creado, pero no se pudo programar la solicitud. Puedes guardar nuevamente para reintentar." };
   }
   return {
@@ -454,6 +462,8 @@ export async function changeApplicationStage(
       ? "Etapa actualizada. La información de la cita fue enviada por WhatsApp."
       : documentsAlreadyComplete
         ? "Etapa actualizada. Los documentos enviados anteriormente fueron reconocidos y el expediente ya está completo."
+      : documentsAwaitingReview
+        ? "Etapa actualizada. Ya existen archivos en el expediente; RR.HH. debe revisarlos antes de solicitar documentos adicionales."
       : documentsQueued
         ? "Etapa actualizada. La solicitud de documentos fue programada por WhatsApp."
         : "Etapa actualizada.",
