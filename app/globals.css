@@ -3029,6 +3029,12 @@ input:focus-visible {
   font-family: var(--font-ibm-plex-mono), monospace;
   font-size: 7px;
 }
+.message-moderation-actions { display: flex; justify-content: flex-end; gap: 5px; margin-top: 5px; opacity: .55; transition: opacity .15s ease; }
+.message-bubble:hover .message-moderation-actions, .message-moderation-actions:focus-within { opacity: 1; }
+.message-moderation-actions form { margin: 0; }
+.message-moderation-actions button { display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 9px; padding: 2px 4px; }
+.message-moderation-actions button:hover { color: var(--danger); }
+.message-voided { display: flex; align-items: center; gap: 6px; color: var(--muted); font-style: italic; }
 
 .conversation-composer {
   border-top: 1px solid var(--line);

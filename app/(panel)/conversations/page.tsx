@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Bot, BriefcaseBusiness, Building2, MessageSquareText, Phone, Play, UserRound } from "lucide-react";
+import { Archive, ArrowLeft, Ban, Bot, BriefcaseBusiness, Building2, MessageSquareText, Phone, Play, UserRound } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -11,6 +11,7 @@ import { DeleteConversationButton } from "./delete-conversation-button";
 import { ConversationInbox, type ConversationInboxItem } from "./conversation-inbox";
 import { ConversationLiveRefresh } from "./conversation-live-refresh";
 import { MessageContent } from "./message-content";
+import { MessageModerationActions } from "./message-moderation-actions";
 
 const stageLabels: Record<string, string> = {
   new: "Nuevo",
@@ -130,9 +131,10 @@ export default async function ConversationsPage({ searchParams }: {
     ? await Promise.all([
         supabase
           .from("messages")
-          .select("id, direction, message_text, message_type, status, created_at")
+          .select("id, direction, message_text, message_type, status, moderation_status, created_at")
           .eq("company_id", membership.companyId)
           .eq("conversation_id", selectedConversation.id)
+          .neq("moderation_status", "deleted")
           .order("created_at", { ascending: true })
           .limit(200),
         supabase
@@ -222,8 +224,9 @@ export default async function ConversationsPage({ searchParams }: {
             <div className="message-stream">
               {messagesResult.data?.length ? messagesResult.data.map((message) => (
                 <article className={message.direction === "outbound" ? "message-bubble outbound" : "message-bubble inbound"} key={message.id}>
-                  <MessageContent id={message.id} text={message.message_text} type={message.message_type} />
-                  <footer><time dateTime={message.created_at}>{formatMessageDate(message.created_at)}</time><span>{message.direction === "outbound" ? message.status ?? "Enviado" : "Recibido"}</span></footer>
+                  {message.moderation_status === "voided" ? <p className="message-voided"><Ban aria-hidden="true" size={14} />Mensaje anulado</p> : <MessageContent id={message.id} text={message.message_text} type={message.message_type} />}
+                  <footer><time dateTime={message.created_at}>{formatMessageDate(message.created_at)}</time><span>{message.moderation_status === "voided" ? "Anulado" : message.direction === "outbound" ? message.status ?? "Enviado" : "Recibido"}</span></footer>
+                  {message.moderation_status === "active" ? <MessageModerationActions messageId={message.id} outbound={message.direction === "outbound"} /> : null}
                 </article>
               )) : (
                 <div className="empty-state compact"><MessageSquareText aria-hidden="true" size={26} /><p>Sin mensajes registrados.</p></div>

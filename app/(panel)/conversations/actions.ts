@@ -16,6 +16,34 @@ import { createClient } from "@/lib/supabase/server";
 export type ConversationReplyState = { error?: string; success?: string };
 export type ConversationDeleteState = { error?: string };
 
+export async function moderateConversationMessage(formData: FormData): Promise<void> {
+  const messageId = formData.get("message_id");
+  const operation = formData.get("operation");
+  if (typeof messageId !== "string" || (operation !== "void" && operation !== "delete")) return;
+  const membership = await getCurrentMembership();
+  if (!membership || !["owner", "admin", "manager", "agent"].includes(membership.role)) return;
+  if (!membership.isInternal && !(await hasCompanyDashboardModule(membership.companyId, "conversaciones"))) return;
+  const admin = createAdminClient();
+  const { data: message } = await admin.from("messages")
+    .select("id,conversation_id,direction,message_type,moderation_status")
+    .eq("id", messageId).eq("company_id", membership.companyId).maybeSingle();
+  if (!message || message.moderation_status !== "active") return;
+  if (operation === "void" && message.direction !== "outbound") return;
+  const moderationStatus = operation === "void" ? "voided" : "deleted";
+  const { error } = await admin.from("messages").update({
+    moderation_status: moderationStatus, moderated_at: new Date().toISOString(), moderated_by: membership.userId,
+  }).eq("id", messageId).eq("company_id", membership.companyId).eq("moderation_status", "active");
+  if (error) { console.error("Message moderation failed", { code: error.code, message: error.message }); return; }
+  await admin.from("audit_events").insert({
+    company_id: membership.companyId, actor_id: membership.userId,
+    action: operation === "void" ? "message.voided" : "message.deleted_from_view",
+    resource_type: "message", resource_id: messageId,
+    details: { conversation_id: message.conversation_id, direction: message.direction, message_type: message.message_type },
+  });
+  revalidatePath("/conversations");
+  revalidatePath("/settings/audit");
+}
+
 type MetaSendResponse = {
   messages?: Array<{ id?: string }>;
   error?: { message?: string };
