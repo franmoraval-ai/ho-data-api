@@ -140,7 +140,7 @@ async function RecruitmentModule({
       .select("id, title, department, location, employment_type, description, requirements, status, openings_count, closes_at, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
     supabase.from("recruitment_candidate_profiles")
-      .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage, whatsapp_conversation_id")
+      .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage, contact_id, whatsapp_conversation_id")
       .eq("company_id", companyId).neq("status", "archived").order("created_at", { ascending: false }).limit(500),
     supabase.from("recruitment_job_applications")
       .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
@@ -159,9 +159,21 @@ async function RecruitmentModule({
       .eq("company_id", companyId).order("created_at", { ascending: false }),
   ]);
 
-  const conversationIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
+  const directConversationIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
     candidate.whatsapp_conversation_id ? [candidate.whatsapp_conversation_id] : []
   ))];
+  const contactIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
+    candidate.contact_id ? [candidate.contact_id] : []
+  ))];
+  const conversationRows = contactIds.length ? await supabase.from("conversations")
+    .select("id, contact_id")
+    .eq("company_id", companyId)
+    .in("contact_id", contactIds)
+    .order("last_message_at", { ascending: false }) : { data: [], error: null };
+  const conversationIds = [...new Set([
+    ...directConversationIds,
+    ...(conversationRows.data ?? []).map((conversation) => conversation.id),
+  ])];
   const mediaRows = conversationIds.length ? await supabase.from("messages")
     .select("id, conversation_id, whatsapp_message_id, message_type, media_filename, media_mime_type, created_at")
     .eq("company_id", companyId)
@@ -170,7 +182,7 @@ async function RecruitmentModule({
     .in("message_type", ["image", "document"])
     .order("created_at", { ascending: false }) : { data: [], error: null };
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, mediaRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, conversationRows, mediaRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -183,10 +195,23 @@ async function RecruitmentModule({
   const importedMessageIds = new Set((documentRows.data ?? []).flatMap((document) =>
     document.whatsapp_message_id ? [document.whatsapp_message_id] : []
   ));
-  const applicationByCandidate = new Map((applicationRows.data ?? []).map((application) => [application.candidate_id, application.id]));
-  const candidateByConversation = new Map((candidateRows.data ?? []).flatMap((candidate) =>
-    candidate.whatsapp_conversation_id ? [[candidate.whatsapp_conversation_id, candidate] as const] : []
-  ));
+  const applicationByCandidate = new Map<string, string>();
+  for (const application of applicationRows.data ?? []) {
+    if (!applicationByCandidate.has(application.candidate_id)) applicationByCandidate.set(application.candidate_id, application.id);
+  }
+  const candidateByContact = new Map<string, NonNullable<typeof candidateRows.data>[number]>();
+  const candidateByConversation = new Map<string, NonNullable<typeof candidateRows.data>[number]>();
+  for (const candidate of candidateRows.data ?? []) {
+    if (!applicationByCandidate.has(candidate.id)) continue;
+    if (candidate.contact_id && !candidateByContact.has(candidate.contact_id)) candidateByContact.set(candidate.contact_id, candidate);
+    if (candidate.whatsapp_conversation_id && !candidateByConversation.has(candidate.whatsapp_conversation_id)) {
+      candidateByConversation.set(candidate.whatsapp_conversation_id, candidate);
+    }
+  }
+  for (const conversation of conversationRows.data ?? []) {
+    const candidate = candidateByContact.get(conversation.contact_id);
+    if (candidate && !candidateByConversation.has(conversation.id)) candidateByConversation.set(conversation.id, candidate);
+  }
   const conversationDocuments = (mediaRows.data ?? []).flatMap((message) => {
     if (message.whatsapp_message_id && importedMessageIds.has(message.whatsapp_message_id)) return [];
     const candidate = candidateByConversation.get(message.conversation_id);

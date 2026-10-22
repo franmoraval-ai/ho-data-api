@@ -676,6 +676,9 @@ test("unidentified recruitment files remain available for manual classification"
   assert.match(page, /recruitment_candidate_documents/);
   assert.match(page, /createSignedUrl/);
   assert.match(page, /candidate\.whatsapp_conversation_id/);
+  assert.match(page, /candidate\.contact_id/);
+  assert.match(page, /candidateByContact/);
+  assert.match(page, /conversationRows\.data/);
   assert.match(page, /download_url: `\/api\/messages\/\$\{message\.id\}\/media`/);
   assert.match(page, /documents=\{\[\.\.\.documents, \.\.\.conversationDocuments\]\}/);
   assert.match(workspace, /Sin identificar/);
