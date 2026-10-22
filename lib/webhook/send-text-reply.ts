@@ -16,7 +16,9 @@ export async function sendWebhookTextReply(args: {
   replyText: string;
   supabaseUrl: string;
 }) {
-  if (!args.accessToken && !args.existingMessageId) return false;
+  if (!args.accessToken && !args.existingMessageId) {
+    throw new Error("WhatsApp access token unavailable for automated reply");
+  }
   let messageId = args.existingMessageId;
   let sendResult: unknown = null;
 
@@ -41,7 +43,7 @@ export async function sendWebhookTextReply(args: {
     sendResult = await response.json();
     if (!response.ok) {
       console.error("Automated WhatsApp reply failed", { companyId: args.companyId, sendResult });
-      return false;
+      throw new Error(`Automated WhatsApp reply failed with status ${response.status}`);
     }
     if (typeof sendResult === "object" && sendResult !== null && "messages" in sendResult) {
       messageId = (sendResult as { messages?: Array<{ id?: string }> }).messages?.[0]?.id ?? null;
@@ -49,7 +51,7 @@ export async function sendWebhookTextReply(args: {
     if (messageId) await markWebhookReplySent(args.eventKey, messageId);
   }
 
-  if (!messageId) return false;
+  if (!messageId) throw new Error("Automated WhatsApp reply did not return a message id");
   const saveResponse = await fetch(
     `${args.supabaseUrl}/rest/v1/messages?on_conflict=whatsapp_message_id`,
     {
@@ -70,6 +72,9 @@ export async function sendWebhookTextReply(args: {
       }),
     }
   );
-  if (!saveResponse.ok) console.error("Outbound message save failed", await saveResponse.text());
+  if (!saveResponse.ok) {
+    console.error("Outbound message save failed", await saveResponse.text());
+    throw new Error(`Outbound WhatsApp message save failed with status ${saveResponse.status}`);
+  }
   return true;
 }

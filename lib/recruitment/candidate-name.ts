@@ -63,8 +63,18 @@ export function extractCandidateContextFromConversation(
         data.first_name = parsed.firstName;
         data.last_name = parsed.lastName;
       }
-    } else if (pendingField === "location" && /^[\p{L}\p{M}' .-]{2,100}$/u.test(text)) {
-      data.district = text;
+    } else if (pendingField === "location") {
+      const locationParts = text
+        .replace(/[.]+/g, " ")
+        .split(/[\n,;]+/)
+        .map((part) => part.replace(/[^\p{L}\p{M}' -]/gu, " ").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (locationParts.length >= 2) {
+        data.province = locationParts[0];
+        data.canton = locationParts[1];
+      } else if (locationParts[0]) {
+        data.district = locationParts[0];
+      }
     } else if (pendingField === "experience" && text.length >= 8) {
       data.experience_summary = text;
     }

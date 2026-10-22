@@ -264,7 +264,8 @@ export function getRecruitmentWhatsAppTransition({
     return transition("Perfecto. Para identificar correctamente tu expediente, compartime tu número de identificación.", "identification", current.selected_job_id, data);
   }
   if (current.step === "identification") {
-    if (!isIdentification(value)) {
+    const identification = parseIdentificationAnswer(value);
+    if (!identification) {
       return transition(
         "Ese dato no parece un número de identificación. Enviame la identificación usando números (puede llevar guiones).",
         "identification",
@@ -272,7 +273,7 @@ export function getRecruitmentWhatsAppTransition({
         data
       );
     }
-    data.identification = value;
+    data.identification = identification;
     return transition("¿Cuál es tu correo electrónico? Si preferís no indicarlo, podés responder *omitir*.", "email", current.selected_job_id, data);
   }
   if (current.step === "email") {
@@ -280,6 +281,12 @@ export function getRecruitmentWhatsAppTransition({
       return transition("Parece que ese correo está incompleto. Revisalo o respondé *omitir* para continuar.", "email", current.selected_job_id, data);
     }
     data.email = optionalAnswer(value);
+    if (data.province && data.canton && data.district) {
+      return transition("Ya tengo registrada tu ubicación. ¿Contás con transporte propio o facilidad para trasladarte?", "transportation", current.selected_job_id, data);
+    }
+    if (data.province && data.canton) {
+      return transition("Ya tengo registradas tu provincia y cantón. ¿Cuál es tu distrito?", "district", current.selected_job_id, data);
+    }
     return transition("¡Vamos muy bien! ¿En cuál provincia vivís?", "province", current.selected_job_id, data);
   }
   if (current.step === "province") {
@@ -300,6 +307,9 @@ export function getRecruitmentWhatsAppTransition({
   }
   if (current.step === "driver_license") {
     data.driver_license = optionalAnswer(value);
+    if (data.experience_summary) {
+      return transition("Ya tengo registrada tu experiencia. Ya casi terminamos 🙌 ¿Cuál es tu disponibilidad para iniciar?", "availability", current.selected_job_id, data);
+    }
     return transition("Contame brevemente sobre tu experiencia laboral. Puede ser en seguridad o en otras áreas.", "experience_summary", current.selected_job_id, data);
   }
   if (current.step === "experience_summary") {
@@ -571,9 +581,16 @@ function isPersonName(value: string) {
     !/\b(oficial|seguridad|vacante|puesto|rrhh|recursos humanos|opcion)\b/.test(normalized);
 }
 
-function isIdentification(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 9 && digits.length <= 15 && /^[\d\s-]+$/.test(value.trim());
+function parseIdentificationAnswer(value: string) {
+  const normalized = normalize(value);
+  const withoutLabel = normalized
+    .replace(/^\s*(?:cedula|ced|identificacion)\s*[:.#-]?\s*/, "")
+    .replace(/\s*(?:cedula|ced|identificacion)\s*$/, "")
+    .trim();
+  const digits = withoutLabel.replace(/\D/g, "");
+  return digits.length >= 9 && digits.length <= 15 && /^[\d\s-]+$/.test(withoutLabel)
+    ? withoutLabel
+    : null;
 }
 
 function promptForStep(step: RecruitmentWhatsAppStep, data: Record<string, string | null>) {

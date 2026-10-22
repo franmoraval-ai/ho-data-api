@@ -407,6 +407,47 @@ test("a full name and identification in one reply skip repeated questions", () =
   assert.match(result.replyText, /correo electrónico/);
 });
 
+test("identification labels and prior answers do not stall or repeat the intake", () => {
+  const identification = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "111550539 cédula",
+    session: { step: "identification", selected_job_id: "job-1", data: { first_name: "Jonathan", last_name: "López Zúñiga" } },
+  });
+  assert.equal(identification.step, "email");
+  assert.equal(identification.data.identification, "111550539");
+
+  const email = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "jonathan@example.com",
+    session: {
+      step: "email",
+      selected_job_id: "job-1",
+      data: { ...identification.data, province: "San José", canton: "Alajuelita", district: "San Felipe" },
+    },
+  });
+  assert.equal(email.step, "transportation");
+
+  const license = getRecruitmentWhatsAppTransition({
+    jobs,
+    message: "no",
+    session: {
+      step: "driver_license",
+      selected_job_id: "job-1",
+      data: { ...email.data, experience_summary: "Experiencia en centros comerciales" },
+    },
+  });
+  assert.equal(license.step, "availability");
+});
+
+test("candidate context extracts province and canton from a multiline zone answer", () => {
+  const context = extractCandidateContextFromConversation([
+    { direction: "outbound", message_text: "¿En qué zona vivís (provincia y cantón)?" },
+    { direction: "inbound", message_text: "Sanjose.   ......\n alajuelita" },
+  ]);
+  assert.equal(context.province, "Sanjose");
+  assert.equal(context.canton, "alajuelita");
+});
+
 test("a vacancy response during personal data capture changes the job instead of becoming a name", () => {
   const changed = getRecruitmentWhatsAppTransition({
     jobs,

@@ -233,6 +233,14 @@ test("inactive or unconfigured assistants never send automatic replies", async (
   assert.match(route, /Respuesta automática omitida: asistente inactivo o no configurado/);
 });
 
+test("failed automatic replies throw so the durable webhook inbox retries them", async () => {
+  const sender = await readFile("lib/webhook/send-text-reply.ts", "utf8");
+  assert.match(sender, /throw new Error\("WhatsApp access token unavailable/);
+  assert.match(sender, /throw new Error\(`Automated WhatsApp reply failed with status/);
+  assert.match(sender, /throw new Error\("Automated WhatsApp reply did not return a message id/);
+  assert.match(sender, /throw new Error\(`Outbound WhatsApp message save failed with status/);
+});
+
 
 test("message echoes from the WhatsApp Business app keep outbound context", () => {
   const events = splitWhatsAppWebhookEvents({
