@@ -142,14 +142,17 @@ test("delivery statuses are stored without entering the commercial flow", async 
   assert.match(backfillMigration, /record_whatsapp_delivery_status/);
   assert.doesNotMatch(backfillMigration, /recipient_id/);
   assert.match(operationsPage, /from\("whatsapp_delivery_events"\)/);
-  assert.match(operationsPage, /Entregas de WhatsApp/);
+  assert.match(operationsPage, /Operación de bots/);
+  assert.match(operationsPage, /whatsapp_number_id/);
   assert.doesNotMatch(operationsPage, /recipient_id/);
 });
 
 test("webhook operations can isolate failures without widening retry eligibility", async () => {
-  const [table, page] = await Promise.all([
+  const [table, page, actions, sidebar] = await Promise.all([
     readFile("app/(panel)/webhooks/webhook-event-table.tsx", "utf8"),
     readFile("app/(panel)/webhooks/page.tsx", "utf8"),
+    readFile("app/(panel)/webhooks/actions.ts", "utf8"),
+    readFile("components/app-sidebar.tsx", "utf8"),
   ]);
 
   assert.match(table, /normalize\("NFD"\)/);
@@ -160,6 +163,12 @@ test("webhook operations can isolate failures without widening retry eligibility
   assert.match(table, /form action=\{retryWebhookEvent\}/);
   assert.match(table, /setStatusFilter\("all"\)/);
   assert.match(page, /<WebhookEventTable/);
+  assert.match(page, /eq\("company_id", selectedCompanyId\)/);
+  assert.match(page, /get_conversation_attention/);
+  assert.match(page, /Formulario incompleto/);
+  assert.match(actions, /eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /event\.partition_key\.split\(":"\)\[1\]/);
+  assert.match(sidebar, /Operación de bots/);
 });
 
 test("batched Meta payloads preserve every message and delivery status", () => {

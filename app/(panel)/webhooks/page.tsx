@@ -1,144 +1,159 @@
-import { AlertTriangle, CheckCheck, CheckCircle2, Clock3, Eye, Send } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, Clock3, MessageSquareWarning, Power } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
-import { canManageClientPortfolio } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { WebhookEventTable, type WebhookEventItem } from "./webhook-event-table";
 
-const deliveryStatusLabels: Record<string, string> = {
-  sent: "Enviado",
-  delivered: "Entregado",
-  read: "Leído",
-  failed: "Fallido",
-};
-
-function formatDate(value: string | null) {
-  return value
-    ? new Intl.DateTimeFormat("es", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(value))
-    : "Sin procesar";
-}
+type AssistantRelation = { name: string; active: boolean };
+type AttentionRow = { conversation_id: string; last_direction: string; wait_minutes: number };
 
 function firstRelation<T>(value: T | T[] | null | undefined) {
   return Array.isArray(value) ? value[0] ?? null : value ?? null;
 }
 
-export default async function WebhooksPage() {
+function formatDate(value: string | null) {
+  return value
+    ? new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+    : "Sin actividad";
+}
+
+export default async function WebhooksPage({ searchParams }: {
+  searchParams: Promise<{ company?: string; whatsapp?: string }>;
+}) {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
-  if (!canManageClientPortfolio(membership.role, membership.isInternal)) {
-    redirect("/dashboard");
-  }
+  if (!["owner", "admin", "manager"].includes(membership.role)) redirect("/dashboard");
 
+  const params = await searchParams;
   const admin = createAdminClient();
-  const [inboxResult, deliveryResult] = await Promise.all([
-    admin
-      .from("webhook_events")
-      .select(
-        "id, event_key, status, attempts, last_error, created_at, updated_at, processed_at"
-      )
-      .order("created_at", { ascending: false })
-      .limit(100),
-    admin
-      .from("whatsapp_delivery_events")
-      .select(
-        "id, whatsapp_message_id, status, status_at, error_code, error_message, companies(name), whatsapp_numbers(label)"
-      )
-      .order("status_at", { ascending: false })
-      .limit(100),
+  const { data: companies } = membership.isInternal
+    ? await admin.from("companies").select("id, name").eq("status", "active").order("name")
+    : { data: [{ id: membership.companyId, name: membership.companyName }] };
+  const allowedCompanies = companies ?? [];
+  const selectedCompanyId = allowedCompanies.some((company) => company.id === params.company)
+    ? params.company!
+    : membership.isInternal ? allowedCompanies[0]?.id ?? membership.companyId : membership.companyId;
+
+  const { data: numbers, error: numbersError } = await admin
+    .from("whatsapp_numbers")
+    .select("id, company_id, label, phone_number_id, active, assistant_id, assistants(name, active)")
+    .eq("company_id", selectedCompanyId)
+    .order("label", { ascending: true, nullsFirst: false });
+  if (numbersError) console.error("Bot operations number lookup failed", { code: numbersError.code, message: numbersError.message });
+
+  const selectedNumberId = numbers?.some((number) => number.id === params.whatsapp)
+    ? params.whatsapp!
+    : numbers?.[0]?.id ?? null;
+  const visibleNumbers = selectedNumberId
+    ? (numbers ?? []).filter((number) => number.id === selectedNumberId)
+    : numbers ?? [];
+  const selectedPhoneIds = new Set(visibleNumbers.map((number) => number.phone_number_id));
+  const selectedNumberIds = visibleNumbers.map((number) => number.id);
+
+  const [eventsResult, deliveriesResult, conversationsResult, sessionsResult] = await Promise.all([
+    admin.from("webhook_events")
+      .select("id, event_key, partition_key, status, attempts, last_error, created_at, updated_at, processed_at")
+      .order("created_at", { ascending: false }).limit(300),
+    selectedNumberIds.length
+      ? admin.from("whatsapp_delivery_events")
+          .select("id, whatsapp_number_id, status, status_at, error_code, error_message")
+          .in("whatsapp_number_id", selectedNumberIds).order("status_at", { ascending: false }).limit(100)
+      : Promise.resolve({ data: [], error: null }),
+    selectedNumberIds.length
+      ? admin.from("conversations")
+          .select("id, whatsapp_number_id, contact_id, last_message_at")
+          .eq("company_id", selectedCompanyId).eq("is_active", true)
+          .in("whatsapp_number_id", selectedNumberIds).limit(500)
+      : Promise.resolve({ data: [], error: null }),
+    admin.from("recruitment_whatsapp_sessions")
+      .select("id, conversation_id, step, updated_at")
+      .eq("company_id", selectedCompanyId).neq("step", "complete")
+      .order("updated_at", { ascending: true }).limit(100),
   ]);
 
-  const { data: events, error } = inboxResult;
+  const conversations = conversationsResult.data ?? [];
+  const conversationIds = conversations.map((conversation) => conversation.id);
+  const [{ data: attentionRows }, { data: contacts }] = await Promise.all([
+    conversationIds.length
+      ? admin.rpc("get_conversation_attention", {
+          target_company_id: selectedCompanyId,
+          target_conversation_ids: conversationIds,
+        })
+      : Promise.resolve({ data: [] }),
+    conversations.length
+      ? admin.from("contacts").select("id, name, phone_number").eq("company_id", selectedCompanyId)
+          .in("id", conversations.map((conversation) => conversation.contact_id))
+      : Promise.resolve({ data: [] }),
+  ]);
 
-  if (error) {
-    console.error("Webhook operations lookup failed", {
-      code: error.code,
-      message: error.message,
-    });
-  }
-
-  if (deliveryResult.error) {
-    console.error("WhatsApp delivery lookup failed", {
-      code: deliveryResult.error.code,
-      message: deliveryResult.error.message,
-    });
-  }
-
-  const records = events ?? [];
-  const processed = records.filter((event) => event.status === "processed").length;
-  const pending = records.filter((event) =>
-    ["pending", "processing"].includes(event.status)
-  ).length;
-  const failed = records.filter((event) =>
-    ["failed", "dead"].includes(event.status)
-  ).length;
-  const deliveries = deliveryResult.data ?? [];
-  const deliveryCounts = Object.fromEntries(
-    ["sent", "delivered", "read", "failed"].map((status) => [
-      status,
-      deliveries.filter((event) => event.status === status).length,
-    ])
-  );
+  const numberByPhoneId = new Map((numbers ?? []).map((number) => [number.phone_number_id, number]));
+  const eventRecords = (eventsResult.data ?? []).filter((event) => {
+    const phoneNumberId = event.partition_key.split(":")[1];
+    return selectedPhoneIds.has(phoneNumberId);
+  }).slice(0, 100).map((event) => {
+    const phoneNumberId = event.partition_key.split(":")[1];
+    const number = numberByPhoneId.get(phoneNumberId);
+    return { ...event, number_label: number?.label?.trim() || number?.phone_number_id || "Sin identificar" };
+  });
+  const attention = (attentionRows ?? []) as AttentionRow[];
+  const waiting = attention.filter((row) => row.last_direction === "inbound");
+  const overdue = waiting.filter((row) => row.wait_minutes >= 30);
+  const failedEvents = eventRecords.filter((event) => ["failed", "dead"].includes(event.status));
+  const failedDeliveries = (deliveriesResult.data ?? []).filter((delivery) => delivery.status === "failed");
+  const conversationById = new Map(conversations.map((conversation) => [conversation.id, conversation]));
+  const contactById = new Map((contacts ?? []).map((contact) => [contact.id, contact]));
+  const incompleteSessions = (sessionsResult.data ?? []).filter((session) => {
+    const conversation = conversationById.get(session.conversation_id);
+    return Boolean(conversation);
+  });
+  const healthy = visibleNumbers.length > 0
+    && visibleNumbers.every((number) => number.active && number.assistant_id && firstRelation<AssistantRelation>(number.assistants)?.active)
+    && failedEvents.length === 0;
 
   return (
     <div className="page-stack">
       <header className="page-header">
-        <div>
-          <p className="eyebrow">Operación de integraciones</p>
-          <h1>Webhooks</h1>
-          <p>Estado y reintentos del inbox durable de WhatsApp.</p>
-        </div>
-        <span className="record-count">{records.length} eventos recientes</span>
+        <div><p className="eyebrow">Control y recuperación</p><h1>Operación de bots</h1><p>Salud por número, conversaciones esperando respuesta y eventos recuperables.</p></div>
+        <form className="conversation-number-filter" method="get">
+          {membership.isInternal ? <label><span className="sr-only">Empresa</span><select defaultValue={selectedCompanyId} name="company">{allowedCompanies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></label> : null}
+          <label><span className="sr-only">Número de WhatsApp</span><select defaultValue={selectedNumberId ?? ""} name="whatsapp">{(numbers ?? []).map((number) => <option key={number.id} value={number.id}>{number.label?.trim() || number.phone_number_id}</option>)}</select></label>
+          <button className="table-action-button" type="submit">Ver operación</button>
+        </form>
       </header>
 
-      <section className="webhook-summary" aria-label="Resumen de webhooks">
-        <article><CheckCircle2 aria-hidden="true" /><span>Procesados</span><strong>{processed}</strong></article>
-        <article><Clock3 aria-hidden="true" /><span>En cola</span><strong>{pending}</strong></article>
-        <article><AlertTriangle aria-hidden="true" /><span>Con error</span><strong>{failed}</strong></article>
+      <section className="webhook-summary bot-operations-summary" aria-label="Resumen operativo">
+        <article><Power aria-hidden="true" /><span>Estado</span><strong>{healthy ? "Operando" : "Revisar"}</strong></article>
+        <article><MessageSquareWarning aria-hidden="true" /><span>Sin respuesta</span><strong>{waiting.length}</strong></article>
+        <article><Clock3 aria-hidden="true" /><span>Más de 30 min</span><strong>{overdue.length}</strong></article>
+        <article><AlertTriangle aria-hidden="true" /><span>Fallos</span><strong>{failedEvents.length + failedDeliveries.length}</strong></article>
       </section>
 
-      <div className="section-heading">
-        <div><p className="eyebrow">Canales operativos</p><h2>Entregas de WhatsApp</h2></div>
-      </div>
-
-      <section className="webhook-summary delivery-summary" aria-label="Resumen de entregas">
-        <article><Send aria-hidden="true" /><span>Enviados</span><strong>{deliveryCounts.sent}</strong></article>
-        <article><CheckCheck aria-hidden="true" /><span>Entregados</span><strong>{deliveryCounts.delivered}</strong></article>
-        <article><Eye aria-hidden="true" /><span>Leídos</span><strong>{deliveryCounts.read}</strong></article>
-        <article><AlertTriangle aria-hidden="true" /><span>Fallidos</span><strong>{deliveryCounts.failed}</strong></article>
-      </section>
-
+      <div className="section-heading"><div><p className="eyebrow">Canal seleccionado</p><h2>Estado del número</h2></div></div>
       <section className="data-panel">
-        {deliveries.length ? (
-          <div className="table-scroll">
-            <table className="data-table webhook-table">
-              <thead>
-                <tr><th>Cliente</th><th>Número</th><th>Mensaje</th><th>Entrega</th><th>Actualizado</th><th>Error</th></tr>
-              </thead>
-              <tbody>
-                {deliveries.map((delivery) => (
-                  <tr key={delivery.id}>
-                    <td>{firstRelation(delivery.companies)?.name ?? "Sin cliente"}</td>
-                    <td>{firstRelation(delivery.whatsapp_numbers)?.label ?? "Sin etiqueta"}</td>
-                    <td><code>{delivery.whatsapp_message_id.slice(-16)}</code></td>
-                    <td><span className={`status-dot delivery-${delivery.status}`}>{deliveryStatusLabels[delivery.status] ?? delivery.status}</span></td>
-                    <td><time dateTime={delivery.status_at}>{formatDate(delivery.status_at)}</time></td>
-                    <td className="webhook-error">{delivery.error_code ? `${delivery.error_code}: ${delivery.error_message ?? "Error de Meta"}` : "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty-state"><CheckCircle2 aria-hidden="true" size={28} /><h2>Sin entregas registradas</h2><p>Los estados enviados por Meta aparecerán aquí.</p></div>
-        )}
+        {visibleNumbers.length ? <div className="table-scroll"><table className="data-table webhook-table"><thead><tr><th>Número</th><th>Canal</th><th>Bot asignado</th><th>Automatización</th><th>Conversaciones</th><th>Alertas</th></tr></thead><tbody>{visibleNumbers.map((number) => {
+          const assistant = firstRelation<AssistantRelation>(number.assistants);
+          const numberConversations = conversations.filter((conversation) => conversation.whatsapp_number_id === number.id);
+          return <tr key={number.id}><td><strong>{number.label?.trim() || "Sin etiqueta"}</strong></td><td><span className={`status-dot ${number.active ? "webhook-processed" : "webhook-dead"}`}>{number.active ? "Activo" : "Apagado"}</span></td><td>{assistant?.name ?? "Sin bot"}</td><td><span className={`status-dot ${assistant?.active && number.assistant_id ? "webhook-processed" : "webhook-dead"}`}>{assistant?.active && number.assistant_id ? "Encendida" : "Apagada"}</span></td><td>{numberConversations.length}</td><td>{failedEvents.length + failedDeliveries.length}</td></tr>;
+        })}</tbody></table></div> : <div className="empty-state"><Bot aria-hidden="true" size={28} /><h2>No hay números configurados</h2><p>Asigna un número al bot para empezar a monitorearlo.</p></div>}
       </section>
 
-      <WebhookEventTable events={records as WebhookEventItem[]} />
+      <div className="section-heading"><div><p className="eyebrow">Atención requerida</p><h2>Conversaciones y formularios</h2></div><Link className="archive-toggle" href={selectedNumberId ? `/conversations?whatsapp=${selectedNumberId}` : "/conversations"}>Abrir conversaciones</Link></div>
+      <section className="data-panel">
+        {waiting.length || incompleteSessions.length ? <div className="table-scroll"><table className="data-table webhook-table"><thead><tr><th>Contacto</th><th>Situación</th><th>Espera / actividad</th><th>Acción</th></tr></thead><tbody>{waiting.slice(0, 25).map((row) => {
+          const conversation = conversationById.get(row.conversation_id);
+          const contact = conversation ? contactById.get(conversation.contact_id) : null;
+          return <tr key={`waiting-${row.conversation_id}`}><td>{contact?.name || contact?.phone_number || "Contacto"}</td><td><span className={`status-dot ${row.wait_minutes >= 30 ? "webhook-failed" : "webhook-pending"}`}>Esperando respuesta</span></td><td>{row.wait_minutes} min</td><td><Link className="table-action-button" href={`/conversations?whatsapp=${conversation?.whatsapp_number_id ?? selectedNumberId}&conversation=${row.conversation_id}`}>Revisar</Link></td></tr>;
+        })}{incompleteSessions.slice(0, 25).map((session) => {
+          const conversation = conversationById.get(session.conversation_id);
+          const contact = conversation ? contactById.get(conversation.contact_id) : null;
+          return <tr key={`session-${session.id}`}><td>{contact?.name || contact?.phone_number || "Postulante"}</td><td><span className="status-dot webhook-pending">Formulario incompleto: {session.step}</span></td><td>{formatDate(session.updated_at)}</td><td><Link className="table-action-button" href={`/conversations?whatsapp=${conversation?.whatsapp_number_id ?? selectedNumberId}&conversation=${session.conversation_id}`}>Continuar</Link></td></tr>;
+        })}</tbody></table></div> : <div className="empty-state"><CheckCircle2 aria-hidden="true" size={28} /><h2>Sin pendientes críticos</h2><p>No hay conversaciones esperando ni formularios pausados en este número.</p></div>}
+      </section>
+
+      <WebhookEventTable events={eventRecords as WebhookEventItem[]} />
     </div>
   );
 }

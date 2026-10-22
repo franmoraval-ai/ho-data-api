@@ -38,7 +38,7 @@ const internalNavigation = [
   { href: "/sinpe", label: "SINPE Checker", icon: Landmark },
   {
     href: "/webhooks",
-    label: "Webhooks",
+    label: "Operación de bots",
     icon: RefreshCw,
     roles: ["owner", "admin", "manager"] as Role[],
   },
@@ -92,7 +92,10 @@ export function AppSidebar({
           iconName: module.icon,
         })),
         ...(["owner", "admin"].includes(role)
-          ? [{ href: "/settings/assistant", label: "Bot de WhatsApp", icon: Bot, iconName: null }]
+          ? [
+              { href: "/webhooks", label: "Operación de bots", icon: RefreshCw, iconName: null },
+              { href: "/settings/assistant", label: "Bot de WhatsApp", icon: Bot, iconName: null },
+            ]
           : []),
         { href: "/sinpe", label: "SINPE Checker", icon: Landmark, iconName: null },
         { href: "/settings", label: "Ajustes", icon: Settings, iconName: null },

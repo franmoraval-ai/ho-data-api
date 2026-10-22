@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 
 import { getCurrentMembership } from "@/lib/auth";
-import { canManageClientPortfolio } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function retryWebhookEvent(formData: FormData) {
@@ -14,14 +13,32 @@ export async function retryWebhookEvent(formData: FormData) {
   }
 
   const membership = await getCurrentMembership();
-  if (
-    !membership ||
-    !canManageClientPortfolio(membership.role, membership.isInternal)
-  ) {
+  if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
     return;
   }
 
   const admin = createAdminClient();
+  const { data: event } = await admin
+    .from("webhook_events")
+    .select("id, partition_key, status")
+    .eq("id", eventId)
+    .in("status", ["failed", "dead"])
+    .maybeSingle();
+
+  if (!event) return;
+
+  if (!membership.isInternal) {
+    const phoneNumberId = event.partition_key.split(":")[1];
+    if (!phoneNumberId || phoneNumberId === "unknown") return;
+    const { data: ownedNumber } = await admin
+      .from("whatsapp_numbers")
+      .select("id")
+      .eq("company_id", membership.companyId)
+      .eq("phone_number_id", phoneNumberId)
+      .maybeSingle();
+    if (!ownedNumber) return;
+  }
+
   const { error } = await admin
     .from("webhook_events")
     .update({
@@ -32,7 +49,7 @@ export async function retryWebhookEvent(formData: FormData) {
       processed_at: null,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", eventId)
+    .eq("id", event.id)
     .in("status", ["failed", "dead"]);
 
   if (error) {
