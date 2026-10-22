@@ -15,7 +15,8 @@ type StoreRecruitmentDocumentOptions = {
   fileName?: string;
   headers: Record<string, string>;
   mediaId: string;
-  requirementId: string;
+  documentKind?: string | null;
+  requirementId?: string | null;
   supabaseUrl: string;
   whatsappMessageId: string;
 };
@@ -82,7 +83,9 @@ export async function storeRecruitmentWhatsAppDocument(options: StoreRecruitment
       company_id: options.companyId,
       application_id: options.applicationId,
       candidate_id: options.candidateId,
-      requirement_id: options.requirementId,
+      requirement_id: options.requirementId ?? null,
+      document_kind: options.documentKind ?? null,
+      classification_status: options.requirementId ? "classified" : "unclassified",
       file_name: cleanCaseDocumentName(file.name),
       storage_path: storagePath,
       mime_type: metadata.mime_type,
@@ -95,6 +98,8 @@ export async function storeRecruitmentWhatsAppDocument(options: StoreRecruitment
     await fetch(objectUrl, { method: "DELETE", headers: options.headers });
     throw new Error(`Recruitment document metadata failed: ${documentResponse.status}`);
   }
+
+  if (!options.requirementId) return true;
 
   const requirementResponse = await fetch(
     `${options.supabaseUrl}/rest/v1/recruitment_document_requirements` +

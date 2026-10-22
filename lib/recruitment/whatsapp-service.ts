@@ -1,4 +1,5 @@
 import { extractCandidateContextFromConversation } from "@/lib/recruitment/candidate-name";
+import { classifyRecruitmentDocument } from "@/lib/recruitment/document-classification";
 import {
   getRecruitmentWhatsAppTransition,
   type RecruitmentWhatsAppJob,
@@ -185,6 +186,7 @@ export async function handleRecruitmentWhatsAppIntake(args: IntakeArgs) {
       );
       if (!notesResponse.ok) throw new Error("Recruitment requirement observations save failed");
     }
+    await importEarlierConversationDocuments(args, applicationId);
   }
 
   const saveSessionResponse = await fetch(
@@ -260,6 +262,9 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
     fileName: args.media.fileName,
     headers: args.headers,
     mediaId: args.media.id,
+    documentKind: classifyRecruitmentDocument(
+      [args.media.fileName, args.incomingText].filter(Boolean).join(" ")
+    ) ?? undefined,
     requirementId: pending.id,
     supabaseUrl: args.supabaseUrl,
     whatsappMessageId: args.whatsappMessageId,
@@ -271,4 +276,63 @@ async function handleCandidateDocuments(args: IntakeArgs, applicationId: string)
   return next
     ? `Documento recibido. Ahora envíe: *${next.label}*.`
     : "¡Gracias! Recibimos todos los documentos solicitados. RR.HH. revisará su expediente.";
+}
+
+async function importEarlierConversationDocuments(args: IntakeArgs, applicationId: string) {
+  if (!args.accessToken) return;
+  const [applicationResponse, messagesResponse] = await Promise.all([
+    fetch(
+      `${args.supabaseUrl}/rest/v1/recruitment_job_applications` +
+        `?id=eq.${encodeURIComponent(applicationId)}` +
+        `&company_id=eq.${encodeURIComponent(args.companyId)}&select=candidate_id&limit=1`,
+      { headers: args.headers }
+    ),
+    fetch(
+      `${args.supabaseUrl}/rest/v1/messages` +
+        `?company_id=eq.${encodeURIComponent(args.companyId)}` +
+        `&conversation_id=eq.${encodeURIComponent(args.conversationId)}` +
+        `&direction=eq.inbound&media_id=not.is.null` +
+        `&select=whatsapp_message_id,media_id,media_filename,message_text&order=created_at.asc`,
+      { headers: args.headers }
+    ),
+  ]);
+  if (!applicationResponse.ok || !messagesResponse.ok) {
+    throw new Error("Earlier recruitment documents lookup failed");
+  }
+  const applications = await applicationResponse.json() as Array<{ candidate_id: string }>;
+  const messages = await messagesResponse.json() as Array<{
+    whatsapp_message_id: string | null;
+    media_id: string | null;
+    media_filename: string | null;
+    message_text: string | null;
+  }>;
+  if (!applications[0]) return;
+
+  for (const message of messages) {
+    if (!message.whatsapp_message_id || !message.media_id) continue;
+    try {
+      await storeRecruitmentWhatsAppDocument({
+        accessToken: args.accessToken,
+        apiVersion: args.apiVersion,
+        applicationId,
+        candidateId: applications[0].candidate_id,
+        companyId: args.companyId,
+        documentKind: classifyRecruitmentDocument(
+          [message.media_filename, message.message_text].filter(Boolean).join(" ")
+        ),
+        fileName: message.media_filename ?? undefined,
+        headers: args.headers,
+        mediaId: message.media_id,
+        requirementId: null,
+        supabaseUrl: args.supabaseUrl,
+        whatsappMessageId: message.whatsapp_message_id,
+      });
+    } catch (error) {
+      console.warn("Earlier recruitment document could not be imported", {
+        applicationId,
+        messageId: message.whatsapp_message_id,
+        message: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  }
 }

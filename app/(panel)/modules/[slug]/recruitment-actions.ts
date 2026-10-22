@@ -122,6 +122,27 @@ export async function updateRecruitmentCandidateName(
   return { success: "Nombre del postulante actualizado." };
 }
 
+export async function classifyRecruitmentCandidateDocument(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const documentId = requiredText(formData, "document_id");
+  const requirementId = requiredText(formData, "requirement_id");
+  if (!documentId || !requirementId) return { error: "Selecciona el tipo correcto del documento." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("classify_recruitment_candidate_document", {
+    target_company_id: membership.companyId,
+    target_document_id: documentId,
+    target_requirement_id: requirementId,
+  });
+  if (error) return { error: "No se pudo clasificar el documento." };
+  revalidatePath(recruitmentPath);
+  return { success: "Documento clasificado y requisito actualizado." };
+}
+
 export async function deleteRecruitmentJob(
   _previousState: RecruitmentActionState,
   formData: FormData
@@ -222,13 +243,22 @@ export async function changeApplicationStage(
   });
   if (error) return { error: "No se pudo cambiar la etapa." };
   let documentsQueued = false;
+  let documentsAlreadyComplete = false;
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key)) {
     const { error: requirementError } = await supabase.rpc(
       "request_recruitment_documents",
       { target_company_id: membership.companyId, target_application_id: applicationId }
     );
     if (requirementError) return { error: "Etapa actualizada, pero no se pudo crear el checklist documental." };
-    if (!applicationBefore?.document_request_sent_at) {
+    const { count: pendingDocumentCount, error: pendingCountError } = await supabase
+      .from("recruitment_document_requirements")
+      .select("id", { count: "exact", head: true })
+      .eq("company_id", membership.companyId)
+      .eq("application_id", applicationId)
+      .eq("status", "pending");
+    if (pendingCountError) return { error: "Etapa actualizada, pero no se pudo verificar la documentación pendiente." };
+    documentsAlreadyComplete = (pendingDocumentCount ?? 0) === 0;
+    if (!applicationBefore?.document_request_sent_at && !documentsAlreadyComplete) {
       const { error: enqueueError } = await supabase.rpc("enqueue_recruitment_document_request", {
         target_company_id: membership.companyId,
         target_application_id: applicationId,
@@ -270,12 +300,14 @@ export async function changeApplicationStage(
   }
   revalidatePath(recruitmentPath);
   if (stage && ["profile_incomplete", "screening", "qualified"].includes(stage.stage_key) &&
-      !applicationBefore?.document_request_sent_at && !documentsQueued) {
+      !applicationBefore?.document_request_sent_at && !documentsAlreadyComplete && !documentsQueued) {
     return { error: "Etapa actualizada y checklist creado, pero no se pudo programar la solicitud. Puedes guardar nuevamente para reintentar." };
   }
   return {
     success: interviewNotified
       ? "Etapa actualizada. La información de la cita fue enviada por WhatsApp."
+      : documentsAlreadyComplete
+        ? "Etapa actualizada. Los documentos enviados anteriormente fueron reconocidos y el expediente ya está completo."
       : documentsQueued
         ? "Etapa actualizada. La solicitud de documentos fue programada por WhatsApp."
         : "Etapa actualizada.",

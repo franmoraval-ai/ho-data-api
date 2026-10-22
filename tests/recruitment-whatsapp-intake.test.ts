@@ -6,6 +6,7 @@ import {
   extractCandidateContextFromConversation,
   extractCandidateNameFromMessages,
 } from "../lib/recruitment/candidate-name.ts";
+import { classifyRecruitmentDocument } from "../lib/recruitment/document-classification.ts";
 import {
   getRecruitmentWhatsAppTransition,
   type RecruitmentWhatsAppSession,
@@ -593,4 +594,34 @@ test("manual WhatsApp application conversion imports existing conversation docum
   assert.match(actions, /storeRecruitmentWhatsAppDocument/);
   assert.match(actions, /imported_documents: importedDocuments/);
   assert.match(actions, /\.eq\("status", "pending"\)/);
+});
+
+test("recruitment document classification is conservative and accent insensitive", () => {
+  assert.equal(classifyRecruitmentDocument("CV María.pdf"), "resume");
+  assert.equal(classifyRecruitmentDocument("Hoja de delincuencia vigente"), "criminal_record");
+  assert.equal(classifyRecruitmentDocument("Cédula por delante.jpg"), "identity_front");
+  assert.equal(classifyRecruitmentDocument("identificacion reverso.png"), "identity_back");
+  assert.equal(classifyRecruitmentDocument("imagen recibida.jpg"), null);
+});
+
+test("unidentified recruitment files remain available for manual classification", async () => {
+  const [migration, service, actions, page, workspace] = await Promise.all([
+    readFile("supabase/migrations/202610210002_recruitment_unclassified_documents.sql", "utf8"),
+    readFile("lib/recruitment/whatsapp-service.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-actions.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
+    readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /alter column requirement_id drop not null/);
+  assert.match(migration, /classification_status in \('classified', 'unclassified'\)/);
+  assert.match(migration, /classify_recruitment_candidate_document/);
+  assert.match(migration, /requirement\.document_kind = document\.document_kind/);
+  assert.match(service, /importEarlierConversationDocuments/);
+  assert.match(service, /requirementId: null/);
+  assert.match(actions, /classifyRecruitmentCandidateDocument/);
+  assert.match(page, /recruitment_candidate_documents/);
+  assert.match(page, /createSignedUrl/);
+  assert.match(workspace, /Sin identificar/);
+  assert.match(workspace, /Asignar tipo/);
 });

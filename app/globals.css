@@ -98,6 +98,19 @@
 .ats-document-list small { color: inherit; }
 .ats-candidate-observations { border-color: #fed7aa; background: #fff7ed; }
 .ats-candidate-observations p { margin: 0; color: #9a3412; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
+.ats-candidate-documents { display: grid; gap: 7px; margin-top: 12px; }
+.ats-candidate-documents > strong { color: var(--ink-soft); font-size: 10px; text-transform: uppercase; }
+.ats-candidate-documents article { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 9px; }
+.ats-candidate-documents article.unclassified { border-color: #fdba74; background: #fff7ed; }
+.ats-candidate-documents article > div > strong, .ats-candidate-documents article small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ats-candidate-documents article > div > strong { font-size: 10px; }
+.ats-candidate-documents article small { margin-top: 2px; color: var(--muted); font-size: 9px; }
+.ats-candidate-documents article > a { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-soft); }
+.ats-document-classifier { display: grid; grid-column: 2 / -1; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.ats-document-classifier select, .ats-document-classifier button { min-height: 30px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font-size: 9px; }
+.ats-document-classifier button { padding: 0 10px; cursor: pointer; }
+.ats-document-classifier .form-message { grid-column: 1 / -1; margin: 0; }
+.ats-document-warning { margin: 10px 0 0; color: #9a3412; font-size: 10px; }
 .ats-job-detail { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding: 20px 22px; }
 .ats-job-detail h3 { margin: 0; font-size: 12px; }
 .ats-job-detail p { margin: 0; color: var(--ink-soft); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }

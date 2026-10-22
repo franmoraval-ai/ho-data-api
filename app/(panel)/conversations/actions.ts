@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getCurrentMembership } from "@/lib/auth";
 import { getMetaIntegrationAccessToken } from "@/lib/meta/integration-token";
 import { extractCandidateNameFromMessages, splitCandidateName } from "@/lib/recruitment/candidate-name";
+import { classifyRecruitmentDocument } from "@/lib/recruitment/document-classification";
 import { storeRecruitmentWhatsAppDocument } from "@/lib/recruitment/whatsapp-documents";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { decryptMetaAccessToken } from "@/lib/meta/embedded-signup";
@@ -409,24 +410,22 @@ export async function sendConversationToApplications(formData: FormData): Promis
 
     if (application?.candidate_id && requirements?.length && mediaMessages?.length &&
         supabaseUrl && headers && accessToken) {
-      const availableMessages = mediaMessages.filter(
-        (message) => message.media_id && message.whatsapp_message_id
-      );
-      const usedMessageIds = new Set<string>();
-      const documentsToImport = requirements.flatMap((requirement) => {
-        const message = availableMessages.find((candidateMessage) => {
-          const messageId = candidateMessage.whatsapp_message_id;
-          if (!messageId || usedMessageIds.has(messageId)) return false;
-          return classifyRecruitmentDocument(
-            [candidateMessage.media_filename, candidateMessage.message_text].filter(Boolean).join(" ")
-          ) === requirement.document_kind;
-        });
-        if (!message?.whatsapp_message_id) return [];
-        usedMessageIds.add(message.whatsapp_message_id);
-        return [{ requirement, message }];
+      const usedRequirementIds = new Set<string>();
+      const documentsToImport = mediaMessages.flatMap((message) => {
+        if (!message.media_id || !message.whatsapp_message_id) return [];
+        const documentKind = classifyRecruitmentDocument(
+          [message.media_filename, message.message_text].filter(Boolean).join(" ")
+        );
+        const requirement = requirements.find(
+          (candidateRequirement) =>
+            candidateRequirement.document_kind === documentKind &&
+            !usedRequirementIds.has(candidateRequirement.id)
+        ) ?? null;
+        if (requirement) usedRequirementIds.add(requirement.id);
+        return [{ documentKind, requirement, message }];
       });
 
-      for (const { requirement, message } of documentsToImport) {
+      for (const { documentKind, requirement, message } of documentsToImport) {
         try {
           await storeRecruitmentWhatsAppDocument({
             accessToken,
@@ -437,7 +436,8 @@ export async function sendConversationToApplications(formData: FormData): Promis
             fileName: message.media_filename ?? undefined,
             headers,
             mediaId: message.media_id,
-            requirementId: requirement.id,
+            documentKind,
+            requirementId: requirement?.id ?? null,
             supabaseUrl,
             whatsappMessageId: message.whatsapp_message_id,
           });
@@ -469,15 +469,6 @@ export async function sendConversationToApplications(formData: FormData): Promis
   revalidatePath("/conversations");
   revalidatePath("/modules/recruitment");
   redirect("/modules/recruitment");
-}
-
-function classifyRecruitmentDocument(value: string) {
-  const normalized = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (/\b(cv|curriculum|hoja de vida)\b/.test(normalized)) return "resume";
-  if (/\b(delincuencia|antecedentes|record criminal)\b/.test(normalized)) return "criminal_record";
-  if (/\bcedula\b/.test(normalized) && /\b(frente|frontal|anverso)\b/.test(normalized)) return "identity_front";
-  if (/\bcedula\b/.test(normalized) && /\b(atras|reverso|posterior)\b/.test(normalized)) return "identity_back";
-  return null;
 }
 
 export async function resumeConversationAutomation(formData: FormData): Promise<void> {

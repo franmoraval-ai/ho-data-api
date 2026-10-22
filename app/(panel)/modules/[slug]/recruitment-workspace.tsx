@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  BriefcaseBusiness, CalendarClock, Check, ChevronRight, CirclePlus, Clock3, FileText,
+  BriefcaseBusiness, CalendarClock, Check, ChevronRight, CirclePlus, Clock3, Download, FileQuestion, FileText,
   Settings2, Trash2, UserRoundPlus, UsersRound, X,
 } from "lucide-react";
 import { useActionState, useState } from "react";
 import {
-  changeApplicationStage, createCandidateApplication, createRecruitmentFollowup,
+  changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
   deleteRecruitmentJob, scheduleRecruitmentInterview, updateRecruitmentCandidateName,
   type RecruitmentActionState,
@@ -43,12 +43,17 @@ export type RecruitmentDocumentRequirement = {
   id: string; application_id: string; document_kind: string; label: string;
   position: number; required: boolean; status: string; received_at: string | null;
 };
+export type RecruitmentCandidateDocument = {
+  id: string; application_id: string; requirement_id: string | null; document_kind: string | null;
+  classification_status: string; file_name: string; mime_type: string; size_bytes: number;
+  source: string; created_at: string; download_url: string | null;
+};
 
 type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
 type Composer = "candidate" | "job" | null;
 const initialState: RecruitmentActionState = {};
 
-export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements }: {
+export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements, documents }: {
   canManage: boolean;
   stages: RecruitmentStage[];
   jobs: RecruitmentJob[];
@@ -57,6 +62,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   interviews: RecruitmentInterview[];
   followups: RecruitmentFollowup[];
   requirements: RecruitmentDocumentRequirement[];
+  documents: RecruitmentCandidateDocument[];
 }) {
   const [view, setView] = useState<View>("pipeline");
   const [composer, setComposer] = useState<Composer>(null);
@@ -188,7 +194,11 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
             </div>
           </DrawerForm>}
           {selected.notes ? <section className="ats-drawer-form ats-candidate-observations"><h3>Observaciones del postulante</h3><p>{selected.notes}</p></section> : null}
-          <DocumentChecklist requirements={requirements.filter((item) => item.application_id === selected.id)} />
+          <DocumentChecklist
+            canManage={canManage}
+            documents={documents.filter((item) => item.application_id === selected.id)}
+            requirements={requirements.filter((item) => item.application_id === selected.id)}
+          />
           {canManage && <>
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
               <input type="hidden" name="application_id" value={selected.id} />
@@ -245,15 +255,37 @@ function CandidateDetail({ candidate }: { candidate?: RecruitmentCandidate }) {
 function ProfileValue({ label, value }: { label: string; value?: string | null }) {
   return <div><span>{label}</span><strong>{value || "Pendiente"}</strong></div>;
 }
-function DocumentChecklist({ requirements }: { requirements: RecruitmentDocumentRequirement[] }) {
+function DocumentChecklist({ canManage, documents, requirements }: {
+  canManage: boolean;
+  documents: RecruitmentCandidateDocument[];
+  requirements: RecruitmentDocumentRequirement[];
+}) {
   if (!requirements.length) return <section className="ats-drawer-form"><h3>Documentos</h3><p className="ats-column-empty">Se solicitarán al avanzar a preselección.</p></section>;
+  const unclassified = documents.filter((document) => document.classification_status === "unclassified");
   return <section className="ats-drawer-form"><h3>Documentos</h3><div className="ats-document-list">
     {requirements.map((requirement) => <div key={requirement.id} className={requirement.status === "received" ? "received" : "pending"}>
       {requirement.status === "received" ? <Check size={15} /> : <FileText size={15} />}
       <span>{requirement.label}</span>
       <small>{requirement.status === "received" ? "Recibido" : "Pendiente"}</small>
     </div>)}
-  </div></section>;
+  </div>{documents.length ? <div className="ats-candidate-documents">
+    <strong>Archivos recibidos</strong>
+    {documents.map((document) => <article className={document.classification_status === "unclassified" ? "unclassified" : "classified"} key={document.id}>
+      <span>{document.classification_status === "unclassified" ? <FileQuestion size={16} /> : <FileText size={16} />}</span>
+      <div><strong title={document.file_name}>{document.file_name}</strong><small>{document.classification_status === "unclassified" ? "Sin identificar" : requirements.find((item) => item.id === document.requirement_id)?.label ?? "Clasificado"}</small></div>
+      {document.download_url ? <a aria-label={`Descargar ${document.file_name}`} href={document.download_url} rel="noreferrer" target="_blank"><Download size={15} /></a> : null}
+      {canManage && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
+    </article>)}
+  </div> : null}{unclassified.length ? <p className="ats-document-warning">{unclassified.length} {unclassified.length === 1 ? "archivo necesita" : "archivos necesitan"} clasificación manual.</p> : null}</section>;
+}
+function DocumentClassificationForm({ documentId, requirements }: { documentId: string; requirements: RecruitmentDocumentRequirement[] }) {
+  const [state, action, pending] = useActionState(classifyRecruitmentCandidateDocument, initialState);
+  return <form action={action} className="ats-document-classifier">
+    <input name="document_id" type="hidden" value={documentId} />
+    <select aria-label="Tipo de documento" name="requirement_id" required defaultValue=""><option value="" disabled>Asignar tipo</option>{requirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>
+    <button disabled={pending} type="submit">{pending ? "..." : "Asignar"}</button>
+    <ActionMessage state={state} />
+  </form>;
 }
 function JobDetail({ job, applications }: { job: RecruitmentJob; applications: number }) {
   return <>

@@ -132,7 +132,7 @@ async function RecruitmentModule({
   dashboardModule: { name: string; description: string | null; icon: string };
 }) {
   const supabase = await createClient();
-  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows] = await Promise.all([
+  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows] = await Promise.all([
     supabase.from("recruitment_stage_definitions")
       .select("id, name, category, color, position")
       .eq("company_id", companyId).eq("active", true).order("position"),
@@ -154,13 +154,21 @@ async function RecruitmentModule({
     supabase.from("recruitment_document_requirements")
       .select("id, application_id, document_kind, label, position, required, status, received_at")
       .eq("company_id", companyId).order("position"),
+    supabase.from("recruitment_candidate_documents")
+      .select("id, application_id, requirement_id, document_kind, classification_status, file_name, storage_path, mime_type, size_bytes, source, created_at")
+      .eq("company_id", companyId).order("created_at", { ascending: false }),
   ]);
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
   }
+  const documents = await Promise.all((documentRows.data ?? []).map(async (document) => {
+    const { data } = await supabase.storage.from("recruitment-documents")
+      .createSignedUrl(document.storage_path, 600);
+    return { ...document, download_url: data?.signedUrl ?? null };
+  }));
 
   return (
     <div className="page-stack ats-page">
@@ -177,6 +185,7 @@ async function RecruitmentModule({
         interviews={(interviewRows.data ?? []) as RecruitmentInterview[]}
         followups={(followupRows.data ?? []) as RecruitmentFollowup[]}
         requirements={(requirementRows.data ?? []) as RecruitmentDocumentRequirement[]}
+        documents={documents}
       />
     </div>
   );
