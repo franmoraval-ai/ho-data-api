@@ -1124,6 +1124,10 @@ input:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.webhook-summary.bot-performance-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .webhook-summary article {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) auto;
@@ -1263,6 +1267,10 @@ input:focus-visible {
 
 @media (max-width: 760px) {
   .webhook-summary.delivery-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .webhook-summary.bot-performance-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

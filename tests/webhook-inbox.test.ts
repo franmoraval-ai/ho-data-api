@@ -148,13 +148,14 @@ test("delivery statuses are stored without entering the commercial flow", async 
 });
 
 test("webhook operations can isolate failures without widening retry eligibility", async () => {
-  const [table, page, actions, sidebar, liveRefresh, retryButton] = await Promise.all([
+  const [table, page, actions, sidebar, liveRefresh, retryButton, metricsMigration] = await Promise.all([
     readFile("app/(panel)/webhooks/webhook-event-table.tsx", "utf8"),
     readFile("app/(panel)/webhooks/page.tsx", "utf8"),
     readFile("app/(panel)/webhooks/actions.ts", "utf8"),
     readFile("components/app-sidebar.tsx", "utf8"),
     readFile("app/(panel)/webhooks/operations-live-refresh.tsx", "utf8"),
     readFile("app/(panel)/webhooks/retry-number-button.tsx", "utf8"),
+    readFile("supabase/migrations/202610220001_bot_operational_metrics.sql", "utf8"),
   ]);
 
   assert.match(table, /normalize\("NFD"\)/);
@@ -176,6 +177,12 @@ test("webhook operations can isolate failures without widening retry eligibility
   assert.match(retryButton, /retryFailedWebhookEventsForNumber/);
   assert.match(actions, /like\("partition_key", `%:\$\{number\.phone_number_id\}:%`\)/);
   assert.match(actions, /webhook\.number_failures_retried/);
+  assert.match(page, /get_bot_operational_metrics/);
+  assert.match(page, /Rendimiento del bot/);
+  assert.match(metricsMigration, /message\.company_id = target_company_id/);
+  assert.match(metricsMigration, /conversation\.whatsapp_number_id = target_whatsapp_number_id/);
+  assert.match(metricsMigration, /has_company_role/);
+  assert.match(metricsMigration, /interval '7 days'/);
 });
 
 test("batched Meta payloads preserve every message and delivery status", () => {

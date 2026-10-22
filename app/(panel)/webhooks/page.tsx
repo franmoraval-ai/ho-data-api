@@ -11,6 +11,14 @@ import { RetryNumberButton } from "./retry-number-button";
 
 type AssistantRelation = { name: string; active: boolean };
 type AttentionRow = { conversation_id: string; last_direction: string; wait_minutes: number };
+type BotMetrics = {
+  inbound_messages: number;
+  outbound_messages: number;
+  active_conversations: number;
+  answered_conversations: number;
+  average_response_seconds: number;
+  completed_recruitment_sessions: number;
+};
 
 function firstRelation<T>(value: T | T[] | null | undefined) {
   return Array.isArray(value) ? value[0] ?? null : value ?? null;
@@ -20,6 +28,12 @@ function formatDate(value: string | null) {
   return value
     ? new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
     : "Sin actividad";
+}
+
+function formatDuration(seconds: number) {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  return `${(seconds / 3600).toFixed(1)} h`;
 }
 
 export default async function WebhooksPage({ searchParams }: {
@@ -55,7 +69,7 @@ export default async function WebhooksPage({ searchParams }: {
   const selectedPhoneIds = new Set(visibleNumbers.map((number) => number.phone_number_id));
   const selectedNumberIds = visibleNumbers.map((number) => number.id);
 
-  const [eventsResult, deliveriesResult, conversationsResult, sessionsResult] = await Promise.all([
+  const [eventsResult, deliveriesResult, conversationsResult, sessionsResult, metricsResult] = await Promise.all([
     admin.from("webhook_events")
       .select("id, event_key, partition_key, status, attempts, last_error, created_at, updated_at, processed_at")
       .order("created_at", { ascending: false }).limit(300),
@@ -74,6 +88,12 @@ export default async function WebhooksPage({ searchParams }: {
       .select("id, conversation_id, step, updated_at")
       .eq("company_id", selectedCompanyId).neq("step", "complete")
       .order("updated_at", { ascending: true }).limit(100),
+    selectedNumberId
+      ? admin.rpc("get_bot_operational_metrics", {
+          target_company_id: selectedCompanyId,
+          target_whatsapp_number_id: selectedNumberId,
+        })
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const conversations = conversationsResult.data ?? [];
@@ -114,6 +134,10 @@ export default async function WebhooksPage({ searchParams }: {
   const healthy = visibleNumbers.length > 0
     && visibleNumbers.every((number) => number.active && number.assistant_id && firstRelation<AssistantRelation>(number.assistants)?.active)
     && failedEvents.length === 0;
+  const metrics = (metricsResult.data?.[0] ?? null) as BotMetrics | null;
+  const answerRate = metrics?.active_conversations
+    ? Math.round((metrics.answered_conversations / metrics.active_conversations) * 100)
+    : 0;
 
   return (
     <div className="page-stack">
@@ -132,6 +156,15 @@ export default async function WebhooksPage({ searchParams }: {
         <article><MessageSquareWarning aria-hidden="true" /><span>Sin respuesta</span><strong>{waiting.length}</strong></article>
         <article><Clock3 aria-hidden="true" /><span>Más de 30 min</span><strong>{overdue.length}</strong></article>
         <article><AlertTriangle aria-hidden="true" /><span>Fallos</span><strong>{failedEvents.length + failedDeliveries.length}</strong></article>
+      </section>
+
+      <div className="section-heading"><div><p className="eyebrow">Últimos 7 días</p><h2>Rendimiento del bot</h2></div></div>
+      <section className="webhook-summary bot-performance-summary" aria-label="Rendimiento del bot">
+        <article><MessageSquareWarning aria-hidden="true" /><span>Mensajes recibidos</span><strong>{metrics?.inbound_messages ?? 0}</strong></article>
+        <article><Bot aria-hidden="true" /><span>Respuestas enviadas</span><strong>{metrics?.outbound_messages ?? 0}</strong></article>
+        <article><CheckCircle2 aria-hidden="true" /><span>Conversaciones atendidas</span><strong>{answerRate}%</strong></article>
+        <article><Clock3 aria-hidden="true" /><span>Tiempo de respuesta</span><strong>{formatDuration(metrics?.average_response_seconds ?? 0)}</strong></article>
+        <article><Power aria-hidden="true" /><span>Formularios completados</span><strong>{metrics?.completed_recruitment_sessions ?? 0}</strong></article>
       </section>
 
       <div className="section-heading"><div><p className="eyebrow">Canal seleccionado</p><h2>Estado del número</h2></div></div>
