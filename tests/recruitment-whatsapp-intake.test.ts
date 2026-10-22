@@ -660,6 +660,9 @@ test("recruitment images are recognized by content and matched to pending requir
     readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
   ]);
   assert.match(documents, /recognizeRecruitmentImage/);
+  assert.match(documents, /Stored recruitment document download failed/);
+  assert.match(documents, /"reclassified" satisfies StoreRecruitmentDocumentResult/);
+  assert.match(documents, /status=neq\.waived/);
   assert.match(documents, /input_image/);
   assert.match(documents, /identity_front/);
   assert.match(documents, /identity_back/);
@@ -679,6 +682,7 @@ test("historic WhatsApp recruitment images can be analyzed from the dossier", as
   assert.match(actions, /getMetaIntegrationAccessToken/);
   assert.match(actions, /historicRecruitmentMediaId/);
   assert.match(actions, /message\.media_id \?\? historicRecruitmentMediaId/);
+  assert.match(actions, /results = \{ imported: 0, reclassified: 0, existing: 0/);
   assert.match(actions, /raw_payload/);
   assert.match(workspace, /Analizar archivos de WhatsApp/);
   assert.match(await readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"), /admin\.from\("recruitment_whatsapp_sessions"\)/);

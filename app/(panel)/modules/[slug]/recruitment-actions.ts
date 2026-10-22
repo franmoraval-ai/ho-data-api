@@ -71,25 +71,35 @@ export async function analyzeRecruitmentConversationDocuments(
   const headers = { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
   const accessToken = await getMetaIntegrationAccessToken({ companyId: membership.companyId, encryptionKey, headers, supabaseUrl, wabaId: channel.waba_id });
   if (!accessToken) return { error: "No se pudo acceder a los archivos de WhatsApp." };
-  let imported = 0;
+  const results = { imported: 0, reclassified: 0, existing: 0, failed: 0, unavailable: 0 };
   for (const message of mediaMessages) {
     const mediaId = message.media_id ?? historicRecruitmentMediaId(message);
-    if (!mediaId || !message.whatsapp_message_id) continue;
+    if (!message.whatsapp_message_id) { results.unavailable += 1; continue; }
     try {
-      await storeRecruitmentWhatsAppDocument({
+      const result = await storeRecruitmentWhatsAppDocument({
         accessToken, apiVersion: process.env.WHATSAPP_API_VERSION ?? "v26.0",
         applicationId, candidateId: application.candidate_id, companyId: membership.companyId,
         documentKind: classifyRecruitmentDocument([message.media_filename, message.message_text].filter(Boolean).join(" ")),
-        fileName: message.media_filename ?? undefined, headers, mediaId,
+        fileName: message.media_filename ?? undefined, headers, mediaId: mediaId ?? "stored-document",
         requirementId: null, supabaseUrl, whatsappMessageId: message.whatsapp_message_id,
       });
-      imported += 1;
+      results[result] += 1;
     } catch (error) {
+      results.failed += 1;
       console.warn("Historic recruitment media analysis failed", { applicationId, messageId: message.whatsapp_message_id, message: error instanceof Error ? error.message : "unknown" });
     }
   }
   revalidatePath(recruitmentPath);
-  return imported ? { success: `${imported} archivo(s) analizado(s).` } : { error: "No se pudo analizar ningún archivo; algunos medios pueden haber vencido." };
+  const completed = results.imported + results.reclassified;
+  if (!completed && results.failed + results.unavailable > 0) {
+    return { error: `No se pudo analizar ningún archivo (${results.failed + results.unavailable} no disponibles o con error).` };
+  }
+  const summary = [
+    completed ? `${results.imported} nuevo(s), ${results.reclassified} reclasificado(s)` : null,
+    results.existing ? `${results.existing} ya revisado(s)` : null,
+    results.failed + results.unavailable ? `${results.failed + results.unavailable} con error` : null,
+  ].filter(Boolean).join("; ");
+  return { success: `Análisis terminado: ${summary}.` };
 }
 
 async function authorizeRecruitment() {
