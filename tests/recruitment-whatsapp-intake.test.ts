@@ -654,6 +654,20 @@ test("recruitment document classification is conservative and accent insensitive
   assert.equal(classifyRecruitmentDocument("imagen recibida.jpg"), null);
 });
 
+test("recruitment images are recognized by content and matched to pending requirements", async () => {
+  const [documents, page] = await Promise.all([
+    readFile("lib/recruitment/whatsapp-documents.ts", "utf8"),
+    readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"),
+  ]);
+  assert.match(documents, /recognizeRecruitmentImage/);
+  assert.match(documents, /input_image/);
+  assert.match(documents, /identity_front/);
+  assert.match(documents, /identity_back/);
+  assert.match(documents, /document_kind=eq/);
+  assert.match(documents, /classification_status: requirementId \? "classified" : "unclassified"/);
+  assert.match(page, /seenConversationDocuments/);
+});
+
 test("unidentified recruitment files remain available for manual classification", async () => {
   const [migration, service, actions, page, workspace] = await Promise.all([
     readFile("supabase/migrations/202610210002_recruitment_unclassified_documents.sql", "utf8"),

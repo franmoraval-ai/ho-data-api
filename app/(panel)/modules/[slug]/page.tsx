@@ -233,14 +233,20 @@ async function RecruitmentModule({
       applicationByConversation.set(session.conversation_id, session.application_id);
     }
   }
+  const seenConversationDocuments = new Set<string>();
   const conversationDocuments = (mediaRows.data ?? []).flatMap((message) => {
     if (message.whatsapp_message_id && importedMessageIds.has(message.whatsapp_message_id)) return [];
     const candidate = candidateByConversation.get(message.conversation_id);
     const applicationId = applicationByConversation.get(message.conversation_id) ??
       (candidate ? applicationByCandidate.get(candidate.id) : null);
     if (!applicationId) return [];
-    if (message.message_type === "document" && message.media_filename &&
-        importedFileNames.get(applicationId)?.has(message.media_filename.trim().toLocaleLowerCase("es"))) return [];
+    if (message.message_type === "document" && message.media_filename) {
+      const normalizedFileName = message.media_filename.trim().toLocaleLowerCase("es");
+      if (importedFileNames.get(applicationId)?.has(normalizedFileName)) return [];
+      const documentKey = `${applicationId}:${normalizedFileName}`;
+      if (seenConversationDocuments.has(documentKey)) return [];
+      seenConversationDocuments.add(documentKey);
+    }
     const isImage = message.message_type === "image";
     return [{
       id: `conversation-${message.id}`,
