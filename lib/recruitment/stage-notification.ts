@@ -6,7 +6,7 @@ const stageMessages: Record<string, (name: string, job: string, note: string | n
   interview_pending: (name, job) => `¡Hola, ${name}! Tu postulación para *${job}* avanzó a entrevista. 📅 RR.HH. te contactará para coordinar la fecha y hora.`,
   offer: (name, job) => `¡Hola, ${name}! Tu postulación para *${job}* avanzó a la etapa de oferta. 🎉 RR.HH. se comunicará contigo para explicarte las condiciones.`,
   hired: (name, job) => `¡Felicidades, ${name}! 🎉 Tu proceso para *${job}* fue aprobado y quedaste registrado(a) como contratado(a). RR.HH. te confirmará los detalles de ingreso.`,
-  rejected: (name, job, note) => `Hola, ${name}. Te informamos que tu postulación para *${job}* fue cerrada y no continúa en el proceso de selección.${note ? `\n\nMotivo informado por RR.HH.: ${note}` : ""}\n\nAgradecemos tu interés. Podés escribir *nuevas vacantes* para consultar otras oportunidades.`,
+  rejected: (name, job) => `Hola, ${name}. Te informamos que tu postulación para *${job}* fue cerrada y no continúa en el proceso de selección.\n\nAgradecemos tu interés. Podés escribir *nuevas vacantes* para consultar otras oportunidades.`,
   withdrawn: (name, job) => `Hola, ${name}. Confirmamos el retiro de tu postulación para *${job}*. Si deseás volver a participar, podés escribir *nuevas vacantes*.`,
 };
 

@@ -9,7 +9,7 @@ import { useActionState, useState } from "react";
 import {
   analyzeRecruitmentConversationDocuments, assignConversationRecruitmentDocument, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
-  deleteRecruitmentJob, scheduleRecruitmentInterview, updateRecruitmentCandidateName,
+  deleteRecruitmentJob, scheduleRecruitmentInterview, rescheduleRecruitmentInterview, cancelRecruitmentInterview, updateRecruitmentCandidateName,
   type RecruitmentActionState,
 } from "./recruitment-actions";
 
@@ -35,7 +35,7 @@ export type RecruitmentApplication = {
   interview_at: string | null; score: number | null; notes: string | null;
 };
 export type RecruitmentInterview = {
-  id: string; application_id: string; scheduled_at: string; status: string; location: string | null;
+  id: string; application_id: string; scheduled_at: string; status: string; location: string | null; duration_minutes: number;
 };
 export type RecruitmentFollowup = {
   id: string; application_id: string; due_at: string; status: string; note: string | null;
@@ -207,11 +207,12 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
               <textarea name="note" placeholder="Motivo obligatorio al descartar o retirar" rows={2} />
               <label>Fecha de ingreso (obligatoria al contratar)<input name="hire_date" type="date" /></label>
             </DrawerForm>
-            <DrawerForm title="Programar entrevista" action={interviewAction} pending={interviewPending} state={interviewState}>
+            {upcomingInterviews.filter((interview) => interview.application_id === selected.id).map((interview) => <InterviewManagement key={interview.id} interview={interview} />)}
+            {upcomingInterviews.every((interview) => interview.application_id !== selected.id) && <DrawerForm title="Programar entrevista" action={interviewAction} pending={interviewPending} state={interviewState}>
               <input type="hidden" name="application_id" value={selected.id} />
               <input type="datetime-local" name="scheduled_at" required />
               <div className="ats-form-pair"><input type="number" name="duration_minutes" defaultValue="30" min="10" max="480" /><input name="location" placeholder="Lugar o enlace" /></div>
-            </DrawerForm>
+            </DrawerForm>}
             <DrawerForm title="Crear seguimiento" action={followupAction} pending={followupPending} state={followupState}>
               <input type="hidden" name="application_id" value={selected.id} />
               <input type="datetime-local" name="due_at" required />
@@ -338,6 +339,26 @@ function DeleteRecordForm({ action, id, field, label, confirmation, compact = fa
 }
 function DrawerForm({ title, action, pending, state, children }: { title: string; action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState; children: React.ReactNode }) {
   return <form action={action} className="ats-drawer-form"><h3>{title}</h3>{children}<button className="save-button" disabled={pending}>Guardar</button><ActionMessage state={state} /></form>;
+}
+function InterviewManagement({ interview }: { interview: RecruitmentInterview }) {
+  const [rescheduleState, rescheduleAction, reschedulePending] = useActionState(rescheduleRecruitmentInterview, initialState);
+  const [cancelState, cancelAction, cancelPending] = useActionState(cancelRecruitmentInterview, initialState);
+  const localDate = new Date(new Date(interview.scheduled_at).getTime() - 6 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  return <div className="ats-drawer-form">
+    <h3>Entrevista programada</h3>
+    <form action={rescheduleAction}>
+      <input type="hidden" name="application_id" value={interview.application_id} />
+      <input type="hidden" name="interview_id" value={interview.id} />
+      <label>Fecha y hora (Costa Rica)<input type="datetime-local" name="scheduled_at" defaultValue={localDate} required /></label>
+      <div className="ats-form-pair"><input type="number" name="duration_minutes" defaultValue={interview.duration_minutes} min="10" max="480" /><input name="location" defaultValue={interview.location ?? ""} placeholder="Lugar o enlace" /></div>
+      <button className="save-button" disabled={reschedulePending}>Reprogramar y avisar</button><ActionMessage state={rescheduleState} />
+    </form>
+    <form action={cancelAction} onSubmit={(event) => { if (!window.confirm("¿Cancelar la entrevista y avisar al postulante?")) event.preventDefault(); }}>
+      <input type="hidden" name="application_id" value={interview.application_id} />
+      <input type="hidden" name="interview_id" value={interview.id} />
+      <button type="submit" disabled={cancelPending}>Cancelar entrevista</button><ActionMessage state={cancelState} />
+    </form>
+  </div>;
 }
 function JobForm({ action, pending, state }: { action: (payload: FormData) => void; pending: boolean; state: RecruitmentActionState }) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date());

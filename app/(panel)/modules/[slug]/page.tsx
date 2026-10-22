@@ -148,7 +148,7 @@ async function RecruitmentModule({
       .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
       .eq("company_id", companyId).order("updated_at", { ascending: false }).limit(500),
     supabase.from("recruitment_interviews")
-      .select("id, application_id, scheduled_at, status, location")
+      .select("id, application_id, scheduled_at, status, location, duration_minutes")
       .eq("company_id", companyId).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(100),
     supabase.from("recruitment_followups")
       .select("id, application_id, due_at, status, note")

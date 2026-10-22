@@ -7,6 +7,8 @@ export async function sendRecruitmentInterviewNotification(args: {
   durationMinutes: number;
   location: string | null;
   scheduledAt: string;
+  action?: "scheduled" | "rescheduled" | "cancelled";
+  interviewId?: string;
 }) {
   const admin = createAdminClient();
   const { data: application } = await admin
@@ -84,25 +86,30 @@ export async function sendRecruitmentInterviewNotification(args: {
     hour12: true,
     timeZone: "America/Costa_Rica",
   }).format(scheduledDate);
+  const action = args.action ?? "scheduled";
   const replyText = [
-    `¡Hola, ${candidate.first_name}! 📅 Tu cita de entrevista fue programada.`,
+    action === "cancelled" ? `Hola, ${candidate.first_name}. Tu entrevista fue cancelada. RR.HH. te contactará para coordinar una nueva fecha.` :
+      `¡Hola, ${candidate.first_name}! 📅 Tu cita de entrevista fue ${action === "rescheduled" ? "reprogramada" : "programada"}.`,
     `*Vacante:* ${job?.title ?? "Proceso de selección"}`,
     `*Fecha:* ${dateText}`,
     `*Hora:* ${timeText}`,
-    `*Duración aproximada:* ${args.durationMinutes} minutos`,
-    `*Lugar o enlace:* ${args.location ?? "RR.HH. te confirmará el lugar o enlace por este medio."}`,
-    "Por favor, confirmá tu asistencia respondiendo a este mensaje.",
+    ...(action === "cancelled" ? [] : [
+      `*Duración aproximada:* ${args.durationMinutes} minutos`,
+      `*Lugar o enlace:* ${args.location ?? "RR.HH. te confirmará el lugar o enlace por este medio."}`,
+      "Por favor, confirmá tu asistencia respondiendo a este mensaje.",
+    ]),
   ].join("\n");
 
-  const { data: existingMessage } = await admin
+  let existingQuery = admin
     .from("messages")
     .select("whatsapp_message_id")
     .eq("company_id", args.companyId)
     .eq("conversation_id", candidate.whatsapp_conversation_id)
-    .eq("direction", "outbound")
-    .eq("message_text", replyText)
-    .limit(1)
-    .maybeSingle();
+    .eq("direction", "outbound");
+  existingQuery = args.interviewId
+    ? existingQuery.contains("raw_payload", { recruitment_interview_notification: { interview_id: args.interviewId, action } })
+    : existingQuery.eq("message_text", replyText);
+  const { data: existingMessage } = await existingQuery.limit(1).maybeSingle();
   if (existingMessage?.whatsapp_message_id) return existingMessage.whatsapp_message_id;
 
   const response = await fetch(
@@ -134,7 +141,7 @@ export async function sendRecruitmentInterviewNotification(args: {
     message_text: replyText,
     direction: "outbound",
     status: "sent",
-    raw_payload: payload,
+    raw_payload: args.interviewId ? { ...payload, recruitment_interview_notification: { interview_id: args.interviewId, action } } : payload,
   }, { onConflict: "whatsapp_message_id" });
   if (messageError) throw new Error("Interview notification message persistence failed");
 

@@ -385,11 +385,11 @@ export async function changeApplicationStage(
   if (["rejected", "withdrawn"].includes(stage.stage_key) && !stageNote) return { error: "Indica el motivo del descarte o retiro." };
   if (stage.stage_key === "hired" && !hireDate) return { error: "Indica la fecha de ingreso antes de contratar." };
 
-  let scheduledInterview: { scheduled_at: string; duration_minutes: number; location: string | null } | null = null;
+  let scheduledInterview: { id: string; scheduled_at: string; duration_minutes: number; location: string | null } | null = null;
   if (stage.stage_key === "interview_scheduled") {
     const { data } = await supabase
       .from("recruitment_interviews")
-      .select("scheduled_at, duration_minutes, location")
+      .select("id, scheduled_at, duration_minutes, location")
       .eq("application_id", applicationId)
       .eq("company_id", membership.companyId)
       .eq("status", "scheduled")
@@ -461,6 +461,7 @@ export async function changeApplicationStage(
       await sendRecruitmentInterviewNotification({
         applicationId,
         companyId: membership.companyId,
+        interviewId: scheduledInterview.id,
         durationMinutes: scheduledInterview.duration_minutes,
         location: scheduledInterview.location,
         scheduledAt: scheduledInterview.scheduled_at,
@@ -509,63 +510,61 @@ export async function scheduleRecruitmentInterview(
   _previousState: RecruitmentActionState,
   formData: FormData
 ): Promise<RecruitmentActionState> {
+  return manageInterview("schedule", formData);
+}
+
+export async function rescheduleRecruitmentInterview(_previousState: RecruitmentActionState, formData: FormData): Promise<RecruitmentActionState> {
+  return manageInterview("reschedule", formData);
+}
+
+export async function cancelRecruitmentInterview(_previousState: RecruitmentActionState, formData: FormData): Promise<RecruitmentActionState> {
+  return manageInterview("cancel", formData);
+}
+
+async function manageInterview(operation: "schedule" | "reschedule" | "cancel", formData: FormData): Promise<RecruitmentActionState> {
   const membership = await authorizeRecruitment();
   if (!membership) return forbidden();
   const applicationId = requiredText(formData, "application_id");
   const scheduledAt = requiredText(formData, "scheduled_at");
-  if (!applicationId || !scheduledAt) return { error: "Postulación y fecha son obligatorias." };
+  const interviewId = requiredText(formData, "interview_id");
+  if (!applicationId || (operation !== "schedule" && !interviewId) || (operation !== "cancel" && !scheduledAt)) return { error: "Faltan datos de la entrevista." };
 
-  const scheduledDate = parseCostaRicaLocalDateTime(scheduledAt);
-  if (!scheduledDate || scheduledDate <= new Date()) {
+  const scheduledDate = scheduledAt ? parseCostaRicaLocalDateTime(scheduledAt) : null;
+  if (operation !== "cancel" && (!scheduledDate || scheduledDate <= new Date())) {
     return { error: "La fecha y hora de la cita deben ser futuras." };
   }
   const durationMinutes = Number(requiredText(formData, "duration_minutes") ?? 30);
+  if (operation !== "cancel" && (!Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 480)) return { error: "La duración debe estar entre 10 y 480 minutos." };
   const location = optionalText(formData, "location");
   const supabase = await createClient();
-  const { data: existingInterview } = await supabase
+  const { data: existingInterview } = operation === "cancel" ? await supabase
     .from("recruitment_interviews")
-    .select("id")
+    .select("id, scheduled_at, duration_minutes, location")
     .eq("company_id", membership.companyId)
     .eq("application_id", applicationId)
-    .eq("scheduled_at", scheduledDate.toISOString())
-    .eq("status", "scheduled")
-    .maybeSingle();
-  if (!existingInterview) {
-    const { error } = await supabase.from("recruitment_interviews").insert({
-      company_id: membership.companyId,
-      application_id: applicationId,
-      scheduled_at: scheduledDate.toISOString(),
-      duration_minutes: durationMinutes,
-      location,
-      interviewer_id: membership.userId,
-    });
-    if (error) return { error: "No se pudo programar la entrevista." };
-  }
-
-  const { data: scheduledStage } = await supabase
-    .from("recruitment_stage_definitions")
-    .select("id")
-    .eq("company_id", membership.companyId)
-    .eq("stage_key", "interview_scheduled")
-    .maybeSingle();
-  if (scheduledStage) {
-    const { error: stageError } = await supabase.rpc("change_recruitment_application_stage", {
-      target_company_id: membership.companyId,
-      target_application_id: applicationId,
-      target_stage_id: scheduledStage.id,
-      target_note: "Cita programada y notificada por WhatsApp.",
-      target_hire_date: null,
-    });
-    if (stageError) return { error: "La cita fue guardada, pero no se pudo actualizar su estado." };
+    .eq("id", interviewId!).maybeSingle() : { data: null };
+  if (operation === "cancel" && !existingInterview) return { error: "No se encontró la entrevista." };
+  const { data: resultId, error } = await supabase.rpc("manage_recruitment_interview", {
+    target_company_id: membership.companyId, target_application_id: applicationId, operation,
+    target_interview_id: interviewId || null, target_scheduled_at: scheduledDate?.toISOString() ?? null,
+    target_duration_minutes: durationMinutes, target_location: location,
+  });
+  if (error || !resultId) {
+    const detail = error?.message ?? "";
+    if (detail.includes("invalid_interview_stage")) return { error: "La postulación debe estar calificada o pendiente de entrevista para gestionar una cita." };
+    if (detail.includes("interview_already_scheduled") || detail.includes("multiple_interviews_scheduled")) return { error: "Ya existe una cita futura. Reprograma o cancela la cita existente." };
+    return { error: "No se pudo actualizar la entrevista. Comprueba la etapa y la cita seleccionada." };
   }
 
   try {
     await sendRecruitmentInterviewNotification({
       applicationId,
       companyId: membership.companyId,
-      durationMinutes,
-      location,
-      scheduledAt: scheduledDate.toISOString(),
+      interviewId: resultId,
+      action: operation === "cancel" ? "cancelled" : operation === "reschedule" ? "rescheduled" : "scheduled",
+      durationMinutes: existingInterview?.duration_minutes ?? durationMinutes,
+      location: existingInterview?.location ?? location,
+      scheduledAt: existingInterview?.scheduled_at ?? scheduledDate!.toISOString(),
     });
   } catch (notificationError) {
     console.error("Interview WhatsApp notification failed", {
@@ -574,11 +573,11 @@ export async function scheduleRecruitmentInterview(
       message: notificationError instanceof Error ? notificationError.message : "unknown",
     });
     revalidatePath(recruitmentPath);
-    return { error: "La cita quedó programada, pero no se pudo enviar por WhatsApp. Revisa el canal y vuelve a guardar la cita." };
+    return { error: "La cita se actualizó, pero no se pudo avisar por WhatsApp. Contacta al postulante manualmente y revisa el canal." };
   }
 
   revalidatePath(recruitmentPath);
-  return { success: "Cita programada y enviada al postulante por WhatsApp." };
+  return { success: `Cita ${operation === "cancel" ? "cancelada" : operation === "reschedule" ? "reprogramada" : "programada"} y notificada por WhatsApp.` };
 }
 
 export async function createRecruitmentFollowup(
