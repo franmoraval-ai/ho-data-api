@@ -7,7 +7,7 @@ import {
 import Image from "next/image";
 import { useActionState, useState } from "react";
 import {
-  analyzeRecruitmentConversationDocuments, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
+  analyzeRecruitmentConversationDocuments, assignConversationRecruitmentDocument, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
   deleteRecruitmentJob, scheduleRecruitmentInterview, updateRecruitmentCandidateName,
   type RecruitmentActionState,
@@ -47,7 +47,7 @@ export type RecruitmentDocumentRequirement = {
 export type RecruitmentCandidateDocument = {
   id: string; application_id: string; requirement_id: string | null; document_kind: string | null;
   classification_status: string; file_name: string; mime_type: string; size_bytes: number;
-  source: string; created_at: string; download_url: string | null; persisted?: boolean;
+  source: string; created_at: string; download_url: string | null; persisted?: boolean; source_message_id?: string;
 };
 
 type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
@@ -277,6 +277,7 @@ function DocumentChecklist({ canManage, documents, requirements }: {
       <div><strong title={document.file_name}>{document.file_name}</strong><small>{document.persisted === false ? "Desde conversación de WhatsApp" : document.classification_status === "unclassified" ? "Sin identificar" : requirements.find((item) => item.id === document.requirement_id)?.label ?? "Clasificado"}</small></div>
       {document.download_url ? <a aria-label={`Descargar ${document.file_name}`} className="ats-document-download" href={document.download_url} rel="noreferrer" target="_blank"><Download size={15} /></a> : null}
       {canManage && requirements.length > 0 && document.persisted !== false && document.classification_status === "unclassified" ? <DocumentClassificationForm documentId={document.id} requirements={requirements} /> : null}
+      {canManage && requirements.length > 0 && document.persisted === false && document.source_message_id ? <ConversationDocumentClassificationForm applicationId={document.application_id} messageId={document.source_message_id} requirements={requirements} /> : null}
     </article>)}
   </div> : null}{canManage && conversationFiles.length ? <AnalyzeConversationDocumentsForm applicationId={conversationFiles[0].application_id} /> : null}{requirements.length > 0 && unclassified.length ? <p className="ats-document-warning">{unclassified.length} {unclassified.length === 1 ? "archivo necesita" : "archivos necesitan"} clasificación manual.</p> : null}</section>;
 }
@@ -285,6 +286,16 @@ function AnalyzeConversationDocumentsForm({ applicationId }: { applicationId: st
   return <form action={action} className="ats-document-analyzer">
     <input name="application_id" type="hidden" value={applicationId} />
     <button disabled={pending} type="submit">{pending ? "Analizando imágenes..." : "Analizar archivos de WhatsApp"}</button>
+    <ActionMessage state={state} />
+  </form>;
+}
+function ConversationDocumentClassificationForm({ applicationId, messageId, requirements }: { applicationId: string; messageId: string; requirements: RecruitmentDocumentRequirement[] }) {
+  const [state, action, pending] = useActionState(assignConversationRecruitmentDocument, initialState);
+  return <form action={action} className="ats-document-classifier">
+    <input name="application_id" type="hidden" value={applicationId} />
+    <input name="message_id" type="hidden" value={messageId} />
+    <select aria-label="Tipo de documento" name="requirement_id" required defaultValue=""><option value="" disabled>Asignar tipo</option>{requirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.label}</option>)}</select>
+    <button disabled={pending} type="submit">{pending ? "..." : "Asignar"}</button>
     <ActionMessage state={state} />
   </form>;
 }

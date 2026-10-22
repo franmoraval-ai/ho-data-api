@@ -263,6 +263,7 @@ async function RecruitmentModule({
       created_at: message.created_at,
       download_url: `/api/messages/${message.id}/media`,
       persisted: false,
+      source_message_id: message.id,
     }];
   });
 

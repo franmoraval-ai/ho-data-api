@@ -102,6 +102,62 @@ export async function analyzeRecruitmentConversationDocuments(
   return { success: `Análisis terminado: ${summary}.` };
 }
 
+export async function assignConversationRecruitmentDocument(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const applicationId = requiredText(formData, "application_id");
+  const messageId = requiredText(formData, "message_id");
+  const requirementId = requiredText(formData, "requirement_id");
+  if (!applicationId || !messageId || !requirementId) return { error: "Selecciona el tipo correcto del documento." };
+
+  const admin = createAdminClient();
+  const [{ data: application }, { data: requirement }, { data: message }] = await Promise.all([
+    admin.from("recruitment_job_applications").select("candidate_id").eq("id", applicationId)
+      .eq("company_id", membership.companyId).maybeSingle(),
+    admin.from("recruitment_document_requirements").select("document_kind").eq("id", requirementId)
+      .eq("application_id", applicationId).eq("company_id", membership.companyId).maybeSingle(),
+    admin.from("messages").select("conversation_id,whatsapp_message_id,message_type,media_id,media_filename,raw_payload")
+      .eq("id", messageId).eq("company_id", membership.companyId).eq("direction", "inbound").maybeSingle(),
+  ]);
+  if (!application || !requirement || !message?.conversation_id || !message.whatsapp_message_id) {
+    return { error: "No se encontró la imagen o ya no está vinculada a esta postulación." };
+  }
+  if (!['image', 'document'].includes(message.message_type ?? "")) return { error: "El mensaje seleccionado no es un archivo válido." };
+  const mediaId = message.media_id ?? historicRecruitmentMediaId(message);
+  if (!mediaId) return { error: "WhatsApp ya no conserva este archivo. Descárgalo y súbelo manualmente." };
+
+  const { data: conversation } = await admin.from("conversations").select("whatsapp_number_id")
+    .eq("id", message.conversation_id).eq("company_id", membership.companyId).maybeSingle();
+  const { data: channel } = conversation?.whatsapp_number_id ? await admin.from("whatsapp_numbers").select("waba_id")
+    .eq("id", conversation.whatsapp_number_id).eq("company_id", membership.companyId).maybeSingle() : { data: null };
+  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+  if (!channel?.waba_id || !supabaseUrl || !secret || !encryptionKey) return { error: "La integración de WhatsApp no está disponible." };
+  const headers = { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
+  const accessToken = await getMetaIntegrationAccessToken({ companyId: membership.companyId, encryptionKey, headers, supabaseUrl, wabaId: channel.waba_id });
+  if (!accessToken) return { error: "No se pudo acceder al archivo de WhatsApp." };
+
+  try {
+    await storeRecruitmentWhatsAppDocument({
+      accessToken, apiVersion: process.env.WHATSAPP_API_VERSION ?? "v26.0",
+      applicationId, candidateId: application.candidate_id, companyId: membership.companyId,
+      documentKind: requirement.document_kind, fileName: message.media_filename ?? undefined,
+      headers, mediaId, requirementId, supabaseUrl, whatsappMessageId: message.whatsapp_message_id,
+    });
+  } catch (error) {
+    console.warn("Manual conversation document assignment failed", {
+      applicationId, messageId, message: error instanceof Error ? error.message : "unknown",
+    });
+    return { error: "No se pudo guardar el archivo. Puede haber vencido en WhatsApp." };
+  }
+  revalidatePath(recruitmentPath);
+  return { success: "Documento asignado y requisito actualizado." };
+}
+
 async function authorizeRecruitment() {
   const membership = await getCurrentMembership();
   if (!membership || !canManageRecruitment(membership.role)) return null;

@@ -678,6 +678,7 @@ test("historic WhatsApp recruitment images can be analyzed from the dossier", as
     readFile("app/(panel)/modules/[slug]/recruitment-workspace.tsx", "utf8"),
   ]);
   assert.match(actions, /analyzeRecruitmentConversationDocuments/);
+  assert.match(actions, /assignConversationRecruitmentDocument/);
   assert.match(actions, /storeRecruitmentWhatsAppDocument/);
   assert.match(actions, /getMetaIntegrationAccessToken/);
   assert.match(actions, /historicRecruitmentMediaId/);
@@ -685,6 +686,8 @@ test("historic WhatsApp recruitment images can be analyzed from the dossier", as
   assert.match(actions, /results = \{ imported: 0, reclassified: 0, existing: 0/);
   assert.match(actions, /raw_payload/);
   assert.match(workspace, /Analizar archivos de WhatsApp/);
+  assert.match(workspace, /ConversationDocumentClassificationForm/);
+  assert.match(workspace, /source_message_id/);
   assert.match(await readFile("app/(panel)/modules/[slug]/page.tsx", "utf8"), /admin\.from\("recruitment_whatsapp_sessions"\)/);
 });
 
