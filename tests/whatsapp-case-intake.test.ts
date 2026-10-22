@@ -261,6 +261,26 @@ test("bot configurator shows active and inactive status for every WhatsApp numbe
   assert.match(configurator, /numbers\.map/);
 });
 
+test("response SLA is configurable and applied per WhatsApp number", async () => {
+  const [migration, settings, actions, operations, conversations] = await Promise.all([
+    readFile("supabase/migrations/202610220002_whatsapp_number_response_sla.sql", "utf8"),
+    readFile("app/(panel)/settings/assistant/page.tsx", "utf8"),
+    readFile("app/(panel)/settings/assistant/actions.ts", "utf8"),
+    readFile("app/(panel)/webhooks/page.tsx", "utf8"),
+    readFile("app/(panel)/conversations/page.tsx", "utf8"),
+  ]);
+
+  assert.match(migration, /response_sla_minutes integer not null default 30/);
+  assert.match(migration, /between 5 and 1440/);
+  assert.match(settings, /saveWhatsAppNumberSla/);
+  assert.match(settings, /Tiempo máximo de respuesta/);
+  assert.match(actions, /eq\("company_id", membership\.companyId\)/);
+  assert.match(actions, /whatsapp_number\.response_sla_updated/);
+  assert.match(operations, /Fuera de SLA/);
+  assert.match(operations, /row\.wait_minutes >= responseSlaMinutes/);
+  assert.match(conversations, /waitMinutes >= selectedResponseSlaMinutes/);
+});
+
 
 test("bot toggle clears its own assignments before assigning and activating selected numbers", async () => {
   const paths = [

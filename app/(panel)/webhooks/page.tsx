@@ -55,7 +55,7 @@ export default async function WebhooksPage({ searchParams }: {
 
   const { data: numbers, error: numbersError } = await admin
     .from("whatsapp_numbers")
-    .select("id, company_id, label, phone_number_id, active, assistant_id, assistants(name, active)")
+    .select("id, company_id, label, phone_number_id, active, assistant_id, response_sla_minutes, assistants(name, active)")
     .eq("company_id", selectedCompanyId)
     .order("label", { ascending: true, nullsFirst: false });
   if (numbersError) console.error("Bot operations number lookup failed", { code: numbersError.code, message: numbersError.message });
@@ -122,7 +122,8 @@ export default async function WebhooksPage({ searchParams }: {
   });
   const attention = (attentionRows ?? []) as AttentionRow[];
   const waiting = attention.filter((row) => row.last_direction === "inbound");
-  const overdue = waiting.filter((row) => row.wait_minutes >= 30);
+  const responseSlaMinutes = visibleNumbers[0]?.response_sla_minutes ?? 30;
+  const overdue = waiting.filter((row) => row.wait_minutes >= responseSlaMinutes);
   const failedEvents = eventRecords.filter((event) => ["failed", "dead"].includes(event.status));
   const failedDeliveries = (deliveriesResult.data ?? []).filter((delivery) => delivery.status === "failed");
   const conversationById = new Map(conversations.map((conversation) => [conversation.id, conversation]));
@@ -154,7 +155,7 @@ export default async function WebhooksPage({ searchParams }: {
       <section className="webhook-summary bot-operations-summary" aria-label="Resumen operativo">
         <article><Power aria-hidden="true" /><span>Estado</span><strong>{healthy ? "Operando" : "Revisar"}</strong></article>
         <article><MessageSquareWarning aria-hidden="true" /><span>Sin respuesta</span><strong>{waiting.length}</strong></article>
-        <article><Clock3 aria-hidden="true" /><span>Más de 30 min</span><strong>{overdue.length}</strong></article>
+        <article><Clock3 aria-hidden="true" /><span>Fuera de SLA ({responseSlaMinutes} min)</span><strong>{overdue.length}</strong></article>
         <article><AlertTriangle aria-hidden="true" /><span>Fallos</span><strong>{failedEvents.length + failedDeliveries.length}</strong></article>
       </section>
 
@@ -181,7 +182,7 @@ export default async function WebhooksPage({ searchParams }: {
         {waiting.length || incompleteSessions.length ? <div className="table-scroll"><table className="data-table webhook-table"><thead><tr><th>Contacto</th><th>Situación</th><th>Espera / actividad</th><th>Acción</th></tr></thead><tbody>{waiting.slice(0, 25).map((row) => {
           const conversation = conversationById.get(row.conversation_id);
           const contact = conversation ? contactById.get(conversation.contact_id) : null;
-          return <tr key={`waiting-${row.conversation_id}`}><td>{contact?.name || contact?.phone_number || "Contacto"}</td><td><span className={`status-dot ${row.wait_minutes >= 30 ? "webhook-failed" : "webhook-pending"}`}>Esperando respuesta</span></td><td>{row.wait_minutes} min</td><td><Link className="table-action-button" href={`/conversations?whatsapp=${conversation?.whatsapp_number_id ?? selectedNumberId}&conversation=${row.conversation_id}`}>Revisar</Link></td></tr>;
+          return <tr key={`waiting-${row.conversation_id}`}><td>{contact?.name || contact?.phone_number || "Contacto"}</td><td><span className={`status-dot ${row.wait_minutes >= responseSlaMinutes ? "webhook-failed" : "webhook-pending"}`}>{row.wait_minutes >= responseSlaMinutes ? "SLA vencido" : "Esperando respuesta"}</span></td><td>{row.wait_minutes} min</td><td><Link className="table-action-button" href={`/conversations?whatsapp=${conversation?.whatsapp_number_id ?? selectedNumberId}&conversation=${row.conversation_id}`}>Revisar</Link></td></tr>;
         })}{incompleteSessions.slice(0, 25).map((session) => {
           const conversation = conversationById.get(session.conversation_id);
           const contact = conversation ? contactById.get(conversation.contact_id) : null;

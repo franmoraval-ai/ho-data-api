@@ -11,6 +11,36 @@ export type AssistantSettingsState = {
   success?: string;
 };
 
+export async function saveWhatsAppNumberSla(formData: FormData) {
+  const membership = await getCurrentMembership();
+  if (!membership || !canManageUsers(membership.role)) return;
+
+  const whatsappNumberId = String(formData.get("whatsapp_number_id") ?? "");
+  const responseSlaMinutes = Number(formData.get("response_sla_minutes"));
+  if (!whatsappNumberId || !Number.isInteger(responseSlaMinutes) || responseSlaMinutes < 5 || responseSlaMinutes > 1440) return;
+
+  const admin = createAdminClient();
+  const { data: number } = await admin.from("whatsapp_numbers")
+    .update({ response_sla_minutes: responseSlaMinutes })
+    .eq("id", whatsappNumberId)
+    .eq("company_id", membership.companyId)
+    .select("id")
+    .maybeSingle();
+  if (!number) return;
+
+  await admin.from("audit_events").insert({
+    company_id: membership.companyId,
+    actor_id: membership.userId,
+    action: "whatsapp_number.response_sla_updated",
+    resource_type: "whatsapp_number",
+    resource_id: number.id,
+    details: { response_sla_minutes: responseSlaMinutes },
+  });
+  revalidatePath("/settings/assistant");
+  revalidatePath("/webhooks");
+  revalidatePath("/conversations");
+}
+
 function optionalFormValue(formData: FormData, key: string) {
   const value = String(formData.get(key) ?? "").trim();
   return value || null;

@@ -84,7 +84,8 @@ test("active conversations identify unanswered and overdue messages", async () =
   assert.match(migration, /security invoker/);
   assert.match(migration, /extract\(epoch from \(current_timestamp - message\.created_at\)\)/);
   assert.match(page, /last_direction === "inbound"/);
-  assert.match(page, /waitMinutes >= 30/);
+  assert.match(page, /waitMinutes >= selectedResponseSlaMinutes/);
+  assert.match(page, /response_sla_minutes/);
   assert.match(page, /new Date\(second\.activityAt\)\.getTime\(\) - new Date\(first\.activityAt\)\.getTime\(\)/);
   assert.match(inbox, />Nuevas <span>/);
   assert.match(inbox, /Rezagadas/);
@@ -167,7 +168,7 @@ test("conversation view defaults to the configured bot number and newest activit
     readFile("app/(panel)/layout.tsx", "utf8"),
   ]);
 
-  assert.match(page, /\.select\("id, label, phone_number_id, assistant_id"\)/);
+  assert.match(page, /\.select\("id, label, phone_number_id, assistant_id, response_sla_minutes"\)/);
   assert.match(page, /find\(\(number\) => number\.assistant_id\)/);
   assert.match(page, /selectedWhatsAppNumberId =/);
   assert.match(page, /new Date\(second\.activityAt\)/);

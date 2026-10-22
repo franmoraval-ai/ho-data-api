@@ -5,7 +5,7 @@ import { BotConfigurator } from "@/components/bot-configurator";
 import { getCurrentMembership } from "@/lib/auth";
 import { canManageUsers } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { saveCompanyAssistantConfiguration } from "./actions";
+import { saveCompanyAssistantConfiguration, saveWhatsAppNumberSla } from "./actions";
 
 export default async function AssistantSettingsPage() {
   const membership = await getCurrentMembership();
@@ -23,7 +23,7 @@ export default async function AssistantSettingsPage() {
       .order("created_at"),
     supabase
       .from("whatsapp_numbers")
-      .select("id, label, phone_number_id, assistant_id")
+      .select("id, label, phone_number_id, assistant_id, response_sla_minutes")
       .eq("company_id", membership.companyId)
       .eq("mode", "commercial")
       .eq("active", true),
@@ -81,6 +81,13 @@ export default async function AssistantSettingsPage() {
         numbers={conversationNumbers}
         saveAction={saveCompanyAssistantConfiguration}
       />
+
+      <section className="content-panel">
+        <div className="section-heading"><div><p className="eyebrow">Nivel de servicio</p><h2>Tiempo máximo de respuesta</h2><p>La conversación se marcará atrasada cuando supere el límite definido para su número.</p></div></div>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Número</th><th>Límite</th><th>Acción</th></tr></thead><tbody>
+          {(numbers.data ?? []).map((number) => <tr key={number.id}><td>{number.label?.trim() || number.phone_number_id}</td><td><form action={saveWhatsAppNumberSla} className="conversation-number-filter"><input name="whatsapp_number_id" type="hidden" value={number.id} /><label><span className="sr-only">Minutos máximos de respuesta</span><input defaultValue={number.response_sla_minutes} max={1440} min={5} name="response_sla_minutes" required type="number" /></label><span>minutos</span><button className="table-action-button" type="submit">Guardar SLA</button></form></td><td>Entre 5 minutos y 24 horas</td></tr>)}
+        </tbody></table></div>
+      </section>
     </div>
   );
 }

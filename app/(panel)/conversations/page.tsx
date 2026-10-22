@@ -44,7 +44,7 @@ export default async function ConversationsPage({ searchParams }: {
   const supabase = await createClient();
   const { data: whatsappNumbers } = await supabase
     .from("whatsapp_numbers")
-    .select("id, label, phone_number_id, assistant_id")
+    .select("id, label, phone_number_id, assistant_id, response_sla_minutes")
     .eq("company_id", membership.companyId)
     .eq("active", true)
     .order("label", { ascending: true, nullsFirst: false });
@@ -63,6 +63,7 @@ export default async function ConversationsPage({ searchParams }: {
   const selectedWhatsAppNumberId = whatsappNumbers?.some((number) => number.id === requestedWhatsAppNumberId)
     ? requestedWhatsAppNumberId ?? configuredWhatsAppNumberId
     : configuredWhatsAppNumberId;
+  const selectedResponseSlaMinutes = whatsappNumbers?.find((number) => number.id === selectedWhatsAppNumberId)?.response_sla_minutes ?? 30;
 
   let conversationsQuery = supabase
     .from("conversations")
@@ -107,7 +108,7 @@ export default async function ConversationsPage({ searchParams }: {
       topic: conversation.topic,
       activityAt: conversation.last_message_at ?? conversation.updated_at,
       attention: latestMessage?.last_direction === "inbound"
-        ? waitMinutes >= 30 ? "overdue" as const : "unanswered" as const
+        ? waitMinutes >= selectedResponseSlaMinutes ? "overdue" as const : "unanswered" as const
         : "clear" as const,
       waitMinutes,
     } satisfies ConversationInboxItem;
