@@ -53,7 +53,7 @@ export type RecruitmentStageHistory = {
   id: string; application_id: string; from_stage_id: string | null; to_stage_id: string; note: string | null; created_at: string;
 };
 
-type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
+type View = "pipeline" | "tasks" | "jobs" | "talent" | "agenda" | "settings";
 type Composer = "candidate" | "job" | null;
 const initialState: RecruitmentActionState = {};
 
@@ -89,6 +89,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const today = new Date().toISOString().slice(0, 10);
   const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled" && new Date(interview.scheduled_at) >= new Date());
   const pendingFollowups = followups.filter((followup) => followup.status === "pending");
+  const actionItems = buildActionItems({ applications, candidates: candidateById, stages, requirements, interviews, followups });
 
   return (
     <section className="ats-shell">
@@ -102,6 +103,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
       <div className="ats-toolbar">
         <nav className="ats-tabs" aria-label="Vistas de reclutamiento">
           <Tab active={view === "pipeline"} onClick={() => setView("pipeline")}>Pipeline</Tab>
+          <Tab active={view === "tasks"} onClick={() => setView("tasks")}>Pendientes {actionItems.length ? <span className="ats-tab-count">{actionItems.length}</span> : null}</Tab>
           <Tab active={view === "jobs"} onClick={() => setView("jobs")}>Vacantes</Tab>
           <Tab active={view === "talent"} onClick={() => setView("talent")}>Talento</Tab>
           <Tab active={view === "agenda"} onClick={() => setView("agenda")}>Agenda</Tab>
@@ -134,6 +136,14 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
           </section>;
         })}
       </div>}
+
+      {view === "tasks" && <DataView title="Pendientes de RR. HH." empty="Todo está al día.">
+        {actionItems.map((item) => <button className="ats-data-row ats-task-row" key={item.id} type="button" onClick={() => setSelectedId(item.applicationId)}>
+          <div><strong>{fullName(candidateById.get(item.candidateId))}</strong><span>{item.detail}</span></div>
+          <span className={`ats-task-priority ${item.priority}`}>{item.priority === "urgent" ? "Atención hoy" : item.priority === "high" ? "Requiere revisión" : "Pendiente"}</span>
+          <span>{item.label} <ChevronRight size={14} /></span>
+        </button>)}
+      </DataView>}
 
       {view === "jobs" && <DataView title="Vacantes" empty="No hay vacantes creadas.">
         {jobs.map((job) => <button className="ats-data-row ats-job-row" type="button" key={job.id} onClick={() => setSelectedJobId(job.id)}>
@@ -269,6 +279,27 @@ function CandidateDetail({ candidate }: { candidate?: RecruitmentCandidate }) {
 }
 function ProfileValue({ label, value }: { label: string; value?: string | null }) {
   return <div><span>{label}</span><strong>{value || "Pendiente"}</strong></div>;
+}
+function buildActionItems({ applications, candidates, stages, requirements, interviews, followups }: {
+  applications: RecruitmentApplication[]; candidates: Map<string, RecruitmentCandidate>; stages: RecruitmentStage[]; requirements: RecruitmentDocumentRequirement[]; interviews: RecruitmentInterview[]; followups: RecruitmentFollowup[];
+}): Array<{ id: string; applicationId: string; candidateId: string; detail: string; label: string; priority: "urgent" | "high" | "normal" }> {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const items: Array<{ id: string; applicationId: string; candidateId: string; detail: string; label: string; priority: "urgent" | "high" | "normal" }> = [];
+  for (const application of applications) {
+    const candidate = candidates.get(application.candidate_id);
+    const stage = stages.find((item) => item.id === application.stage_id);
+    const itemBase = { applicationId: application.id, candidateId: application.candidate_id, detail: candidate?.phone ?? candidate?.email ?? "Sin contacto" };
+    const due = followups.find((item) => item.application_id === application.id && new Date(item.due_at).getTime() <= now);
+    if (due) { items.push({ ...itemBase, id: `followup-${due.id}`, label: "Seguimiento vencido", priority: "urgent" }); continue; }
+    const interview = interviews.find((item) => item.application_id === application.id && item.status === "scheduled" && new Date(item.scheduled_at).getTime() >= now);
+    if (interview && new Date(interview.scheduled_at).getTime() - now <= day) { items.push({ ...itemBase, id: `interview-${interview.id}`, label: "Entrevista próxima", priority: "urgent" }); continue; }
+    const missing = requirements.filter((item) => item.application_id === application.id && item.required && item.status !== "received");
+    if (missing.length) { items.push({ ...itemBase, id: `documents-${application.id}`, label: `${missing.length} documento${missing.length === 1 ? "" : "s"} faltante${missing.length === 1 ? "" : "s"}`, priority: "high" }); continue; }
+    if (stage?.category === "screening" || stage?.category === "interview") items.push({ ...itemBase, id: `review-${application.id}`, label: `Revisar: ${stage.name}`, priority: "normal" });
+  }
+  const order = { urgent: 0, high: 1, normal: 2 };
+  return items.sort((a, b) => order[a.priority] - order[b.priority]);
 }
 function ApplicationTimeline({ applicationId, documents, followups, history, interviews, stages }: {
   applicationId: string; documents: RecruitmentCandidateDocument[]; followups: RecruitmentFollowup[]; history: RecruitmentStageHistory[]; interviews: RecruitmentInterview[]; stages: RecruitmentStage[];

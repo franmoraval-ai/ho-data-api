@@ -31,6 +31,7 @@
 .ats-tabs button { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; border: 0; border-radius: 5px; background: transparent; padding: 0 12px; color: var(--muted); font: inherit; font-size: 10px; cursor: pointer; white-space: nowrap; }
 .ats-tabs button:hover { background: #f2f5f3; color: var(--ink); }
 .ats-tabs button.active { background: #e8f4ed; color: #125b37; font-weight: 700; }
+.ats-tab-count { display: inline-grid; min-width: 16px; height: 16px; place-items: center; border-radius: 9px; background: #d44935; color: white; font-size: 9px; }
 .ats-toolbar-actions { display: flex; gap: 7px; }
 .ats-toolbar-actions button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; }
 .ats-pipeline { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(235px, 265px); gap: 10px; min-height: 540px; overflow-x: auto; padding: 14px; scrollbar-color: #aab8b0 transparent; }
@@ -68,6 +69,8 @@
 .ats-row-delete button:disabled { cursor: wait; opacity: 0.55; }
 .ats-status { width: fit-content; border-radius: 3px; padding: 4px 6px; background: #ecefed; text-transform: capitalize; }
 .ats-status.published { background: #e1f3e9; color: #17633d; }
+.ats-task-row { width: 100%; border-width: 0 0 1px; background: white; color: inherit; text-align: left; cursor: pointer; }.ats-task-row:hover { background: #f7faf8; }
+.ats-task-row > span:last-child { display: inline-flex; align-items: center; gap: 5px; }.ats-task-priority { width: fit-content; border-radius: 4px; padding: 4px 6px; font-size: 9px; }.ats-task-priority.urgent { background: #fff0ed; color: #a33b22; }.ats-task-priority.high { background: #fff8db; color: #806300; }.ats-task-priority.normal { background: #eaf4ef; color: #17633d; }
 .ats-agenda-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
 .ats-agenda-grid .ats-data-view { min-height: 420px; border: 1px solid var(--line); }
 .ats-agenda-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; border-bottom: 1px solid #edf0ee; padding: 13px 18px; }
