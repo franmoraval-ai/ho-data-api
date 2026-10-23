@@ -177,6 +177,21 @@ async function authorizeRecruitment() {
   return membership;
 }
 
+export async function assignRecruitmentApplication(_previousState: RecruitmentActionState, formData: FormData): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+  const applicationId = requiredText(formData, "application_id");
+  const assigneeId = optionalText(formData, "assigned_to");
+  if (!applicationId) return { error: "No se encontró la postulación." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("assign_recruitment_application", {
+    target_company_id: membership.companyId, target_application_id: applicationId, target_assignee_id: assigneeId,
+  });
+  if (error) return { error: "No se pudo asignar el expediente. Verifica que la persona siga activa." };
+  revalidatePath(recruitmentPath);
+  return { success: assigneeId ? "Expediente asignado." : "Expediente sin asignar." };
+}
+
 export async function createRecruitmentJob(
   _previousState: RecruitmentActionState,
   formData: FormData

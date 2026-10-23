@@ -49,6 +49,7 @@
 .ats-application-card > strong, .ats-application-card > span { display: block; }
 .ats-application-card > strong { margin-top: 9px; overflow: hidden; color: var(--ink); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .ats-application-card > span:not(.ats-source) { margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.ats-application-card > span.ats-assignee { color: #4b7460; font-size: 8px; }
 .ats-source { width: fit-content; border-radius: 3px; background: #e5f1f5; padding: 3px 5px; color: #286575; font-size: 7px; font-weight: 700; text-transform: uppercase; }
 .ats-application-card footer { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; border-top: 1px solid #edf0ee; padding-top: 8px; color: #607067; font-size: 8px; }
 .ats-column-empty, .ats-empty { margin: 28px 10px; color: var(--muted); font-size: 10px; text-align: center; }

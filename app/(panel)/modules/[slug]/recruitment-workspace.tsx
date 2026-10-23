@@ -9,7 +9,7 @@ import { useActionState, useState } from "react";
 import {
   analyzeRecruitmentConversationDocuments, assignConversationRecruitmentDocument, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
   createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
-  deleteRecruitmentJob, scheduleRecruitmentInterview, rescheduleRecruitmentInterview, cancelRecruitmentInterview, updateRecruitmentCandidateName,
+  deleteRecruitmentJob, scheduleRecruitmentInterview, rescheduleRecruitmentInterview, cancelRecruitmentInterview, updateRecruitmentCandidateName, assignRecruitmentApplication,
   type RecruitmentActionState,
 } from "./recruitment-actions";
 
@@ -32,7 +32,7 @@ export type RecruitmentCandidate = {
 export type RecruitmentApplication = {
   id: string; candidate_id: string; job_id: string; stage_id: string;
   applied_at: string; updated_at: string; priority: string; next_followup_at: string | null;
-  interview_at: string | null; score: number | null; notes: string | null;
+  interview_at: string | null; score: number | null; notes: string | null; assigned_to: string | null;
 };
 export type RecruitmentInterview = {
   id: string; application_id: string; scheduled_at: string; status: string; location: string | null; duration_minutes: number;
@@ -52,12 +52,13 @@ export type RecruitmentCandidateDocument = {
 export type RecruitmentStageHistory = {
   id: string; application_id: string; from_stage_id: string | null; to_stage_id: string; note: string | null; created_at: string;
 };
+export type RecruitmentAssignee = { user_id: string; email: string; display_name: string | null; role: string; active: boolean };
 
 type View = "pipeline" | "tasks" | "jobs" | "talent" | "agenda" | "settings";
 type Composer = "candidate" | "job" | null;
 const initialState: RecruitmentActionState = {};
 
-export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements, documents, stageHistory }: {
+export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements, documents, stageHistory, assignees }: {
   canManage: boolean;
   stages: RecruitmentStage[];
   jobs: RecruitmentJob[];
@@ -68,6 +69,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   requirements: RecruitmentDocumentRequirement[];
   documents: RecruitmentCandidateDocument[];
   stageHistory: RecruitmentStageHistory[];
+  assignees: RecruitmentAssignee[];
 }) {
   const [view, setView] = useState<View>("pipeline");
   const [composer, setComposer] = useState<Composer>(null);
@@ -80,9 +82,11 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const [followupState, followupAction, followupPending] = useActionState(createRecruitmentFollowup, initialState);
   const [customStageState, customStageAction, customStagePending] = useActionState(createRecruitmentStage, initialState);
   const [nameState, nameAction, namePending] = useActionState(updateRecruitmentCandidateName, initialState);
+  const [assignmentState, assignmentAction, assignmentPending] = useActionState(assignRecruitmentApplication, initialState);
 
   const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const jobById = new Map(jobs.map((job) => [job.id, job]));
+  const assigneeById = new Map(assignees.map((member) => [member.user_id, member]));
   const selected = applications.find((application) => application.id === selectedId) ?? null;
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null;
   const activeJobs = jobs.filter((job) => job.status === "published");
@@ -128,6 +132,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
                   <span className="ats-source">{sourceLabel(candidate?.source)}</span>
                   <strong>{fullName(candidate)}</strong>
                   <span>{job?.title ?? "Vacante"}</span>
+                  <span className="ats-assignee">{application.assigned_to ? `RR. HH.: ${assigneeById.get(application.assigned_to)?.display_name || assigneeById.get(application.assigned_to)?.email || "Asignado"}` : "Sin responsable"}</span>
                   <footer><span>{candidate?.profile_completion_percentage ?? 0}% perfil</span><ChevronRight size={14} /></footer>
                 </button>;
               })}
@@ -201,6 +206,10 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Expediente de talento</p><h2>{fullName(candidateById.get(selected.candidate_id))}</h2><span>{jobById.get(selected.job_id)?.title}</span></div><button className="icon-button" onClick={() => setSelectedId(null)} aria-label="Cerrar"><X size={18} /></button></header>
           <CandidateDetail candidate={candidateById.get(selected.candidate_id)} />
+          {canManage && <DrawerForm title="Responsable de RR. HH." action={assignmentAction} pending={assignmentPending} state={assignmentState}>
+            <input type="hidden" name="application_id" value={selected.id} />
+            <select name="assigned_to" defaultValue={selected.assigned_to ?? ""}><option value="">Sin asignar</option>{assignees.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name || member.email}</option>)}</select>
+          </DrawerForm>}
           {canManage && candidateById.get(selected.candidate_id) && <DrawerForm title="Editar nombre del postulante" action={nameAction} pending={namePending} state={nameState}>
             <input type="hidden" name="candidate_id" value={selected.candidate_id} />
             <div className="ats-form-pair">

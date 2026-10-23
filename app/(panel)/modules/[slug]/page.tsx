@@ -22,6 +22,7 @@ import {
   type RecruitmentJob,
   type RecruitmentStage,
   type RecruitmentStageHistory,
+  type RecruitmentAssignee,
 } from "./recruitment-workspace";
 import { ServiceCatalogWorkspace, type CatalogCategory, type CatalogLocation, type CatalogService } from "./service-catalog-workspace";
 
@@ -135,7 +136,7 @@ async function RecruitmentModule({
 }) {
   const supabase = await createClient();
   const admin = createAdminClient();
-  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows] = await Promise.all([
+  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows, memberRows] = await Promise.all([
     supabase.from("recruitment_stage_definitions")
       .select("id, name, category, color, position")
       .eq("company_id", companyId).eq("active", true).order("position"),
@@ -146,7 +147,7 @@ async function RecruitmentModule({
       .select("id, first_name, last_name, phone, email, province, canton, district, preferred_schedule, transportation, driver_license, weekend_availability, experience_summary, availability, source, status, profile_completion_percentage, contact_id, whatsapp_conversation_id")
       .eq("company_id", companyId).neq("status", "archived").order("created_at", { ascending: false }).limit(500),
     supabase.from("recruitment_job_applications")
-      .select("id, candidate_id, job_id, stage_id, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
+      .select("id, candidate_id, job_id, stage_id, assigned_to, applied_at, updated_at, priority, next_followup_at, interview_at, score, notes")
       .eq("company_id", companyId).order("updated_at", { ascending: false }).limit(500),
     supabase.from("recruitment_interviews")
       .select("id, application_id, scheduled_at, status, location, duration_minutes")
@@ -163,6 +164,7 @@ async function RecruitmentModule({
     supabase.from("recruitment_application_stage_history")
       .select("id, application_id, from_stage_id, to_stage_id, note, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }).limit(2000),
+    supabase.rpc("get_company_member_directory", { target_company_id: companyId }),
   ]);
 
   const directConversationIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
@@ -197,7 +199,7 @@ async function RecruitmentModule({
     .in("message_type", ["image", "document"])
     .order("created_at", { ascending: false }) : { data: [], error: null };
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows, conversationRows, sessionRows, mediaRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows, memberRows, conversationRows, sessionRows, mediaRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -288,6 +290,7 @@ async function RecruitmentModule({
         requirements={(requirementRows.data ?? []) as RecruitmentDocumentRequirement[]}
         documents={[...documents, ...conversationDocuments]}
         stageHistory={(historyRows.data ?? []) as RecruitmentStageHistory[]}
+        assignees={((memberRows.data ?? []) as RecruitmentAssignee[]).filter((member: RecruitmentAssignee) => member.active)}
       />
     </div>
   );
