@@ -49,12 +49,15 @@ export type RecruitmentCandidateDocument = {
   classification_status: string; file_name: string; mime_type: string; size_bytes: number;
   source: string; created_at: string; download_url: string | null; persisted?: boolean; source_message_id?: string;
 };
+export type RecruitmentStageHistory = {
+  id: string; application_id: string; from_stage_id: string | null; to_stage_id: string; note: string | null; created_at: string;
+};
 
 type View = "pipeline" | "jobs" | "talent" | "agenda" | "settings";
 type Composer = "candidate" | "job" | null;
 const initialState: RecruitmentActionState = {};
 
-export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements, documents }: {
+export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, applications, interviews, followups, requirements, documents, stageHistory }: {
   canManage: boolean;
   stages: RecruitmentStage[];
   jobs: RecruitmentJob[];
@@ -64,6 +67,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   followups: RecruitmentFollowup[];
   requirements: RecruitmentDocumentRequirement[];
   documents: RecruitmentCandidateDocument[];
+  stageHistory: RecruitmentStageHistory[];
 }) {
   const [view, setView] = useState<View>("pipeline");
   const [composer, setComposer] = useState<Composer>(null);
@@ -83,7 +87,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null;
   const activeJobs = jobs.filter((job) => job.status === "published");
   const today = new Date().toISOString().slice(0, 10);
-  const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled");
+  const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled" && new Date(interview.scheduled_at) >= new Date());
   const pendingFollowups = followups.filter((followup) => followup.status === "pending");
 
   return (
@@ -200,6 +204,14 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
             documents={documents.filter((item) => item.application_id === selected.id)}
             requirements={requirements.filter((item) => item.application_id === selected.id)}
           />
+          <ApplicationTimeline
+            applicationId={selected.id}
+            documents={documents.filter((item) => item.application_id === selected.id)}
+            followups={followups.filter((item) => item.application_id === selected.id)}
+            history={stageHistory.filter((item) => item.application_id === selected.id)}
+            interviews={interviews.filter((item) => item.application_id === selected.id)}
+            stages={stages}
+          />
           {canManage && <>
             <DrawerForm title="Cambiar etapa" action={stageAction} pending={stagePending} state={stageState}>
               <input type="hidden" name="application_id" value={selected.id} />
@@ -257,6 +269,21 @@ function CandidateDetail({ candidate }: { candidate?: RecruitmentCandidate }) {
 }
 function ProfileValue({ label, value }: { label: string; value?: string | null }) {
   return <div><span>{label}</span><strong>{value || "Pendiente"}</strong></div>;
+}
+function ApplicationTimeline({ applicationId, documents, followups, history, interviews, stages }: {
+  applicationId: string; documents: RecruitmentCandidateDocument[]; followups: RecruitmentFollowup[]; history: RecruitmentStageHistory[]; interviews: RecruitmentInterview[]; stages: RecruitmentStage[];
+}) {
+  const stageName = (id: string | null) => stages.find((stage) => stage.id === id)?.name ?? "Etapa inicial";
+  const events = [
+    ...history.map((item) => ({ id: `stage-${item.id}`, at: item.created_at, label: `Etapa: ${stageName(item.to_stage_id)}`, detail: item.note || (item.from_stage_id ? `Desde ${stageName(item.from_stage_id)}` : "Postulación creada") })),
+    ...interviews.map((item) => ({ id: `interview-${item.id}`, at: item.scheduled_at, label: item.status === "cancelled" ? "Entrevista cancelada" : "Entrevista programada", detail: item.location || "Lugar por confirmar" })),
+    ...followups.map((item) => ({ id: `followup-${item.id}`, at: item.due_at, label: item.status === "pending" ? "Seguimiento pendiente" : "Seguimiento", detail: item.note || "Sin nota" })),
+    ...documents.map((item) => ({ id: `document-${item.id}`, at: item.created_at, label: "Archivo recibido", detail: `${item.file_name}${item.source === "whatsapp" ? " · WhatsApp" : ""}` })),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  if (!events.length) return null;
+  return <section className="ats-drawer-form ats-activity"><h3>Historial del expediente</h3><div className="ats-activity-list">
+    {events.slice(0, 50).map((event) => <article key={event.id}><time>{formatDate(event.at)}</time><strong>{event.label}</strong><span>{event.detail}</span></article>)}
+  </div></section>;
 }
 function DocumentChecklist({ canManage, documents, requirements }: {
   canManage: boolean;

@@ -21,6 +21,7 @@ import {
   type RecruitmentInterview,
   type RecruitmentJob,
   type RecruitmentStage,
+  type RecruitmentStageHistory,
 } from "./recruitment-workspace";
 import { ServiceCatalogWorkspace, type CatalogCategory, type CatalogLocation, type CatalogService } from "./service-catalog-workspace";
 
@@ -134,7 +135,7 @@ async function RecruitmentModule({
 }) {
   const supabase = await createClient();
   const admin = createAdminClient();
-  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows] = await Promise.all([
+  const [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows] = await Promise.all([
     supabase.from("recruitment_stage_definitions")
       .select("id, name, category, color, position")
       .eq("company_id", companyId).eq("active", true).order("position"),
@@ -159,6 +160,9 @@ async function RecruitmentModule({
     supabase.from("recruitment_candidate_documents")
       .select("id, application_id, requirement_id, document_kind, classification_status, file_name, storage_path, mime_type, size_bytes, source, whatsapp_message_id, created_at")
       .eq("company_id", companyId).order("created_at", { ascending: false }),
+    supabase.from("recruitment_application_stage_history")
+      .select("id, application_id, from_stage_id, to_stage_id, note, created_at")
+      .eq("company_id", companyId).order("created_at", { ascending: false }).limit(2000),
   ]);
 
   const directConversationIds = [...new Set((candidateRows.data ?? []).flatMap((candidate) =>
@@ -193,7 +197,7 @@ async function RecruitmentModule({
     .in("message_type", ["image", "document"])
     .order("created_at", { ascending: false }) : { data: [], error: null };
 
-  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, conversationRows, sessionRows, mediaRows]
+  const queryError = [stageRows, jobRows, candidateRows, applicationRows, interviewRows, followupRows, requirementRows, documentRows, historyRows, conversationRows, sessionRows, mediaRows]
     .find((result) => result.error)?.error;
   if (queryError) {
     console.error("Recruitment workspace lookup failed", { code: queryError.code, message: queryError.message });
@@ -283,6 +287,7 @@ async function RecruitmentModule({
         followups={(followupRows.data ?? []) as RecruitmentFollowup[]}
         requirements={(requirementRows.data ?? []) as RecruitmentDocumentRequirement[]}
         documents={[...documents, ...conversationDocuments]}
+        stageHistory={(historyRows.data ?? []) as RecruitmentStageHistory[]}
       />
     </div>
   );
