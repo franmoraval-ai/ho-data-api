@@ -25,6 +25,7 @@ import {
   type RecruitmentAssignee,
 } from "./recruitment-workspace";
 import { ServiceCatalogWorkspace, type CatalogCategory, type CatalogLocation, type CatalogService } from "./service-catalog-workspace";
+import { BikeWorkspace } from "./bike-workspace";
 
 export default async function ConfiguredModulePage({
   params,
@@ -64,6 +65,10 @@ export default async function ConfiguredModulePage({
 
   if (dashboardModule.slug === "servicios") {
     return <ServiceCatalogModule canManage={canManageServiceCatalog(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "bike") {
+    return <BikeModule companyId={membership.companyId} canManage={["owner","admin","manager"].includes(membership.role)} canConfigure={["owner","admin"].includes(membership.role)} />;
   }
 
   if (dashboardModule.slug === "reservaciones") {
@@ -526,4 +531,22 @@ async function WhatsAppDeliveriesModule({
       </section>
     </div>
   );
+}
+
+
+async function BikeModule({companyId,canManage,canConfigure}:{companyId:string;canManage:boolean;canConfigure:boolean}) {
+ const db=await createClient();
+ const [customers,bicycles,orders,reminders,services,appointments,numbers,settings]=await Promise.all([
+  db.from("bike_customers").select("id,full_name,phone,email,notes,reminders_opt_in").eq("company_id",companyId).order("full_name").limit(500),
+  db.from("bike_bicycles").select("id,customer_id,brand,model,category,frame_serial").eq("company_id",companyId).order("created_at",{ascending:false}).limit(500),
+  db.from("bike_work_orders").select("id,bicycle_id,status,description,mechanic_notes,price_crc,next_maintenance_on,received_at").eq("company_id",companyId).order("received_at",{ascending:false}).limit(300),
+  db.from("bike_reminders").select("id,status,remind_on,bicycle_id").eq("company_id",companyId).in("status",["pending","processing","failed"]).order("remind_on").limit(100),
+  db.from("business_services").select("id,name").eq("company_id",companyId).eq("active",true).order("name"),
+  db.from("appointments").select("id,customer_name,starts_at").eq("company_id",companyId).gte("starts_at",new Date(Date.now()-30*86400000).toISOString()).order("starts_at",{ascending:false}).limit(100),
+  db.from("whatsapp_numbers").select("id,label").eq("company_id",companyId).eq("active",true).eq("mode","commercial"),
+  db.from("bike_reminder_settings").select("enabled,whatsapp_number_id,template_name,language_code").eq("company_id",companyId).maybeSingle(),
+ ]);
+ const failure=[customers,bicycles,orders,reminders,services,appointments,numbers,settings].find(result=>result.error)?.error;
+ if(failure){console.error("Bike workspace loading failed",{code:failure.code});return <div className="content-panel"><h2>Taller de bicicletas</h2><p>No se pudieron consultar los datos. Verificá que las migraciones estén aplicadas y el módulo habilitado.</p></div>}
+ return <div className="page-stack"><header className="page-header module-page-header"><div><p className="eyebrow">HO Data Bike</p><h1>Taller de bicicletas</h1><p>Clientes, bicicletas y mantenimiento desde un solo lugar.</p></div></header><BikeWorkspace customers={customers.data??[]} bicycles={bicycles.data??[]} orders={orders.data??[]} reminders={reminders.data??[]} services={services.data??[]} appointments={appointments.data??[]} numbers={numbers.data??[]} settings={settings.data} canManage={canManage} canConfigure={canConfigure}/></div>;
 }
