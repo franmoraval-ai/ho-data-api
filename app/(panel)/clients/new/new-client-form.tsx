@@ -33,6 +33,7 @@ export function NewClientForm({
   const selectedTemplate = templates.find((template) => template.id === templateId);
   const [productIds, setProductIds] = useState<string[]>(selectedTemplate?.productIds ?? []);
   const [moduleIds, setModuleIds] = useState<string[]>(selectedTemplate?.moduleIds ?? []);
+  const [inviteOwner, setInviteOwner] = useState(true);
 
   function selectTemplate(id: string) {
     const template = templates.find((item) => item.id === id);
@@ -53,11 +54,16 @@ export function NewClientForm({
       </div>
       <div className="new-client-fields">
         <label className="new-client-name">Empresa<input autoFocus maxLength={160} name="name" placeholder="Nombre legal o comercial" required /></label>
-        <label>Contacto principal<input maxLength={200} name="contact_name" placeholder="Nombre completo" /></label>
-        <label>Correo<input maxLength={254} name="contact_email" placeholder="contacto@empresa.com" type="email" /></label>
+        <label>Contacto principal<input maxLength={200} name="contact_name" placeholder="Nombre completo" required={inviteOwner} /></label>
+        <label>Correo<input maxLength={254} name="contact_email" placeholder="contacto@empresa.com" required={inviteOwner} type="email" /></label>
         <label>Teléfono<input maxLength={40} name="contact_phone" placeholder="+506 0000 0000" type="tel" /></label>
         <label className="new-client-notes">Notas<textarea maxLength={4000} name="notes" placeholder="Contexto comercial u operativo" rows={4} /></label>
       </div>
+      <section className="industry-template-selector">
+        <div className="section-heading"><div><p className="eyebrow">Acceso inicial</p><h2>Propietario de la empresa</h2></div></div>
+        <label><input checked={inviteOwner} name="invite_owner" onChange={(event) => setInviteOwner(event.target.checked)} type="checkbox" /> Enviar al contacto principal un enlace para crear su contraseña</label>
+        <p className="industry-template-summary">El usuario quedará vinculado exclusivamente a esta empresa con rol de propietario.</p>
+      </section>
       <section className="industry-template-selector">
         <div className="section-heading">
           <div><p className="eyebrow">Configuración inicial</p><h2>Plantilla por industria</h2></div>
