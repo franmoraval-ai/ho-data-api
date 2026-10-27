@@ -405,7 +405,7 @@ function JobDetail({ job, applications }: { job: RecruitmentJob; applications: n
 function JobLifecycleForm({ job }: { job: RecruitmentJob }) {
   const [state, formAction, pending] = useActionState(changeRecruitmentJobStatus, initialState);
   const closing = job.status !== "closed";
-  const hasExpiredDeadline = !!job.closes_at && Date.parse(job.closes_at) <= Date.now();
+
   return <form action={formAction} className="ats-drawer-form" onSubmit={(event) => {
     if (closing && !window.confirm("¿Cerrar la vacante " + job.title + "? Dejará de recibir postulaciones nuevas y conservará todo su historial.")) {
       event.preventDefault();
@@ -414,9 +414,7 @@ function JobLifecycleForm({ job }: { job: RecruitmentJob }) {
     <h3>{closing ? "Finalizar proceso de contratación" : "Reactivar vacante"}</h3>
     <p>{closing
       ? "Cerrá esta vacante cuando sus plazas estén cubiertas. Se guardarán las postulaciones, documentos y expedientes laborales."
-      : hasExpiredDeadline
-        ? "La vacante volverá a publicarse sin la fecha límite vencida. Podés cerrarla nuevamente cuando completes las plazas."
-        : "La vacante volverá a aparecer en la lista vigente y aceptará nuevas postulaciones."}</p>
+      : "La vacante volverá a aparecer en la lista vigente y aceptará nuevas postulaciones. Si la fecha límite ya venció, se eliminará al reabrirla."}</p>
     <input type="hidden" name="job_id" value={job.id} />
     <input type="hidden" name="status" value={closing ? "closed" : "published"} />
     <button className="save-button" type="submit" disabled={pending}>
