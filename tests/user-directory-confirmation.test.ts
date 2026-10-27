@@ -25,19 +25,23 @@ test("user management distinguishes pending invitations from active access", asy
 });
 
 test("access emails use Brevo for new and returning Auth users", async () => {
-  const actions = await readFile("app/(panel)/settings/users/actions.ts", "utf8");
+  const [actions, invitation] = await Promise.all([
+    readFile("app/(panel)/settings/users/actions.ts", "utf8"),
+    readFile("lib/access-invitation.ts", "utf8"),
+  ]);
 
-  assert.match(actions, /admin\.auth\.admin\.generateLink\(\{/);
-  assert.match(actions, /type: "invite"/);
-  assert.match(actions, /type: "recovery"/);
-  assert.match(actions, /while \(!userId\)/);
-  assert.match(actions, /listUsers\(\{ page, perPage: 1000 \}\)/);
-  assert.match(actions, /usersPage\.nextPage === null/);
-  assert.match(actions, /page = usersPage\.nextPage/);
-  assert.match(actions, /https:\/\/api\.brevo\.com\/v3\/smtp\/email/);
-  assert.match(actions, /BREVO_API_KEY/);
-  assert.match(actions, /actionLink/);
-  assert.doesNotMatch(actions, /resetPasswordForEmail/);
+  assert.match(actions, /generateAccessInvitation/);
+  assert.match(invitation, /admin\.auth\.admin\.generateLink\(\{/);
+  assert.match(invitation, /type: "invite"/);
+  assert.match(invitation, /type: "recovery"/);
+  assert.match(invitation, /while \(!userId\)/);
+  assert.match(invitation, /listUsers\(\{ page, perPage: 1000 \}\)/);
+  assert.match(invitation, /usersPage\.nextPage === null/);
+  assert.match(invitation, /page = usersPage\.nextPage/);
+  assert.match(invitation, /https:\/\/api\.brevo\.com\/v3\/smtp\/email/);
+  assert.match(invitation, /BREVO_API_KEY/);
+  assert.match(invitation, /actionLink/);
+  assert.doesNotMatch(invitation, /resetPasswordForEmail/);
 });
 test("member removal is tenant-scoped, guarded, audited, and exposed in the UI", async () => {
   const [migration, actions, management] = await Promise.all([

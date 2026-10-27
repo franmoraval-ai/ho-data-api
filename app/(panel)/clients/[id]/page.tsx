@@ -31,14 +31,14 @@ export default async function ClientDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ whatsapp?: string }>;
+  searchParams: Promise<{ whatsapp?: string; access?: string }>;
 }) {
   const membership = await getCurrentMembership();
   if (!membership) redirect("/login");
   if (!canManageClients(membership)) redirect("/dashboard");
 
   const { id } = await params;
-  const { whatsapp } = await searchParams;
+  const { whatsapp, access } = await searchParams;
   const supabase = await createClient();
   const admin = createAdminClient();
   const { data: client } = await supabase
@@ -152,6 +152,9 @@ export default async function ClientDetailPage({
   return (
     <div className="page-stack">
       <div className="detail-breadcrumb"><Link href="/clients">Clientes</Link><span>/</span><span>{client.name}</span></div>
+      {access === "invited" ? <p className="form-message" role="status">Empresa creada e invitación enviada al propietario.</p> : null}
+      {access === "email_error" ? <p className="form-message error" role="alert">El acceso quedó asignado, pero el correo no se pudo enviar. Reintenta la invitación desde la cuenta del cliente.</p> : null}
+      {access && !["invited", "email_error"].includes(access) ? <p className="form-message error" role="alert">La empresa se creó, pero el acceso inicial no pudo completarse. No vuelvas a crearla; revisa la configuración y reintenta la invitación.</p> : null}
       <header className="page-header client-detail-header">
         <div><p className="eyebrow">Ficha 360</p><h1>{client.name}</h1><p>{client.primary_contact_name ?? "Contacto principal por definir"}{client.primary_contact_email ? ` · ${client.primary_contact_email}` : ""}</p></div>
         <div className="detail-statuses">
