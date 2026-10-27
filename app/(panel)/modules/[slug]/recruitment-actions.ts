@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
 import { canManageRecruitment } from "@/lib/permissions";
+import { isRecruitmentJobAcceptingApplications } from "@/lib/recruitment/job-status";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processRecruitmentDocumentRequests } from "@/lib/recruitment/document-request-outbox";
 import { sendRecruitmentInterviewNotification } from "@/lib/recruitment/interview-notification";
@@ -230,6 +231,60 @@ export async function createRecruitmentJob(
   return { success: "Vacante publicada." };
 }
 
+export async function changeRecruitmentJobStatus(
+  _previousState: RecruitmentActionState,
+  formData: FormData
+): Promise<RecruitmentActionState> {
+  const membership = await authorizeRecruitment();
+  if (!membership) return forbidden();
+
+  const jobId = requiredText(formData, "job_id");
+  const nextStatus = requiredText(formData, "status");
+  if (!jobId || (nextStatus !== "closed" && nextStatus !== "published")) {
+    return { error: "Vacante o estado inválido." };
+  }
+
+  const supabase = await createClient();
+  const { data: job, error: lookupError } = await supabase
+    .from("recruitment_job_openings")
+    .select("status, closes_at")
+    .eq("company_id", membership.companyId)
+    .eq("id", jobId)
+    .maybeSingle();
+  if (lookupError || !job) return { error: "No se encontró la vacante en esta empresa." };
+  if (nextStatus === "published" && job.status !== "closed") {
+    return { error: "Solo las vacantes cerradas pueden reabrirse desde esta opción." };
+  }
+  if (nextStatus === "closed" && job.status === "closed") {
+    return { error: "La vacante ya está cerrada." };
+  }
+
+  // Al reabrir una vacante vencida, quitamos la fecha límite anterior.
+  // La vacante conserva sus postulaciones, contrataciones y documentos.
+  const deadlineExpired = job.closes_at && Date.parse(job.closes_at) <= Date.now();
+  const changes = {
+    status: nextStatus,
+    updated_at: new Date().toISOString(),
+    ...(nextStatus === "published" && deadlineExpired ? { closes_at: null } : {}),
+  };
+  const { data: updated, error } = await supabase
+    .from("recruitment_job_openings")
+    .update(changes)
+    .eq("company_id", membership.companyId)
+    .eq("id", jobId)
+    .eq("status", job.status)
+    .select("id")
+    .maybeSingle();
+  if (error || !updated) return { error: "No se pudo actualizar la vacante. Actualizá la página e intentá de nuevo." };
+
+  revalidatePath(recruitmentPath);
+  return {
+    success: nextStatus === "closed"
+      ? "Vacante cerrada. Se conserva el historial de postulaciones y contrataciones."
+      : "Vacante reabierta y disponible para postulaciones.",
+  };
+}
+
 export async function createCandidateApplication(
   _previousState: RecruitmentActionState,
   formData: FormData
@@ -241,6 +296,15 @@ export async function createCandidateApplication(
   if (!jobId || !firstName) return { error: "Vacante y nombre son obligatorios." };
 
   const supabase = await createClient();
+  const { data: job, error: jobError } = await supabase
+    .from("recruitment_job_openings")
+    .select("status, closes_at")
+    .eq("company_id", membership.companyId)
+    .eq("id", jobId)
+    .maybeSingle();
+  if (jobError || !job || !isRecruitmentJobAcceptingApplications(job)) {
+    return { error: "La vacante está cerrada, pausada o fuera de su fecha límite." };
+  }
   const { error } = await supabase.rpc("create_recruitment_candidate_application", {
     target_company_id: membership.companyId,
     target_job_id: jobId,
