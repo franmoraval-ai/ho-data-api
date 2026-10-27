@@ -112,6 +112,8 @@ create unique index bike_work_orders_appointment_uniq on public.bike_work_orders
 create index bike_work_orders_company_received_idx on public.bike_work_orders(company_id, received_at desc);
 create index bike_work_orders_company_due_idx on public.bike_work_orders(company_id, next_maintenance_on) where status = 'delivered';
 
+create unique index if not exists bike_whatsapp_number_company_key on public.whatsapp_numbers(id, company_id);
+
 create table public.bike_reminder_settings (
  company_id uuid primary key references public.companies(id) on delete cascade,
  enabled boolean not null default false,
