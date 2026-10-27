@@ -542,7 +542,7 @@ async function BikeModule({companyId,canManage,canConfigure}:{companyId:string;c
   db.from("bike_work_orders").select("id,bicycle_id,status,description,mechanic_notes,price_crc,next_maintenance_on,received_at").eq("company_id",companyId).order("received_at",{ascending:false}).limit(300),
   db.from("bike_reminders").select("id,status,remind_on,bicycle_id").eq("company_id",companyId).in("status",["pending","processing","failed"]).order("remind_on").limit(100),
   db.from("business_services").select("id,name").eq("company_id",companyId).eq("active",true).order("name"),
-  db.from("appointments").select("id,customer_name,starts_at").eq("company_id",companyId).gte("starts_at",new Date(Date.now()-30*86400000).toISOString()).order("starts_at",{ascending:false}).limit(100),
+  db.from("appointments").select("id,customer_name,starts_at").eq("company_id",companyId).order("starts_at",{ascending:false}).limit(100),
   db.from("whatsapp_numbers").select("id,label").eq("company_id",companyId).eq("active",true).eq("mode","commercial"),
   db.from("bike_reminder_settings").select("enabled,whatsapp_number_id,template_name,language_code").eq("company_id",companyId).maybeSingle(),
  ]);
