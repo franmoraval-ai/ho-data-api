@@ -6,9 +6,10 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useActionState, useState } from "react";
+import { isRecruitmentJobAcceptingApplications, isRecruitmentJobHistorical, recruitmentJobStatusLabel } from "@/lib/recruitment/job-status";
 import {
   analyzeRecruitmentConversationDocuments, assignConversationRecruitmentDocument, changeApplicationStage, classifyRecruitmentCandidateDocument, createCandidateApplication, createRecruitmentFollowup,
-  createRecruitmentJob, createRecruitmentStage, deleteRecruitmentCandidate,
+  createRecruitmentJob, createRecruitmentStage, changeRecruitmentJobStatus, deleteRecruitmentCandidate,
   deleteRecruitmentJob, scheduleRecruitmentInterview, rescheduleRecruitmentInterview, cancelRecruitmentInterview, updateRecruitmentCandidateName, assignRecruitmentApplication,
   type RecruitmentActionState,
 } from "./recruitment-actions";
@@ -75,6 +76,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const [composer, setComposer] = useState<Composer>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [showJobHistory, setShowJobHistory] = useState(false);
   const [jobState, jobAction, jobPending] = useActionState(createRecruitmentJob, initialState);
   const [candidateState, candidateAction, candidatePending] = useActionState(createCandidateApplication, initialState);
   const [stageState, stageAction, stagePending] = useActionState(changeApplicationStage, initialState);
@@ -89,7 +91,9 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
   const assigneeById = new Map(assignees.map((member) => [member.user_id, member]));
   const selected = applications.find((application) => application.id === selectedId) ?? null;
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null;
-  const activeJobs = jobs.filter((job) => job.status === "published");
+  const activeJobs = jobs.filter((job) => isRecruitmentJobAcceptingApplications(job));
+  const currentJobs = jobs.filter((job) => !isRecruitmentJobHistorical(job));
+  const historicalJobs = jobs.filter((job) => isRecruitmentJobHistorical(job));
   const today = new Date().toISOString().slice(0, 10);
   const upcomingInterviews = interviews.filter((interview) => interview.status === "scheduled" && new Date(interview.scheduled_at) >= new Date());
   const pendingFollowups = followups.filter((followup) => followup.status === "pending");
@@ -150,13 +154,19 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         </button>)}
       </DataView>}
 
-      {view === "jobs" && <DataView title="Vacantes" empty="No hay vacantes creadas.">
-        {jobs.map((job) => <button className="ats-data-row ats-job-row" type="button" key={job.id} onClick={() => setSelectedJobId(job.id)}>
+      {view === "jobs" && <>
+        <div className="ats-toolbar-actions" role="group" aria-label="Filtrar vacantes">
+          <button type="button" className={!showJobHistory ? "save-button" : "secondary-button"} onClick={() => setShowJobHistory(false)}>Vigentes ({currentJobs.length})</button>
+          <button type="button" className={showJobHistory ? "save-button" : "secondary-button"} onClick={() => setShowJobHistory(true)}>Historial ({historicalJobs.length})</button>
+        </div>
+        <DataView title={showJobHistory ? "Historial de vacantes" : "Vacantes vigentes"} empty={showJobHistory ? "No hay vacantes cerradas o vencidas." : "No hay vacantes vigentes."}>
+        {(showJobHistory ? historicalJobs : currentJobs).map((job) => <button className="ats-data-row ats-job-row" type="button" key={job.id} onClick={() => setSelectedJobId(job.id)}>
           <div><strong>{job.title}</strong><span>{[job.department, job.location].filter(Boolean).join(" · ") || "Sin ubicación"}</span></div>
-          <span className={`ats-status ${job.status}`}>{job.status === "published" ? "Publicada" : job.status}</span>
+          <span className={`ats-status ${job.status}`}>{recruitmentJobStatusLabel(job)}</span>
           <span className="ats-job-row-count">{job.openings_count} {job.openings_count === 1 ? "plaza" : "plazas"} · {applications.filter((item) => item.job_id === job.id).length} postulaciones <ChevronRight size={14} /></span>
         </button>)}
-      </DataView>}
+        </DataView>
+      </>}
 
       {view === "talent" && <DataView title="Banco de talento" empty="No hay perfiles registrados.">
         {candidates.map((candidate) => <article className="ats-data-row ats-talent-row" key={candidate.id}>
@@ -198,6 +208,7 @@ export function RecruitmentWorkspace({ canManage, stages, jobs, candidates, appl
         <aside className="ats-drawer" onMouseDown={(event) => event.stopPropagation()}>
           <header><div><p className="eyebrow">Detalle de vacante</p><h2>{selectedJob.title}</h2><span>{selectedJob.department ?? "Sin departamento"}</span></div><button className="icon-button" onClick={() => setSelectedJobId(null)} aria-label="Cerrar"><X size={18} /></button></header>
           <JobDetail job={selectedJob} applications={applications.filter((item) => item.job_id === selectedJob.id).length} />
+          {canManage && <JobLifecycleForm key={selectedJob.id} job={selectedJob} />}
           {canManage && <DeleteRecordForm action={deleteRecruitmentJob} id={selectedJob.id} field="job_id" label="Eliminar vacante definitivamente" confirmation={`Se eliminarán definitivamente la vacante ${selectedJob.title}, sus postulaciones y documentos. Los perfiles del banco de talento se conservarán. ¿Continuar?`} />}
         </aside>
       </div>}
@@ -385,11 +396,32 @@ function JobDetail({ job, applications }: { job: RecruitmentJob; applications: n
       <ProfileValue label="Plazas" value={String(job.openings_count)} />
       <ProfileValue label="Postulaciones" value={String(applications)} />
       <ProfileValue label="Cierre" value={job.closes_at ? formatDateOnly(job.closes_at) : "Sin fecha"} />
-      <ProfileValue label="Estado" value={job.status === "published" ? "Publicada" : job.status} />
+      <ProfileValue label="Estado" value={recruitmentJobStatusLabel(job)} />
     </div>
     <section className="ats-job-detail"><h3>Descripción del puesto</h3><p>{job.description || "Sin descripción."}</p></section>
     <section className="ats-job-detail"><h3>Requisitos</h3><p>{job.requirements || "Sin requisitos registrados."}</p></section>
   </>;
+}
+function JobLifecycleForm({ job }: { job: RecruitmentJob }) {
+  const [state, formAction, pending] = useActionState(changeRecruitmentJobStatus, initialState);
+  const closing = job.status !== "closed";
+
+  return <form action={formAction} className="ats-drawer-form" onSubmit={(event) => {
+    if (closing && !window.confirm("¿Cerrar la vacante " + job.title + "? Dejará de recibir postulaciones nuevas y conservará todo su historial.")) {
+      event.preventDefault();
+    }
+  }}>
+    <h3>{closing ? "Finalizar proceso de contratación" : "Reactivar vacante"}</h3>
+    <p>{closing
+      ? "Cerrá esta vacante cuando sus plazas estén cubiertas. Se guardarán las postulaciones, documentos y expedientes laborales."
+      : "La vacante volverá a aparecer en la lista vigente y aceptará nuevas postulaciones. Si la fecha límite ya venció, se eliminará al reabrirla."}</p>
+    <input type="hidden" name="job_id" value={job.id} />
+    <input type="hidden" name="status" value={closing ? "closed" : "published"} />
+    <button className="save-button" type="submit" disabled={pending}>
+      {pending ? "Guardando..." : closing ? "Cerrar vacante cubierta" : "Reabrir vacante"}
+    </button>
+    <ActionMessage state={state} />
+  </form>;
 }
 function DeleteRecordForm({ action, id, field, label, confirmation, compact = false }: {
   action: (state: RecruitmentActionState, payload: FormData) => Promise<RecruitmentActionState>;
