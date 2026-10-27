@@ -17,6 +17,24 @@ test("Bike schema is tenant-aware and isolated by company",async()=>{
  assert.match(sql,/c\.reminders_opt_in/);
  assert.match(sql,/where r\.status = 'pending'/);
 });
+test("Bike template is discoverable with the expected catalog assignments",async()=>{
+ const [sql,page]=await Promise.all([
+  readFile("supabase/migrations/202610260001_ho_data_bike.sql","utf8"),
+  readFile("app/(panel)/clients/new/page.tsx","utf8"),
+ ]);
+ assert.match(sql,/'Taller de bicicletas', 'taller-bicicletas', 'Ciclismo'/);
+ assert.match(sql,/values \('HO Data Bike', 'ho-data-bike'/);
+ for(const product of ["whatsapp-comercial","automatizacion-reservaciones","catalogo-servicios","ho-data-bike"]){
+  assert.match(sql,new RegExp(`'${product}'`));
+ }
+ for(const moduleSlug of ["bike","reservaciones","servicios","conversaciones"]){
+  assert.match(sql,new RegExp(`'${moduleSlug}'`));
+ }
+ assert.match(sql,/asistente de un taller pequeño de bicicletas/);
+ assert.match(page,/from\("industry_templates"\).*\.eq\("active", true\)/);
+ assert.match(page,/from\("industry_template_products"\)/);
+ assert.match(page,/from\("industry_template_modules"\)/);
+});
 test("Bike panel validates role and module on writes",async()=>{
  const [route,actions,page]=await Promise.all([
   readFile("app/api/cron/bike-reminders/route.ts","utf8"),

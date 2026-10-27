@@ -24,7 +24,8 @@ insert into public.industry_templates (
 )
 on conflict (slug) do update set
  name = excluded.name, industry = excluded.industry, description = excluded.description,
- assistant_name = excluded.assistant_name, system_prompt = excluded.system_prompt,
+ assistant_name = excluded.assistant_name, assistant_area = excluded.assistant_area,
+ system_prompt = excluded.system_prompt,
  welcome_message = excluded.welcome_message, fallback_message = excluded.fallback_message,
  config = excluded.config, active = true, updated_at = now();
 
