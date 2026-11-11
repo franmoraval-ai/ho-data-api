@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/sinpe-email",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/bike-reminders",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

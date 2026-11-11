@@ -1,6 +1,6 @@
 # HO Data - Estado de desarrollo
 
-Actualizado: 2026-09-30
+Actualizado: 2026-11-10
 
 ## Completado
 
@@ -46,6 +46,8 @@ Actualizado: 2026-09-30
 - Auditoria persistente y consultable de accesos empresariales y archivo comercial.
 - Server Actions compatibles con Next 16, sin exports runtime no asincronos.
 - Respuesta WhatsApp, IA, CRM y alertas Brevo conservados.
+- HO Data Bike disponible como modulo con expedientes, bicicletas, ordenes y recordatorios de mantenimiento.
+- Cron de recordatorios Bike registrado para ejecucion recurrente en Vercel (`/api/cron/bike-reminders`).
 
 ## En progreso
 

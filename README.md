@@ -50,6 +50,30 @@ npm run company:list
 
 El selector guarda la empresa elegida en `.vscode/company-context.json`.
 
+## Pruebas iniciales HO Data Bike
+
+Checklist minimo para iniciar pruebas con cliente en un ambiente productivo/staging:
+
+1. Habilitar modulo `bike` para la empresa.
+2. Confirmar al menos un numero de WhatsApp comercial activo para la empresa.
+3. Configurar en el modulo Bike una plantilla Meta aprobada para recordatorios.
+4. Registrar cliente con consentimiento explicito (`reminders_opt_in`) y telefono valido.
+5. Crear una orden, marcarla como `delivered` y definir `next_maintenance_on` futuro.
+6. Verificar que el cron de Vercel ejecute `GET /api/cron/bike-reminders` con `Authorization: Bearer CRON_SECRET`.
+
+Smoke test manual:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://<tu-dominio>/api/cron/bike-reminders
+```
+
+Respuesta esperada:
+
+- `claimed`: cantidad de recordatorios tomados por ejecucion.
+- `sent`: cantidad enviada correctamente.
+- `failed`: cantidad en revision manual.
+- `manual_review`: coincidira con `failed` cuando se requiera verificacion humana.
+
 ## Validacion
 
 ```bash
