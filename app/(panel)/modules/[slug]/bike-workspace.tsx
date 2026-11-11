@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createBikeCustomer, updateBikeCustomer, createBikeBicycle, createBikeWorkOrder, updateBikeWorkOrder, configureBikeReminders, type BikeActionState } from "./bike-actions";
+import { createBikeCustomer, updateBikeCustomer, createBikeBicycle, createBikeWorkOrder, updateBikeWorkOrder, sendBikeFindingPhoto, configureBikeReminders, type BikeActionState } from "./bike-actions";
 
 type Customer = { id: string; full_name: string; phone: string | null; email: string | null; notes: string | null; reminders_opt_in: boolean };
 type Bicycle = { id: string; customer_id: string; brand: string; model: string; category: string; frame_serial: string | null };
@@ -93,15 +93,26 @@ export function BikeWorkspace({customers,bicycles,orders,reminders,services,appo
 }
 function OrderRow({order,bicycle,customer,canManage,today}:{order:Order;bicycle:Bicycle|undefined;customer:Customer|undefined;canManage:boolean;today:string}){
  const [state,action,pending]=useActionState(updateBikeWorkOrder,empty);
- return <form action={action} className="hr-record">
-  <input type="hidden" name="order_id" value={order.id}/>
-  <div><strong>{bicycle?.brand} {bicycle?.model}</strong><span>{customer?.full_name??"Cliente"} · {order.description}</span></div>
-  <label>Estado<select name="status" defaultValue={order.status} disabled={!canManage}>{Object.entries(statusNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-  <label>Mano de obra y total (CRC)<input name="price_crc" type="number" min={0} step="0.01" defaultValue={order.price_crc??""} disabled={!canManage}/></label>
-  <label>Próximo mantenimiento<input name="next_maintenance_on" type="date" min={today} defaultValue={order.next_maintenance_on??""} disabled={!canManage}/></label>
-  <label>Notas<textarea name="mechanic_notes" maxLength={2000} defaultValue={order.mechanic_notes??""} disabled={!canManage}/></label>
-  {canManage&&<button disabled={pending} className="save-button">Actualizar orden</button>}<Notice state={state}/>
- </form>;
+ const [findingState,findingAction,findingPending]=useActionState(sendBikeFindingPhoto,empty);
+ return <>
+  <form action={action} className="hr-record">
+   <input type="hidden" name="order_id" value={order.id}/>
+   <div><strong>{bicycle?.brand} {bicycle?.model}</strong><span>{customer?.full_name??"Cliente"} · {order.description}</span></div>
+   <label>Estado<select name="status" defaultValue={order.status} disabled={!canManage}>{Object.entries(statusNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+   <label>Mano de obra y total (CRC)<input name="price_crc" type="number" min={0} step="0.01" defaultValue={order.price_crc??""} disabled={!canManage}/></label>
+   <label>Próximo mantenimiento<input name="next_maintenance_on" type="date" min={today} defaultValue={order.next_maintenance_on??""} disabled={!canManage}/></label>
+   <label>Notas<textarea name="mechanic_notes" maxLength={2000} defaultValue={order.mechanic_notes??""} disabled={!canManage}/></label>
+   {canManage&&<button disabled={pending} className="save-button">Actualizar orden</button>}<Notice state={state}/>
+  </form>
+  {canManage&&<form action={findingAction} className="hr-compact-form">
+   <input type="hidden" name="order_id" value={order.id}/>
+   <h3>Hallazgos para cliente</h3>
+   <label>Foto del hallazgo<input name="finding_photo" type="file" accept="image/*" required /></label>
+   <label>Comentario (opcional)<textarea name="finding_note" maxLength={500} rows={2} placeholder="Ej. encontramos desgaste de cadena y se recomienda reemplazo" /></label>
+   <button disabled={findingPending} className="save-button">Enviar foto por WhatsApp</button>
+   <Notice state={findingState}/>
+  </form>}
+ </>;
 }
 function CustomerRow({customer,bicycles,orders,canManage}:{customer:Customer;bicycles:Bicycle[];orders:Order[];canManage:boolean}){
  const [state,action,pending]=useActionState(updateBikeCustomer,empty);

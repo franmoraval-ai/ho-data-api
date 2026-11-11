@@ -16,6 +16,13 @@ const bikeStatusNotifications = {
   ready: "Tu bicicleta ya está lista para retiro.",
   delivered: "Registramos la entrega de tu bicicleta. ¡Gracias por confiar en nosotros!",
 } as const;
+type BikeOutboundContext = {
+  customerName: string | null;
+  customerPhone: string;
+  bikeLabel: string;
+  phoneNumberId: string;
+  wabaId: string;
+};
 
 async function authorizeBike(adminOnly = false) {
   const member = await getCurrentMembership();
@@ -45,6 +52,62 @@ function validDate(date: string | null) {
 
 function revalidate() { revalidatePath("/modules/bike"); }
 
+async function getBikeOutboundContext(db: Awaited<ReturnType<typeof createClient>>, companyId: string, orderId: string): Promise<BikeOutboundContext | null> {
+  const { data: order } = await db.from("bike_work_orders").select("id,bicycle_id")
+    .eq("company_id", companyId).eq("id", orderId).maybeSingle();
+  if (!order) return null;
+
+  const [{ data: bicycle }, { data: settings }] = await Promise.all([
+    db.from("bike_bicycles").select("customer_id,brand,model").eq("company_id", companyId).eq("id", order.bicycle_id).maybeSingle(),
+    db.from("bike_reminder_settings").select("whatsapp_number_id").eq("company_id", companyId).maybeSingle(),
+  ]);
+  if (!bicycle) return null;
+
+  const { data: customer } = await db.from("bike_customers").select("phone,full_name")
+    .eq("company_id", companyId).eq("id", bicycle.customer_id).maybeSingle();
+  if (!customer?.phone) return null;
+
+  let number: { phone_number_id: string | null; waba_id: string | null; active: boolean; mode: string } | null = null;
+  if (settings?.whatsapp_number_id) {
+    const selected = await db.from("whatsapp_numbers").select("phone_number_id,waba_id,active,mode")
+      .eq("company_id", companyId).eq("id", settings.whatsapp_number_id).maybeSingle();
+    number = selected.data ?? null;
+  }
+  if (!number) {
+    const fallback = await db.from("whatsapp_numbers").select("phone_number_id,waba_id,active,mode")
+      .eq("company_id", companyId).eq("mode", "commercial").eq("active", true).order("created_at").limit(1).maybeSingle();
+    number = fallback.data ?? null;
+  }
+  if (!number?.active || number.mode !== "commercial" || !number.waba_id || !number.phone_number_id) return null;
+
+  return {
+    customerName: customer.full_name,
+    customerPhone: customer.phone,
+    bikeLabel: `${bicycle.brand} ${bicycle.model}`.trim(),
+    phoneNumberId: number.phone_number_id,
+    wabaId: number.waba_id,
+  };
+}
+
+async function getBikeMetaToken(companyId: string, wabaId: string) {
+  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+  const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
+  if (!supabaseUrl || !supabaseKey || !encryptionKey) {
+    return { token: null, errorCode: "integration_not_configured" as const };
+  }
+
+  const token = await getMetaIntegrationAccessToken({
+    companyId,
+    wabaId,
+    encryptionKey,
+    supabaseUrl,
+    headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+  });
+  if (!token) return { token: null, errorCode: "integration_token_unavailable" as const };
+  return { token, errorCode: null };
+}
+
 async function sendBikeStatusUpdate(args: {
   companyId: string;
   orderId: string;
@@ -53,53 +116,24 @@ async function sendBikeStatusUpdate(args: {
   if (!(args.status in bikeStatusNotifications)) return { sent: false, attempted: false as const };
 
   const db = await createClient();
-  const { data: order } = await db.from("bike_work_orders").select("id,bicycle_id")
-    .eq("company_id", args.companyId).eq("id", args.orderId).maybeSingle();
-  if (!order) return { sent: false, attempted: false as const };
+  const outbound = await getBikeOutboundContext(db, args.companyId, args.orderId);
+  if (!outbound) return { sent: false, attempted: false as const };
 
-  const [{ data: bicycle }, { data: settings }] = await Promise.all([
-    db.from("bike_bicycles").select("customer_id,brand,model").eq("company_id", args.companyId).eq("id", order.bicycle_id).maybeSingle(),
-    db.from("bike_reminder_settings").select("enabled,whatsapp_number_id").eq("company_id", args.companyId).maybeSingle(),
-  ]);
-  if (!bicycle || !settings?.enabled || !settings.whatsapp_number_id) return { sent: false, attempted: false as const };
+  const tokenResult = await getBikeMetaToken(args.companyId, outbound.wabaId);
+  if (!tokenResult.token) return { sent: false, attempted: true as const, errorCode: tokenResult.errorCode };
 
-  const [{ data: customer }, { data: number }] = await Promise.all([
-    db.from("bike_customers").select("phone,full_name").eq("company_id", args.companyId).eq("id", bicycle.customer_id).maybeSingle(),
-    db.from("whatsapp_numbers").select("phone_number_id,waba_id,active,mode")
-      .eq("company_id", args.companyId).eq("id", settings.whatsapp_number_id).maybeSingle(),
-  ]);
+  const greeting = outbound.customerName ? `Hola ${outbound.customerName},` : "Hola,";
+  const text = `${greeting} ${bikeStatusNotifications[args.status as keyof typeof bikeStatusNotifications]} Estado: ${args.status}. Bicicleta: ${outbound.bikeLabel}.`;
 
-  if (!customer?.phone || !number?.active || number.mode !== "commercial" || !number.waba_id || !number.phone_number_id) {
-    return { sent: false, attempted: false as const };
-  }
-
-  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SECRET_KEY;
-  const encryptionKey = process.env.META_TOKEN_ENCRYPTION_KEY;
-  if (!supabaseUrl || !supabaseKey || !encryptionKey) return { sent: false, attempted: true as const, errorCode: "integration_not_configured" };
-
-  const token = await getMetaIntegrationAccessToken({
-    companyId: args.companyId,
-    wabaId: number.waba_id,
-    encryptionKey,
-    supabaseUrl,
-    headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
-  });
-  if (!token) return { sent: false, attempted: true as const, errorCode: "integration_token_unavailable" };
-
-  const bikeLabel = `${bicycle.brand} ${bicycle.model}`.trim();
-  const greeting = customer.full_name ? `Hola ${customer.full_name},` : "Hola,";
-  const text = `${greeting} ${bikeStatusNotifications[args.status as keyof typeof bikeStatusNotifications]} Estado: ${args.status}. Bicicleta: ${bikeLabel}.`;
-
-  const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${number.phone_number_id}/messages`, {
+  const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/messages`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${tokenResult.token}`,
     },
     body: JSON.stringify({
       messaging_product: "whatsapp",
-      to: customer.phone,
+      to: outbound.customerPhone,
       type: "text",
       text: { body: text },
     }),
@@ -110,6 +144,86 @@ async function sendBikeStatusUpdate(args: {
   }
 
   return { sent: true as const, attempted: true as const };
+}
+
+export async function sendBikeFindingPhoto(_state: BikeActionState, form: FormData): Promise<BikeActionState> {
+  const member = await authorizeBike();
+  const orderId = uuid(form, "order_id");
+  if (!member || !orderId) return { error: "No tienes permiso para enviar hallazgos o la orden es inválida." };
+
+  const findingPhoto = form.get("finding_photo");
+  const findingNote = value(form, "finding_note", 500);
+  if (!(findingPhoto instanceof File) || findingPhoto.size <= 0) {
+    return { error: "Adjunta una foto del hallazgo para enviarla al cliente." };
+  }
+  if (!findingPhoto.type.startsWith("image/")) {
+    return { error: "Solo se permiten imágenes para reportar hallazgos." };
+  }
+  if (findingPhoto.size > 5 * 1024 * 1024) {
+    return { error: "La foto supera 5 MB. Reduce el tamaño e inténtalo de nuevo." };
+  }
+
+  const db = await createClient();
+  const outbound = await getBikeOutboundContext(db, member.companyId, orderId);
+  if (!outbound) {
+    return { error: "No pudimos enviar el hallazgo: verifica teléfono del cliente y número comercial activo del taller." };
+  }
+
+  const tokenResult = await getBikeMetaToken(member.companyId, outbound.wabaId);
+  if (!tokenResult.token) {
+    return { error: "No pudimos enviar la foto por WhatsApp en este momento. Verifica la integración Meta." };
+  }
+
+  const mediaPayload = new FormData();
+  mediaPayload.set("messaging_product", "whatsapp");
+  mediaPayload.set("type", findingPhoto.type || "image/jpeg");
+  mediaPayload.set(
+    "file",
+    new Blob([await findingPhoto.arrayBuffer()], { type: findingPhoto.type || "application/octet-stream" }),
+    findingPhoto.name || `hallazgo-${Date.now()}.jpg`
+  );
+
+  const mediaUploadResponse = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/media`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${tokenResult.token}`,
+    },
+    body: mediaPayload,
+  });
+  if (!mediaUploadResponse.ok) {
+    return { error: "No pudimos subir la foto a WhatsApp. Inténtalo nuevamente." };
+  }
+
+  const mediaUpload = await mediaUploadResponse.json() as { id?: string };
+  if (!mediaUpload.id) {
+    return { error: "No recibimos confirmación de la foto en WhatsApp." };
+  }
+
+  const greeting = outbound.customerName ? `Hola ${outbound.customerName},` : "Hola,";
+  const caption = `${greeting} te compartimos un hallazgo de tu bicicleta ${outbound.bikeLabel}.${findingNote ? ` Detalle: ${findingNote}` : ""}`.slice(0, 1024);
+
+  const sendResponse = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${tokenResult.token}`,
+    },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to: outbound.customerPhone,
+      type: "image",
+      image: {
+        id: mediaUpload.id,
+        caption,
+      },
+    }),
+  });
+  if (!sendResponse.ok) {
+    return { error: "La foto se cargó, pero no pudimos entregarla al cliente por WhatsApp." };
+  }
+
+  revalidate();
+  return { success: "Foto de hallazgo enviada al cliente por WhatsApp." };
 }
 
 export async function createBikeCustomer(_state: BikeActionState, form: FormData): Promise<BikeActionState> {
