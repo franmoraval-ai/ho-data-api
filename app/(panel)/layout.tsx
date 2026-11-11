@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { getCurrentMembership } from "@/lib/auth";
+import { getCurrentMembershipContext } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,11 +10,13 @@ export default async function PanelLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const membership = await getCurrentMembership();
+  const membershipContext = await getCurrentMembershipContext();
 
-  if (!membership) {
+  if (!membershipContext) {
     redirect("/login");
   }
+
+  const membership = membershipContext.current;
 
   const modules = membership.isInternal
     ? []
@@ -56,7 +58,9 @@ export default async function PanelLayout({
   return (
     <div className="app-shell">
       <AppSidebar
+        companyId={membership.companyId}
         companyName={membership.companyName}
+        companyOptions={membershipContext.memberships}
         email={membership.email}
         isInternal={membership.isInternal}
         modules={modules}

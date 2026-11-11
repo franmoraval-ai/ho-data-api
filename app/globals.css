@@ -729,6 +729,60 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+.workspace-switcher {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.workspace-switcher select {
+  min-width: 0;
+  min-height: 30px;
+  border: 1px solid #354239;
+  border-radius: 6px;
+  background: #111914;
+  padding: 0 8px;
+  color: #dbe6df;
+  font-family: var(--font-ibm-plex-mono), monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.workspace-switcher button {
+  min-height: 30px;
+  border: 1px solid #3e5748;
+  border-radius: 6px;
+  background: #1f3027;
+  padding: 0 10px;
+  color: #a9d7bd;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.workspace-switcher button:hover {
+  background: #274033;
+  color: #d4f2e1;
+}
+
+.workspace-switcher select:focus-visible,
+.workspace-switcher button:focus-visible {
+  outline: 2px solid rgba(117, 224, 171, 0.4);
+  outline-offset: 1px;
+}
+
+.workspace-switcher-note {
+  display: block;
+  margin-top: 6px;
+  color: #7f8f85;
+  font-size: 10px;
+}
+
+.mobile-company-switcher {
+  display: none;
+}
+
 .app-nav {
   display: grid;
   gap: 5px;
@@ -3987,10 +4041,42 @@ input:focus-visible {
     height: 62px;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     border-bottom: 1px solid #253129;
     background: #111914;
     padding: 0 20px;
     color: white;
+  }
+
+  .mobile-company-switcher {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .mobile-company-switcher select {
+    max-width: min(44vw, 220px);
+    min-height: 30px;
+    border: 1px solid #314139;
+    border-radius: 6px;
+    background: #17201b;
+    padding: 0 8px;
+    color: #dce9e1;
+    font-size: 11px;
+  }
+
+  .mobile-company-switcher button {
+    min-height: 30px;
+    border: 1px solid #3a5548;
+    border-radius: 6px;
+    background: #203127;
+    padding: 0 9px;
+    color: #afdfc3;
+    font-size: 10px;
+    font-weight: 700;
   }
 
   .mobile-nav {

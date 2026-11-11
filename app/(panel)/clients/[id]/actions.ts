@@ -277,12 +277,33 @@ export async function saveAssistantConfiguration(
     active: false,
     updated_at: new Date().toISOString(),
   };
-  let savedAssistantId = assistantId;
-  if (assistantId) {
-    const updated = await admin.from("assistants").update(assistantValues)
-      .eq("id", assistantId).eq("company_id", authorization.companyId)
-      .select("id").maybeSingle();
-    if (updated.error || !updated.data) return { error: "No fue posible actualizar el asistente." };
+
+  const existingAssistant = await admin
+    .from("assistants")
+    .select("id")
+    .eq("company_id", authorization.companyId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingAssistant.error) {
+    return { error: "No fue posible validar la configuración del asistente existente." };
+  }
+
+  const targetAssistantId = assistantId || existingAssistant.data?.id || "";
+  let savedAssistantId = targetAssistantId;
+
+  if (targetAssistantId) {
+    const updated = await admin
+      .from("assistants")
+      .update(assistantValues)
+      .eq("id", targetAssistantId)
+      .eq("company_id", authorization.companyId)
+      .select("id")
+      .maybeSingle();
+    if (updated.error || !updated.data) {
+      return { error: "No fue posible actualizar el asistente." };
+    }
     savedAssistantId = updated.data.id;
   } else {
     const created = await admin.from("assistants")
@@ -504,4 +525,51 @@ export async function setCompanyLifecycle(formData: FormData): Promise<void> {
   revalidatePath(`/clients/${companyId}`);
   revalidatePath("/dashboard");
   revalidatePath("/settings/audit");
+}
+
+export async function enableOperatorClientAccess(
+  _previousState: ConfigurationState,
+  formData: FormData
+): Promise<ConfigurationState> {
+  const authorization = await authorizeCompany(formData.get("company_id"));
+  if ("error" in authorization) return { error: authorization.error };
+
+  const { companyId, membership } = authorization;
+  const role = membership.role === "owner" ? "owner" : "admin";
+  const admin = createAdminClient();
+
+  const saveMember = await admin
+    .from("company_members")
+    .upsert(
+      {
+        company_id: companyId,
+        user_id: membership.userId,
+        role,
+        active: true,
+      },
+      { onConflict: "company_id,user_id" }
+    )
+    .select("user_id")
+    .maybeSingle();
+
+  if (saveMember.error || !saveMember.data) {
+    return { error: "No fue posible habilitar tu acceso a este cliente." };
+  }
+
+  await admin.from("audit_events").insert({
+    company_id: companyId,
+    actor_id: membership.userId,
+    action: "company_member.operator_access_enabled",
+    resource_type: "company_member",
+    resource_id: membership.userId,
+    details: { role },
+  });
+
+  revalidatePath(`/clients/${companyId}`);
+  revalidatePath("/settings/users");
+  revalidatePath("/", "layout");
+
+  return {
+    success: "Tu acceso a la empresa quedó habilitado. Ahora puedes cambiarte a esa empresa e invitar usuarios.",
+  };
 }

@@ -1,8 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { getMembershipForUser } from "@/lib/auth";
+import { ACTIVE_COMPANY_COOKIE, getMembershipForUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = {
@@ -48,11 +49,22 @@ export async function login(
     };
   }
 
+  const cookieStore = await cookies();
+  cookieStore.set(ACTIVE_COMPANY_COOKIE, membership.companyId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+
   redirect("/dashboard");
 }
 
 export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  cookieStore.delete(ACTIVE_COMPANY_COOKIE);
   redirect("/login");
 }

@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { saveAssistantConfiguration, setCompanyLifecycle } from "./actions";
 import { BotConfigurator } from "@/components/bot-configurator";
 import { ClientProfileEditor } from "./client-profile-editor";
+import { ClientAccessLinker } from "./client-access-linker";
 import { DashboardConfigurator } from "./dashboard-configurator";
 import { WhatsAppConfigurator } from "./whatsapp-configurator";
 
@@ -65,7 +66,7 @@ export default async function ClientDetailPage({
   ] = await Promise.all([
     supabase.from("company_members").select("company_id", { count: "exact", head: true }).eq("company_id", id).eq("active", true),
     supabase.from("whatsapp_numbers").select("id, phone_number_id, waba_id, label, active, mode, assistant_id").eq("company_id", id),
-    supabase.from("assistants").select("id, name, area, system_prompt, welcome_message, fallback_message, active, created_at").eq("company_id", id).order("created_at"),
+    admin.from("assistants").select("id, name, area, system_prompt, welcome_message, fallback_message, active, created_at").eq("company_id", id).order("created_at"),
     supabase.from("conversations").select("id, last_message_at", { count: "exact" }).eq("company_id", id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(1),
     supabase.from("notifications").select("company_id", { count: "exact", head: true }).eq("company_id", id),
     supabase.from("products").select("id, name, description, active").order("name"),
@@ -169,6 +170,7 @@ export default async function ClientDetailPage({
       <section className="metric-grid client-metrics" aria-label="Métricas del cliente">
         {metrics.map(({ label, value, icon: Icon }) => <article className="metric-card" key={label}><div className="metric-icon"><Icon aria-hidden="true" size={21} /></div><span>{label}</span><strong>{value.toLocaleString("es")}</strong></article>)}
       </section>
+      <ClientAccessLinker companyId={id} />
       <ClientProfileEditor client={{
         id: client.id,
         name: client.name,

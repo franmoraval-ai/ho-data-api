@@ -20,9 +20,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { logout } from "@/app/login/actions";
+import { switchActiveCompany } from "@/components/app-sidebar-actions";
 import { BrandLogo } from "@/components/brand-logo";
 import { ModuleIcon } from "@/components/module-icon";
-import type { Role } from "@/lib/auth";
+import type { MembershipOption, Role } from "@/lib/auth";
 import type { DashboardModule } from "@/lib/dashboard-modules";
 
 const internalNavigation = [
@@ -60,7 +61,9 @@ const roleLabels: Record<Role, string> = {
 };
 
 type AppSidebarProps = {
+  companyId: string;
   companyName: string;
+  companyOptions: MembershipOption[];
   email: string;
   isInternal: boolean;
   modules: DashboardModule[];
@@ -69,7 +72,9 @@ type AppSidebarProps = {
 };
 
 export function AppSidebar({
+  companyId,
   companyName,
+  companyOptions,
   email,
   isInternal,
   modules,
@@ -77,6 +82,7 @@ export function AppSidebar({
   role,
 }: AppSidebarProps) {
   const pathname = usePathname();
+  const canSwitchCompany = companyOptions.length > 1;
   const navigation = isInternal
     ? internalNavigation
         .filter(
@@ -143,6 +149,24 @@ export function AppSidebar({
         <div className="workspace-label">
           <span>Empresa</span>
           <strong>{companyName}</strong>
+          <form action={switchActiveCompany} className="workspace-switcher">
+            <select
+              aria-label="Empresa activa"
+              defaultValue={companyId}
+              disabled={!canSwitchCompany}
+              name="company_id"
+            >
+              {companyOptions.map((company) => (
+                <option key={company.companyId} value={company.companyId}>
+                  {company.companyName}{company.isInternal ? " · Interna" : ""}
+                </option>
+              ))}
+            </select>
+            <button disabled={!canSwitchCompany} type="submit">Entrar</button>
+          </form>
+          {!canSwitchCompany ? (
+            <small className="workspace-switcher-note">Solo tienes una empresa asignada.</small>
+          ) : null}
         </div>
 
         {nav}
@@ -168,6 +192,18 @@ export function AppSidebar({
         <Link className="sidebar-brand" href="/dashboard">
           <BrandLogo compact inverted />
         </Link>
+        {canSwitchCompany ? (
+          <form action={switchActiveCompany} className="mobile-company-switcher">
+            <select aria-label="Empresa activa móvil" defaultValue={companyId} name="company_id">
+              {companyOptions.map((company) => (
+                <option key={company.companyId} value={company.companyId}>
+                  {company.companyName}{company.isInternal ? " · Interna" : ""}
+                </option>
+              ))}
+            </select>
+            <button type="submit">Entrar</button>
+          </form>
+        ) : null}
         <form action={logout}>
           <button className="icon-button" title="Cerrar sesión" type="submit">
             <LogOut aria-hidden="true" size={19} />

@@ -10,7 +10,9 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "company:list": "node scripts/company-context.mjs --list",
+    "company:select": "node scripts/company-context.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

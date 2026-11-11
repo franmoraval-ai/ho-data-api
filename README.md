@@ -34,6 +34,22 @@ npx supabase db push
 npm run dev
 ```
 
+## Seleccion de empresa en VS Code
+
+Para elegir en terminal la empresa con la que vas a trabajar localmente:
+
+```bash
+npm run company:select
+```
+
+Para ver solo la lista de empresas registradas:
+
+```bash
+npm run company:list
+```
+
+El selector guarda la empresa elegida en `.vscode/company-context.json`.
+
 ## Validacion
 
 ```bash

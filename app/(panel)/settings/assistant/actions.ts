@@ -112,12 +112,26 @@ export async function saveCompanyAssistantConfiguration(
     updated_at: new Date().toISOString(),
   };
 
-  let savedAssistantId = assistantId;
-  if (assistantId) {
+  const existingAssistant = await admin
+    .from("assistants")
+    .select("id")
+    .eq("company_id", membership.companyId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingAssistant.error) {
+    return { error: "No fue posible validar la configuración del asistente existente." };
+  }
+
+  const targetAssistantId = assistantId || existingAssistant.data?.id || "";
+  let savedAssistantId = targetAssistantId;
+
+  if (targetAssistantId) {
     const updated = await admin
       .from("assistants")
       .update(values)
-      .eq("id", assistantId)
+      .eq("id", targetAssistantId)
       .eq("company_id", membership.companyId)
       .select("id")
       .maybeSingle();
