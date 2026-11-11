@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { createBikeCustomer, updateBikeCustomer, createBikeBicycle, createBikeWorkOrder, updateBikeWorkOrder, sendBikeFindingPhoto, configureBikeReminders, type BikeActionState } from "./bike-actions";
 
 type Customer = { id: string; full_name: string; phone: string | null; email: string | null; notes: string | null; reminders_opt_in: boolean };
@@ -14,6 +14,11 @@ type Settings = { enabled: boolean; whatsapp_number_id: string | null; template_
 const empty: BikeActionState = {};
 const categoryNames: Record<string,string> = {road:"Ruta",mtb:"MTB",gravel:"Gravel",urban:"Urbana",other:"Otra"};
 const statusNames: Record<string,string> = {received:"Recibida",in_progress:"En proceso",ready:"Lista",delivered:"Entregada",cancelled:"Cancelada"};
+const shortWeekDays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const dateKeyFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica", year: "numeric", month: "2-digit", day: "2-digit" });
+const monthFormatter = new Intl.DateTimeFormat("es-CR", { timeZone: "America/Costa_Rica", month: "long", year: "numeric" });
+const dayTitleFormatter = new Intl.DateTimeFormat("es-CR", { timeZone: "America/Costa_Rica", weekday: "long", day: "2-digit", month: "long" });
+const dayHourFormatter = new Intl.DateTimeFormat("es-CR", { timeZone: "America/Costa_Rica", hour: "2-digit", minute: "2-digit", hour12: false });
 function Notice({state}:{state: BikeActionState}) { return state.error || state.success ? <p role="status" className={state.error?"form-message error":"form-message"}>{state.error ?? state.success}</p> : null; }
 
 export function BikeWorkspace({customers,bicycles,orders,reminders,services,appointments,numbers,settings,canManage,canConfigure}:{
@@ -25,6 +30,31 @@ export function BikeWorkspace({customers,bicycles,orders,reminders,services,appo
  const [settingsState,settingsAction,settingsPending]=useActionState(configureBikeReminders,empty);
  const active=orders.filter(order=>order.status!=="delivered" && order.status!=="cancelled");
  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Costa_Rica",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const [calendarMonth,setCalendarMonth]=useState(today.slice(0,7));
+ const [selectedDate,setSelectedDate]=useState(today);
+ const monthAppointments=useMemo(()=>appointments
+  .filter(appointment=>dateKeyFormatter.format(new Date(appointment.starts_at)).startsWith(calendarMonth))
+  .sort((left,right)=>new Date(left.starts_at).getTime()-new Date(right.starts_at).getTime()),[appointments,calendarMonth]);
+ const appointmentsByDate=useMemo(()=>{
+  const map=new Map<string,Appointment[]>();
+  for(const appointment of monthAppointments){
+   const key=dateKeyFormatter.format(new Date(appointment.starts_at));
+   const current=map.get(key)??[];
+   current.push(appointment);
+   map.set(key,current);
+  }
+  return map;
+ },[monthAppointments]);
+ const fallbackDate=monthAppointments[0]?dateKeyFormatter.format(new Date(monthAppointments[0].starts_at)):`${calendarMonth}-01`;
+ const activeDate=selectedDate.startsWith(calendarMonth)?selectedDate:fallbackDate;
+ const selectedAppointments=appointmentsByDate.get(activeDate)??[];
+ const [year,month]=calendarMonth.split("-").map(Number);
+ const firstWeekday=(new Date(year,month-1,1).getDay()+6)%7;
+ const daysInMonth=new Date(year,month,0).getDate();
+ const calendarCells:(string|null)[]=[];
+ for(let index=0;index<firstWeekday;index+=1)calendarCells.push(null);
+ for(let day=1;day<=daysInMonth;day+=1)calendarCells.push(`${calendarMonth}-${String(day).padStart(2,"0")}`);
+ while(calendarCells.length%7!==0)calendarCells.push(null);
  return <div className="page-stack">
   <section className="content-panel">
    <div className="section-heading"><div><p className="eyebrow">Operación del taller</p><h2>Resumen</h2></div></div>
@@ -79,6 +109,24 @@ export function BikeWorkspace({customers,bicycles,orders,reminders,services,appo
    <p>Los recordatorios se generan al marcar una orden como entregada y definir una fecha futura. Para enviar mensajes, se requiere consentimiento y una plantilla aprobada por Meta.</p>
    {reminders.length===0?<p>Aún no hay recordatorios programados.</p>:<div className="hr-record-list">{reminders.map(r=><div key={r.id} className="hr-record"><strong>{bicycles.find(b=>b.id===r.bicycle_id)?.brand} {bicycles.find(b=>b.id===r.bicycle_id)?.model}</strong><span>{r.remind_on} · {r.status}</span></div>)}</div>}
   </section>
+    <section className="content-panel bike-calendar-panel">
+     <div className="section-heading"><div><p className="eyebrow">Agenda del taller</p><h2>Calendario mensual</h2><p>Visualiza citas agendadas por día y su detalle.</p></div></div>
+     <div className="bike-calendar-header">
+        <button type="button" className="table-action-button" onClick={()=>{const previous=new Date(year,month-2,1);const value=`${previous.getFullYear()}-${String(previous.getMonth()+1).padStart(2,"0")}`;setCalendarMonth(value);}}>Mes anterior</button>
+        <strong>{monthFormatter.format(new Date(`${calendarMonth}-01T12:00:00`))}</strong>
+        <button type="button" className="table-action-button" onClick={()=>{const next=new Date(year,month,1);const value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,"0")}`;setCalendarMonth(value);}}>Mes siguiente</button>
+     </div>
+     <div className="bike-calendar-layout">
+        <div className="bike-calendar-grid" role="grid" aria-label="Calendario mensual de citas">
+         {shortWeekDays.map(name=><span key={name} className="bike-calendar-weekday">{name}</span>)}
+         {calendarCells.map((key,index)=>key?<button type="button" key={key} className={`bike-calendar-day${key===activeDate?" selected":""}${key===today?" today":""}`} onClick={()=>setSelectedDate(key)}><span>{Number(key.slice(8,10))}</span>{appointmentsByDate.get(key)?.length?<small>{appointmentsByDate.get(key)?.length}</small>:null}</button>:<div key={`empty-${index}`} className="bike-calendar-day empty" aria-hidden="true" />)}
+        </div>
+        <div className="bike-calendar-day-panel">
+         <h3>{dayTitleFormatter.format(new Date(`${activeDate}T12:00:00`))}</h3>
+         {selectedAppointments.length===0?<p className="empty-copy">No hay citas agendadas para este día.</p>:<div className="bike-calendar-day-list">{selectedAppointments.map(appointment=><article key={appointment.id}><strong>{appointment.customer_name}</strong><span>{dayHourFormatter.format(new Date(appointment.starts_at))}</span></article>)}</div>}
+        </div>
+     </div>
+    </section>
   {canConfigure&&<section className="content-panel">
    <h2>Configuración de avisos automáticos</h2>
    <form className="hr-compact-form" action={settingsAction}>

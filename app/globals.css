@@ -3480,12 +3480,113 @@ input:focus-visible {
 .hr-record .case-row-delete { width: 36px; min-height: 36px; border: 1px solid #e3b4b1; background: #fff7f6; padding: 0; color: var(--danger); }
 .hr-record .case-row-delete:hover { border-color: var(--danger); background: #fff1f0; }
 
+.bike-calendar-panel { gap: 16px; }
+.bike-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.bike-calendar-header strong {
+  margin: 0;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+.bike-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(220px, 0.8fr);
+  gap: 14px;
+}
+.bike-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.bike-calendar-weekday {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  color: var(--muted);
+  font-family: var(--font-ibm-plex-mono), monospace;
+  font-size: 9px;
+}
+.bike-calendar-day {
+  display: grid;
+  min-height: 58px;
+  grid-template-rows: 1fr auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f9fbfa;
+  padding: 7px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.bike-calendar-day:hover { border-color: #95bea8; }
+.bike-calendar-day.today { border-color: #8fc3a4; box-shadow: inset 0 0 0 1px #8fc3a4; }
+.bike-calendar-day.selected { border-color: #2b8d5d; background: #ecf8f1; }
+.bike-calendar-day span { font-size: 11px; font-weight: 700; }
+.bike-calendar-day small {
+  justify-self: end;
+  min-width: 18px;
+  border-radius: 999px;
+  background: #d9f3e5;
+  padding: 2px 6px;
+  color: #146038;
+  font-family: var(--font-ibm-plex-mono), monospace;
+  font-size: 8px;
+  text-align: center;
+}
+.bike-calendar-day.empty {
+  min-height: 58px;
+  border: 1px dashed #e2e8e4;
+  border-radius: 6px;
+  background: transparent;
+}
+.bike-calendar-day-panel {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fbfcfb;
+  padding: 12px;
+}
+.bike-calendar-day-panel h3 {
+  margin: 0;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.bike-calendar-day-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+.bike-calendar-day-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  padding: 8px 9px;
+}
+.bike-calendar-day-list strong { font-size: 10px; }
+.bike-calendar-day-list span {
+  align-self: center;
+  color: var(--green-dark);
+  font-family: var(--font-ibm-plex-mono), monospace;
+  font-size: 9px;
+}
+
 .hr-person-link {
   color: var(--ink);
   font-size: 11px;
   font-weight: 750;
   text-decoration-color: #aebdb4;
   text-underline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .bike-calendar-layout { grid-template-columns: 1fr; }
 }
 
 .hr-person-link:hover {

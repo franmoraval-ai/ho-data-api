@@ -24,6 +24,88 @@ type BikeOutboundContext = {
   wabaId: string;
 };
 
+async function logBikeOutboundEvent(args: {
+  db: Awaited<ReturnType<typeof createClient>>;
+  companyId: string;
+  actorId: string | null;
+  orderId: string;
+  action: string;
+  details: Record<string, unknown>;
+}) {
+  try {
+    await args.db.from("audit_events").insert({
+      company_id: args.companyId,
+      actor_id: args.actorId,
+      action: args.action,
+      resource_type: "bike_work_order",
+      resource_id: args.orderId,
+      details: args.details,
+    });
+  } catch {
+    // Auditing should never block the workshop operation.
+  }
+}
+
+async function sendWhatsAppJson(args: {
+  phoneNumberId: string;
+  token: string;
+  payload: Record<string, unknown>;
+}) {
+  let attempts = 0;
+  let status = 0;
+  while (attempts < 2) {
+    attempts += 1;
+    const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${args.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${args.token}`,
+      },
+      body: JSON.stringify(args.payload),
+    });
+    status = response.status;
+    if (response.ok) return { ok: true as const, attempts, status };
+    if (status < 500) break;
+  }
+  return { ok: false as const, attempts, status, errorCode: `meta_status_${status}` };
+}
+
+async function uploadWhatsAppMedia(args: {
+  phoneNumberId: string;
+  token: string;
+  file: File;
+}) {
+  let attempts = 0;
+  let status = 0;
+  while (attempts < 2) {
+    attempts += 1;
+    const mediaPayload = new FormData();
+    mediaPayload.set("messaging_product", "whatsapp");
+    mediaPayload.set("type", args.file.type || "image/jpeg");
+    mediaPayload.set(
+      "file",
+      new Blob([await args.file.arrayBuffer()], { type: args.file.type || "application/octet-stream" }),
+      args.file.name || `hallazgo-${Date.now()}.jpg`
+    );
+
+    const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${args.phoneNumberId}/media`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${args.token}`,
+      },
+      body: mediaPayload,
+    });
+    status = response.status;
+    if (response.ok) {
+      const payload = await response.json() as { id?: string };
+      if (payload.id) return { ok: true as const, attempts, status, mediaId: payload.id };
+      return { ok: false as const, attempts, status, errorCode: "media_upload_unconfirmed" };
+    }
+    if (status < 500) break;
+  }
+  return { ok: false as const, attempts, status, errorCode: `meta_media_status_${status}` };
+}
+
 async function authorizeBike(adminOnly = false) {
   const member = await getCurrentMembership();
   if (!member || member.isInternal ||
@@ -111,6 +193,7 @@ async function getBikeMetaToken(companyId: string, wabaId: string) {
 async function sendBikeStatusUpdate(args: {
   companyId: string;
   orderId: string;
+  actorId: string;
   status: typeof statuses[number];
 }) {
   if (!(args.status in bikeStatusNotifications)) return { sent: false, attempted: false as const };
@@ -120,28 +203,60 @@ async function sendBikeStatusUpdate(args: {
   if (!outbound) return { sent: false, attempted: false as const };
 
   const tokenResult = await getBikeMetaToken(args.companyId, outbound.wabaId);
-  if (!tokenResult.token) return { sent: false, attempted: true as const, errorCode: tokenResult.errorCode };
+  if (!tokenResult.token) {
+    await logBikeOutboundEvent({
+      db,
+      companyId: args.companyId,
+      actorId: args.actorId,
+      orderId: args.orderId,
+      action: "bike.whatsapp_status_update_failed",
+      details: { status: args.status, error_code: tokenResult.errorCode },
+    });
+    return { sent: false, attempted: true as const, errorCode: tokenResult.errorCode };
+  }
 
   const greeting = outbound.customerName ? `Hola ${outbound.customerName},` : "Hola,";
   const text = `${greeting} ${bikeStatusNotifications[args.status as keyof typeof bikeStatusNotifications]} Estado: ${args.status}. Bicicleta: ${outbound.bikeLabel}.`;
 
-  const response = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/messages`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${tokenResult.token}`,
-    },
-    body: JSON.stringify({
+  const sendResult = await sendWhatsAppJson({
+    phoneNumberId: outbound.phoneNumberId,
+    token: tokenResult.token,
+    payload: {
       messaging_product: "whatsapp",
       to: outbound.customerPhone,
       type: "text",
       text: { body: text },
-    }),
+    },
   });
-
-  if (!response.ok) {
-    return { sent: false, attempted: true as const, errorCode: `meta_status_${response.status}` };
+  if (!sendResult.ok) {
+    await logBikeOutboundEvent({
+      db,
+      companyId: args.companyId,
+      actorId: args.actorId,
+      orderId: args.orderId,
+      action: "bike.whatsapp_status_update_failed",
+      details: {
+        status: args.status,
+        error_code: sendResult.errorCode,
+        attempts: sendResult.attempts,
+        response_status: sendResult.status,
+      },
+    });
+    return { sent: false, attempted: true as const, errorCode: sendResult.errorCode };
   }
+
+  await logBikeOutboundEvent({
+    db,
+    companyId: args.companyId,
+    actorId: args.actorId,
+    orderId: args.orderId,
+    action: "bike.whatsapp_status_update_sent",
+    details: {
+      status: args.status,
+      attempts: sendResult.attempts,
+      response_status: sendResult.status,
+    },
+  });
 
   return { sent: true as const, attempted: true as const };
 }
@@ -171,56 +286,83 @@ export async function sendBikeFindingPhoto(_state: BikeActionState, form: FormDa
 
   const tokenResult = await getBikeMetaToken(member.companyId, outbound.wabaId);
   if (!tokenResult.token) {
+    await logBikeOutboundEvent({
+      db,
+      companyId: member.companyId,
+      actorId: member.userId,
+      orderId,
+      action: "bike.whatsapp_finding_photo_failed",
+      details: { error_code: tokenResult.errorCode },
+    });
     return { error: "No pudimos enviar la foto por WhatsApp en este momento. Verifica la integración Meta." };
   }
 
-  const mediaPayload = new FormData();
-  mediaPayload.set("messaging_product", "whatsapp");
-  mediaPayload.set("type", findingPhoto.type || "image/jpeg");
-  mediaPayload.set(
-    "file",
-    new Blob([await findingPhoto.arrayBuffer()], { type: findingPhoto.type || "application/octet-stream" }),
-    findingPhoto.name || `hallazgo-${Date.now()}.jpg`
-  );
-
-  const mediaUploadResponse = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/media`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${tokenResult.token}`,
-    },
-    body: mediaPayload,
+  const mediaUpload = await uploadWhatsAppMedia({
+    phoneNumberId: outbound.phoneNumberId,
+    token: tokenResult.token,
+    file: findingPhoto,
   });
-  if (!mediaUploadResponse.ok) {
+  if (!mediaUpload.ok || !mediaUpload.mediaId) {
+    await logBikeOutboundEvent({
+      db,
+      companyId: member.companyId,
+      actorId: member.userId,
+      orderId,
+      action: "bike.whatsapp_finding_photo_failed",
+      details: {
+        error_code: mediaUpload.errorCode,
+        upload_attempts: mediaUpload.attempts,
+        upload_status: mediaUpload.status,
+      },
+    });
     return { error: "No pudimos subir la foto a WhatsApp. Inténtalo nuevamente." };
-  }
-
-  const mediaUpload = await mediaUploadResponse.json() as { id?: string };
-  if (!mediaUpload.id) {
-    return { error: "No recibimos confirmación de la foto en WhatsApp." };
   }
 
   const greeting = outbound.customerName ? `Hola ${outbound.customerName},` : "Hola,";
   const caption = `${greeting} te compartimos un hallazgo de tu bicicleta ${outbound.bikeLabel}.${findingNote ? ` Detalle: ${findingNote}` : ""}`.slice(0, 1024);
 
-  const sendResponse = await fetch(`https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION ?? "v26.0"}/${outbound.phoneNumberId}/messages`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${tokenResult.token}`,
-    },
-    body: JSON.stringify({
+  const sendResult = await sendWhatsAppJson({
+    phoneNumberId: outbound.phoneNumberId,
+    token: tokenResult.token,
+    payload: {
       messaging_product: "whatsapp",
       to: outbound.customerPhone,
       type: "image",
       image: {
-        id: mediaUpload.id,
+        id: mediaUpload.mediaId,
         caption,
       },
-    }),
+    },
   });
-  if (!sendResponse.ok) {
+  if (!sendResult.ok) {
+    await logBikeOutboundEvent({
+      db,
+      companyId: member.companyId,
+      actorId: member.userId,
+      orderId,
+      action: "bike.whatsapp_finding_photo_failed",
+      details: {
+        error_code: sendResult.errorCode,
+        upload_attempts: mediaUpload.attempts,
+        send_attempts: sendResult.attempts,
+        send_status: sendResult.status,
+      },
+    });
     return { error: "La foto se cargó, pero no pudimos entregarla al cliente por WhatsApp." };
   }
+
+  await logBikeOutboundEvent({
+    db,
+    companyId: member.companyId,
+    actorId: member.userId,
+    orderId,
+    action: "bike.whatsapp_finding_photo_sent",
+    details: {
+      upload_attempts: mediaUpload.attempts,
+      send_attempts: sendResult.attempts,
+      note: findingNote,
+    },
+  });
 
   revalidate();
   return { success: "Foto de hallazgo enviada al cliente por WhatsApp." };
@@ -356,6 +498,7 @@ export async function updateBikeWorkOrder(_state: BikeActionState, form: FormDat
     const notification = await sendBikeStatusUpdate({
       companyId: member.companyId,
       orderId,
+      actorId: member.userId,
       status: status as typeof statuses[number],
     });
     if (notification.sent) {
