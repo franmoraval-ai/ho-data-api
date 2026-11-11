@@ -1733,6 +1733,7 @@ if (!conversationId) {
     const bookingIntake = await handleBookingWhatsAppIntake({
       companyId,
       contactId,
+      contactName,
       conversationId,
       incomingText: incomingText ?? "",
       phone: message.from,
