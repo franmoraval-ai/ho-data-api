@@ -1,4 +1,5 @@
-import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { canManageCases } from "@/lib/permissions";
@@ -30,7 +31,35 @@ export default async function SafetyPointPage({
     .eq("active", true)
     .maybeSingle();
 
-  if (!point) notFound();
+  if (!point) {
+    return (
+      <div className="page-stack compact-page-stack">
+        <header className="page-header module-page-header">
+          <div>
+            <p className="eyebrow">Seguridad ocupacional</p>
+            <h1>Punto no disponible</h1>
+            <p>No encontramos el codigo {normalizedCode || "solicitado"} para la empresa activa en este telefono.</p>
+          </div>
+        </header>
+        <section className="content-panel">
+          <p className="form-message error">
+            Verifica que el usuario del telefono sea de la misma empresa donde se creo el punto, o cambia de empresa y vuelve a abrir la etiqueta NFC.
+          </p>
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Siguiente paso</p>
+              <h2>Validar acceso y codigo</h2>
+            </div>
+          </div>
+          <p>Si el punto existe y esta activo, el enlace abrira la inspeccion automaticamente.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Link className="save-button" href="/dashboard">Ir al panel</Link>
+            <Link className="secondary-button" href="/modules/puntos-nfc">Ver puntos NFC</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const [itemsResult, inspectionsResult] = await Promise.all([
     point.checklist_id
