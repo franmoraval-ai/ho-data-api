@@ -49,6 +49,8 @@ export type SafetyExpirationItemRecord = {
   active: boolean;
   checklist_id: string | null;
   checklist_title: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 type ChecklistOption = { id: string; title: string; active: boolean };
@@ -126,6 +128,12 @@ function getExpirationStatus(expiresOn: string, remindBeforeDays: number) {
   return { label: `Vigente (${diffDays} días)`, className: "active" };
 }
 
+function formatDateLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("es-CR", { year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
 function ExpirationRemindersPanel({
   canManage,
   reminders,
@@ -153,8 +161,8 @@ function ExpirationRemindersPanel({
           <label>Días de aviso previo<input defaultValue={30} max={365} min={0} name="remind_before_days" required type="number" /></label>
           <label>
             Lista asociada
-            <select defaultValue="" name="checklist_id">
-              <option value="">Sin lista</option>
+            <select defaultValue="" name="checklist_id" required>
+              <option disabled value="">Selecciona una lista</option>
               {checklists.map((checklist) => (
                 <option key={checklist.id} value={checklist.id}>{checklist.title}</option>
               ))}
@@ -207,8 +215,8 @@ function ExpirationRow({
         <label>Días de aviso previo<input defaultValue={reminder.remind_before_days} max={365} min={0} name="remind_before_days" required type="number" /></label>
         <label>
           Lista asociada
-          <select defaultValue={reminder.checklist_id ?? ""} name="checklist_id">
-            <option value="">Sin lista</option>
+          <select defaultValue={reminder.checklist_id ?? ""} name="checklist_id" required>
+            <option disabled value="">Selecciona una lista</option>
             {checklists.map((checklist) => (
               <option key={checklist.id} value={checklist.id}>{checklist.title}</option>
             ))}
@@ -233,6 +241,8 @@ function ExpirationRow({
       <div className="hr-record-caption">
         <span>Lista: {reminder.checklist_title ?? "Sin lista"}</span>
         <span> · Estado: <span className={`status-dot ${status.className}`}>{status.label}</span></span>
+        <span> · Registro: {formatDateLabel(reminder.created_at)}</span>
+        <span> · Actualización: {formatDateLabel(reminder.updated_at)}</span>
       </div>
 
       {canManage ? (

@@ -6,7 +6,7 @@ import { StatCard } from "@/components/stat-card";
 import { getCurrentMembership } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { getConfiguredWidgetKeys } from "@/lib/module-analytics";
-import { canManageBookings, canManageCases, canManageHr, canManageRecruitment, canManageServiceCatalog } from "@/lib/permissions";
+import { canManageBookings, canManageCases, canManageHr, canManageRecruitment, canManageServiceCatalog, canSubmitSafetyInspections } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CaseWorkspace, type CaseFile } from "./case-workspace";
@@ -102,7 +102,7 @@ export default async function ConfiguredModulePage({
   }
 
   if (dashboardModule.slug === "inspecciones") {
-    return <SafetyInspectionsModule canManage={canManageCases(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+    return <SafetyInspectionsModule canManage={canSubmitSafetyInspections(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
   if (dashboardModule.slug === "capacitaciones") {
@@ -192,7 +192,7 @@ async function SafetyChecklistsModule({
     supabase.from("safety_checklist_items").select("id, checklist_id, prompt, position").eq("company_id", companyId).order("position"),
     supabase
       .from("safety_expiration_items")
-      .select("id, item_name, item_type, serial_number, expires_on, remind_before_days, notes, active, checklist_id, safety_checklists(title)")
+      .select("id, item_name, item_type, serial_number, expires_on, remind_before_days, notes, active, checklist_id, created_at, updated_at, safety_checklists(title)")
       .eq("company_id", companyId)
       .order("expires_on", { ascending: true }),
   ]);
@@ -228,6 +228,8 @@ async function SafetyChecklistsModule({
     active: reminder.active,
     checklist_id: reminder.checklist_id,
     checklist_title: pickRelationTitle(reminder.safety_checklists),
+    created_at: reminder.created_at,
+    updated_at: reminder.updated_at,
   }));
 
   return (

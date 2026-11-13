@@ -32,6 +32,10 @@ export function canManageCases(role: ApplicationRole) {
   return ["owner", "admin", "manager", "agent"].includes(role);
 }
 
+export function canSubmitSafetyInspections(role: ApplicationRole) {
+  return ["owner", "admin", "manager", "agent", "viewer"].includes(role);
+}
+
 export function canManageServiceCatalog(role: ApplicationRole) {
   return ["owner", "admin", "manager"].includes(role);
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentMembership } from "@/lib/auth";
 import { hasCompanyDashboardModule } from "@/lib/dashboard-modules";
-import { canManageCases, canManageHr } from "@/lib/permissions";
+import { canManageHr, canSubmitSafetyInspections } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 export type SafetyActionState = { error?: string; success?: string };
@@ -54,7 +54,7 @@ async function authorizeSafetyCatalog(requiredModule: "listas-control" | "puntos
 
 async function authorizeSafetyOperations(requiredModule: "inspecciones") {
   const membership = await getCurrentMembership();
-  if (!membership || membership.isInternal || !canManageCases(membership.role)) return null;
+  if (!membership || membership.isInternal || !canSubmitSafetyInspections(membership.role)) return null;
   if (!(await hasCompanyDashboardModule(membership.companyId, requiredModule))) return null;
   return membership;
 }
@@ -488,7 +488,7 @@ export async function createSafetyExpirationItem(_prev: SafetyActionState, formD
   const expiresOn = normalizeDate(formData.get("expires_on"));
   const remindBeforeDays = parseReminderDays(formData.get("remind_before_days"));
   const notes = cleanOptional(formData.get("notes"));
-  const checklistId = cleanOptional(formData.get("checklist_id"));
+  const checklistId = String(formData.get("checklist_id") ?? "").trim();
   const pointId = cleanOptional(formData.get("point_id"));
 
   if (itemName.length < 2 || itemName.length > 200) {
@@ -498,27 +498,29 @@ export async function createSafetyExpirationItem(_prev: SafetyActionState, formD
   if (!Number.isInteger(remindBeforeDays) || remindBeforeDays < 0 || remindBeforeDays > 365) {
     return { error: "Los días de recordatorio deben estar entre 0 y 365." };
   }
-  if (checklistId && !uuidPattern.test(checklistId)) return { error: "La lista seleccionada no es válida." };
+  if (!uuidPattern.test(checklistId)) return { error: "Debes asociar el control preventivo a una lista válida." };
   if (pointId && !uuidPattern.test(pointId)) return { error: "El punto seleccionado no es válido." };
 
   const supabase = await createClient();
-  if (checklistId) {
-    const { data: checklist } = await supabase
-      .from("safety_checklists")
-      .select("id")
-      .eq("id", checklistId)
-      .eq("company_id", membership.companyId)
-      .maybeSingle();
-    if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
-  }
+  const { data: checklist } = await supabase
+    .from("safety_checklists")
+    .select("id")
+    .eq("id", checklistId)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
+
   if (pointId) {
     const { data: point } = await supabase
       .from("safety_points")
-      .select("id")
+      .select("id, checklist_id")
       .eq("id", pointId)
       .eq("company_id", membership.companyId)
       .maybeSingle();
     if (!point) return { error: "El punto seleccionado no pertenece a esta empresa." };
+    if (point.checklist_id && point.checklist_id !== checklistId) {
+      return { error: "El punto seleccionado está ligado a otra lista de control." };
+    }
   }
 
   const { error } = await supabase.from("safety_expiration_items").insert({
@@ -551,7 +553,7 @@ export async function updateSafetyExpirationItem(_prev: SafetyActionState, formD
   const expiresOn = normalizeDate(formData.get("expires_on"));
   const remindBeforeDays = parseReminderDays(formData.get("remind_before_days"));
   const notes = cleanOptional(formData.get("notes"));
-  const checklistId = cleanOptional(formData.get("checklist_id"));
+  const checklistId = String(formData.get("checklist_id") ?? "").trim();
   const pointId = cleanOptional(formData.get("point_id"));
   const active = String(formData.get("active") ?? "true") === "true";
 
@@ -563,27 +565,29 @@ export async function updateSafetyExpirationItem(_prev: SafetyActionState, formD
   if (!Number.isInteger(remindBeforeDays) || remindBeforeDays < 0 || remindBeforeDays > 365) {
     return { error: "Los días de recordatorio deben estar entre 0 y 365." };
   }
-  if (checklistId && !uuidPattern.test(checklistId)) return { error: "La lista seleccionada no es válida." };
+  if (!uuidPattern.test(checklistId)) return { error: "Debes asociar el control preventivo a una lista válida." };
   if (pointId && !uuidPattern.test(pointId)) return { error: "El punto seleccionado no es válido." };
 
   const supabase = await createClient();
-  if (checklistId) {
-    const { data: checklist } = await supabase
-      .from("safety_checklists")
-      .select("id")
-      .eq("id", checklistId)
-      .eq("company_id", membership.companyId)
-      .maybeSingle();
-    if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
-  }
+  const { data: checklist } = await supabase
+    .from("safety_checklists")
+    .select("id")
+    .eq("id", checklistId)
+    .eq("company_id", membership.companyId)
+    .maybeSingle();
+  if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
+
   if (pointId) {
     const { data: point } = await supabase
       .from("safety_points")
-      .select("id")
+      .select("id, checklist_id")
       .eq("id", pointId)
       .eq("company_id", membership.companyId)
       .maybeSingle();
     if (!point) return { error: "El punto seleccionado no pertenece a esta empresa." };
+    if (point.checklist_id && point.checklist_id !== checklistId) {
+      return { error: "El punto seleccionado está ligado a otra lista de control." };
+    }
   }
 
   const { data, error } = await supabase
