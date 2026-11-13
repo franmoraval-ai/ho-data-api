@@ -101,7 +101,7 @@ export default async function SafetyPointPage({
     <div className="page-stack compact-page-stack">
       <header className="page-header module-page-header">
         <div>
-          <p className="eyebrow">Safety Lite</p>
+          <p className="eyebrow">Seguridad ocupacional</p>
           <h1>{point.name}</h1>
           <p>{point.location ?? "Punto de inspección"} · Código {point.code}</p>
         </div>

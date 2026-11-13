@@ -214,7 +214,7 @@ async function SafetyChecklistsModule({
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
-        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <div><p className="eyebrow">Seguridad ocupacional</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
         <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
       </header>
       <SafetyChecklistWorkspace canManage={canManage} checklists={checklists} />
@@ -259,7 +259,7 @@ async function SafetyPointsModule({
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
-        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <div><p className="eyebrow">Seguridad ocupacional</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
         <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
       </header>
       <SafetyPointsWorkspace
@@ -363,7 +363,7 @@ async function SafetyInspectionsModule({
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
-        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <div><p className="eyebrow">Seguridad ocupacional</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
         <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
       </header>
       <SafetyInspectionsWorkspace canSubmit={canManage} inspections={inspections} points={points} />
@@ -460,7 +460,7 @@ async function SafetyTrainingsModule({
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
-        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <div><p className="eyebrow">Seguridad ocupacional</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
         <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
       </header>
       <SafetyTrainingsWorkspace attendance={attendance} canManage={canManage} employees={employees} trainings={trainings} />
