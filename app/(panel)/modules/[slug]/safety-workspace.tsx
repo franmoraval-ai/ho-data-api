@@ -1,15 +1,18 @@
 "use client";
 
-import { ClipboardList, RadioTower, Save, Trash2 } from "lucide-react";
+import { BellRing, ClipboardList, RadioTower, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
 import { applicationOrigin } from "@/lib/hostname-routing";
 import {
   createSafetyChecklist,
+  createSafetyExpirationItem,
   createSafetyPoint,
   deleteSafetyChecklist,
+  deleteSafetyExpirationItem,
   deleteSafetyPoint,
+  updateSafetyExpirationItem,
   updateSafetyChecklist,
   updateSafetyPoint,
   type SafetyActionState,
@@ -35,6 +38,19 @@ export type SafetyPointRecord = {
   checklist_title: string | null;
 };
 
+export type SafetyExpirationItemRecord = {
+  id: string;
+  item_name: string;
+  item_type: string | null;
+  serial_number: string | null;
+  expires_on: string;
+  remind_before_days: number;
+  notes: string | null;
+  active: boolean;
+  checklist_id: string | null;
+  checklist_title: string | null;
+};
+
 type ChecklistOption = { id: string; title: string; active: boolean };
 
 function getPointUrl(code: string) {
@@ -44,9 +60,11 @@ function getPointUrl(code: string) {
 export function SafetyChecklistWorkspace({
   canManage,
   checklists,
+  reminders,
 }: {
   canManage: boolean;
   checklists: SafetyChecklistRecord[];
+  reminders: SafetyExpirationItemRecord[];
 }) {
   const [createState, createAction, createPending] = useActionState(createSafetyChecklist, initialState);
 
@@ -92,6 +110,140 @@ export function SafetyChecklistWorkspace({
           </div>
         )}
       </section>
+
+      <ExpirationRemindersPanel canManage={canManage} checklists={checklists} reminders={reminders} />
+    </div>
+  );
+}
+
+function getExpirationStatus(expiresOn: string, remindBeforeDays: number) {
+  const today = new Date();
+  const expiresAt = new Date(`${expiresOn}T00:00:00`);
+  const diffMs = expiresAt.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays < 0) return { label: "Vencido", className: "" };
+  if (diffDays <= remindBeforeDays) return { label: `Vence en ${diffDays} días`, className: "active" };
+  return { label: `Vigente (${diffDays} días)`, className: "active" };
+}
+
+function ExpirationRemindersPanel({
+  canManage,
+  reminders,
+  checklists,
+}: {
+  canManage: boolean;
+  reminders: SafetyExpirationItemRecord[];
+  checklists: SafetyChecklistRecord[];
+}) {
+  const [createState, createAction, createPending] = useActionState(createSafetyExpirationItem, initialState);
+
+  return (
+    <section className="content-panel">
+      <div className="section-heading">
+        <div><p className="eyebrow">Control preventivo</p><h2>Recordatorios de vencimiento</h2></div>
+        <BellRing aria-hidden="true" size={20} />
+      </div>
+
+      {canManage ? (
+        <form action={createAction} className="hr-compact-form">
+          <label>Insumo / equipo<input maxLength={200} name="item_name" placeholder="Extintor ABC 10lb" required /></label>
+          <label>Tipo<input maxLength={80} name="item_type" placeholder="Extintor, bota, mascarilla" /></label>
+          <label>Serie / lote<input maxLength={80} name="serial_number" placeholder="EXT-001" /></label>
+          <label>Vence el<input name="expires_on" required type="date" /></label>
+          <label>Días de aviso previo<input defaultValue={30} max={365} min={0} name="remind_before_days" required type="number" /></label>
+          <label>
+            Lista asociada
+            <select defaultValue="" name="checklist_id">
+              <option value="">Sin lista</option>
+              {checklists.map((checklist) => (
+                <option key={checklist.id} value={checklist.id}>{checklist.title}</option>
+              ))}
+            </select>
+          </label>
+          <label>Notas<textarea maxLength={1000} name="notes" rows={2} /></label>
+          <button className="save-button" disabled={createPending} type="submit">Crear recordatorio</button>
+          <ActionMessage state={createState} />
+        </form>
+      ) : null}
+
+      {reminders.length ? (
+        <div className="hr-record-list">
+          {reminders.map((reminder) => (
+            <ExpirationRow canManage={canManage} checklists={checklists} key={reminder.id} reminder={reminder} />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <BellRing aria-hidden="true" size={28} />
+          <h2>Sin vencimientos configurados</h2>
+          <p>Registra extintores, EPP o insumos para recibir control preventivo por fecha.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ExpirationRow({
+  canManage,
+  reminder,
+  checklists,
+}: {
+  canManage: boolean;
+  reminder: SafetyExpirationItemRecord;
+  checklists: SafetyChecklistRecord[];
+}) {
+  const [updateState, updateAction, updatePending] = useActionState(updateSafetyExpirationItem, initialState);
+  const [deleteState, deleteAction, deletePending] = useActionState(deleteSafetyExpirationItem, initialState);
+  const status = getExpirationStatus(reminder.expires_on, reminder.remind_before_days);
+
+  return (
+    <div className="hr-record hr-record-block">
+      <form action={updateAction} className="hr-record-form">
+        <input name="reminder_id" type="hidden" value={reminder.id} />
+        <label>Insumo / equipo<input defaultValue={reminder.item_name} maxLength={200} name="item_name" required /></label>
+        <label>Tipo<input defaultValue={reminder.item_type ?? ""} maxLength={80} name="item_type" /></label>
+        <label>Serie / lote<input defaultValue={reminder.serial_number ?? ""} maxLength={80} name="serial_number" /></label>
+        <label>Vence el<input defaultValue={reminder.expires_on} name="expires_on" required type="date" /></label>
+        <label>Días de aviso previo<input defaultValue={reminder.remind_before_days} max={365} min={0} name="remind_before_days" required type="number" /></label>
+        <label>
+          Lista asociada
+          <select defaultValue={reminder.checklist_id ?? ""} name="checklist_id">
+            <option value="">Sin lista</option>
+            {checklists.map((checklist) => (
+              <option key={checklist.id} value={checklist.id}>{checklist.title}</option>
+            ))}
+          </select>
+        </label>
+        <label>Notas<textarea defaultValue={reminder.notes ?? ""} maxLength={1000} name="notes" rows={2} /></label>
+        <label>
+          Estado
+          <select defaultValue={reminder.active ? "true" : "false"} name="active">
+            <option value="true">Activo</option>
+            <option value="false">Inactivo</option>
+          </select>
+        </label>
+        {canManage ? (
+          <button disabled={updatePending} type="submit"><Save aria-hidden="true" size={16} />Guardar</button>
+        ) : (
+          <span className={`status-dot ${status.className}`}>{status.label}</span>
+        )}
+        <ActionMessage state={updateState} />
+      </form>
+
+      <div className="hr-record-caption">
+        <span>Lista: {reminder.checklist_title ?? "Sin lista"}</span>
+        <span> · Estado: <span className={`status-dot ${status.className}`}>{status.label}</span></span>
+      </div>
+
+      {canManage ? (
+        <form action={deleteAction} className="hr-record-inline-form">
+          <input name="reminder_id" type="hidden" value={reminder.id} />
+          <button className="secondary-button destructive" disabled={deletePending} type="submit">
+            <Trash2 aria-hidden="true" size={16} />Eliminar
+          </button>
+          <ActionMessage state={deleteState} />
+        </form>
+      ) : null}
     </div>
   );
 }

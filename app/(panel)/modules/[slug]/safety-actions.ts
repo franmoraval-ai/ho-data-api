@@ -33,6 +33,18 @@ function normalizePointCode(codeRaw: FormDataEntryValue | null, nameRaw: FormDat
     .slice(0, 80);
 }
 
+function parseReminderDays(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim();
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function normalizeDate(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  return raw;
+}
+
 async function authorizeSafetyCatalog(requiredModule: "listas-control" | "puntos-nfc") {
   const membership = await getCurrentMembership();
   if (!membership || membership.isInternal || !canManageHr(membership.role)) return null;
@@ -464,4 +476,155 @@ export async function recordSafetyTrainingAttendance(_prev: SafetyActionState, f
 
   revalidatePath("/modules/capacitaciones");
   return { success: "Asistencia registrada." };
+}
+
+export async function createSafetyExpirationItem(_prev: SafetyActionState, formData: FormData): Promise<SafetyActionState> {
+  const membership = await authorizeSafetyCatalog("listas-control");
+  if (!membership) return { error: "No tienes permiso para gestionar recordatorios de vencimiento." };
+
+  const itemName = String(formData.get("item_name") ?? "").trim();
+  const itemType = cleanOptional(formData.get("item_type"));
+  const serialNumber = cleanOptional(formData.get("serial_number"));
+  const expiresOn = normalizeDate(formData.get("expires_on"));
+  const remindBeforeDays = parseReminderDays(formData.get("remind_before_days"));
+  const notes = cleanOptional(formData.get("notes"));
+  const checklistId = cleanOptional(formData.get("checklist_id"));
+  const pointId = cleanOptional(formData.get("point_id"));
+
+  if (itemName.length < 2 || itemName.length > 200) {
+    return { error: "El nombre del insumo debe tener entre 2 y 200 caracteres." };
+  }
+  if (!expiresOn) return { error: "Selecciona una fecha de vencimiento válida." };
+  if (!Number.isInteger(remindBeforeDays) || remindBeforeDays < 0 || remindBeforeDays > 365) {
+    return { error: "Los días de recordatorio deben estar entre 0 y 365." };
+  }
+  if (checklistId && !uuidPattern.test(checklistId)) return { error: "La lista seleccionada no es válida." };
+  if (pointId && !uuidPattern.test(pointId)) return { error: "El punto seleccionado no es válido." };
+
+  const supabase = await createClient();
+  if (checklistId) {
+    const { data: checklist } = await supabase
+      .from("safety_checklists")
+      .select("id")
+      .eq("id", checklistId)
+      .eq("company_id", membership.companyId)
+      .maybeSingle();
+    if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
+  }
+  if (pointId) {
+    const { data: point } = await supabase
+      .from("safety_points")
+      .select("id")
+      .eq("id", pointId)
+      .eq("company_id", membership.companyId)
+      .maybeSingle();
+    if (!point) return { error: "El punto seleccionado no pertenece a esta empresa." };
+  }
+
+  const { error } = await supabase.from("safety_expiration_items").insert({
+    company_id: membership.companyId,
+    checklist_id: checklistId,
+    point_id: pointId,
+    item_name: itemName,
+    item_type: itemType,
+    serial_number: serialNumber,
+    expires_on: expiresOn,
+    remind_before_days: remindBeforeDays,
+    notes,
+    active: true,
+    updated_at: new Date().toISOString(),
+  });
+
+  if (error) return { error: "No se pudo crear el recordatorio." };
+  revalidatePath("/modules/listas-control");
+  return { success: "Recordatorio creado." };
+}
+
+export async function updateSafetyExpirationItem(_prev: SafetyActionState, formData: FormData): Promise<SafetyActionState> {
+  const membership = await authorizeSafetyCatalog("listas-control");
+  if (!membership) return { error: "No tienes permiso para actualizar recordatorios." };
+
+  const reminderId = String(formData.get("reminder_id") ?? "").trim();
+  const itemName = String(formData.get("item_name") ?? "").trim();
+  const itemType = cleanOptional(formData.get("item_type"));
+  const serialNumber = cleanOptional(formData.get("serial_number"));
+  const expiresOn = normalizeDate(formData.get("expires_on"));
+  const remindBeforeDays = parseReminderDays(formData.get("remind_before_days"));
+  const notes = cleanOptional(formData.get("notes"));
+  const checklistId = cleanOptional(formData.get("checklist_id"));
+  const pointId = cleanOptional(formData.get("point_id"));
+  const active = String(formData.get("active") ?? "true") === "true";
+
+  if (!uuidPattern.test(reminderId)) return { error: "El recordatorio seleccionado no es válido." };
+  if (itemName.length < 2 || itemName.length > 200) {
+    return { error: "El nombre del insumo debe tener entre 2 y 200 caracteres." };
+  }
+  if (!expiresOn) return { error: "Selecciona una fecha de vencimiento válida." };
+  if (!Number.isInteger(remindBeforeDays) || remindBeforeDays < 0 || remindBeforeDays > 365) {
+    return { error: "Los días de recordatorio deben estar entre 0 y 365." };
+  }
+  if (checklistId && !uuidPattern.test(checklistId)) return { error: "La lista seleccionada no es válida." };
+  if (pointId && !uuidPattern.test(pointId)) return { error: "El punto seleccionado no es válido." };
+
+  const supabase = await createClient();
+  if (checklistId) {
+    const { data: checklist } = await supabase
+      .from("safety_checklists")
+      .select("id")
+      .eq("id", checklistId)
+      .eq("company_id", membership.companyId)
+      .maybeSingle();
+    if (!checklist) return { error: "La lista seleccionada no pertenece a esta empresa." };
+  }
+  if (pointId) {
+    const { data: point } = await supabase
+      .from("safety_points")
+      .select("id")
+      .eq("id", pointId)
+      .eq("company_id", membership.companyId)
+      .maybeSingle();
+    if (!point) return { error: "El punto seleccionado no pertenece a esta empresa." };
+  }
+
+  const { data, error } = await supabase
+    .from("safety_expiration_items")
+    .update({
+      item_name: itemName,
+      item_type: itemType,
+      serial_number: serialNumber,
+      expires_on: expiresOn,
+      remind_before_days: remindBeforeDays,
+      notes,
+      checklist_id: checklistId,
+      point_id: pointId,
+      active,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", reminderId)
+    .eq("company_id", membership.companyId)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) return { error: "No se pudo actualizar el recordatorio." };
+  revalidatePath("/modules/listas-control");
+  return { success: "Recordatorio actualizado." };
+}
+
+export async function deleteSafetyExpirationItem(_prev: SafetyActionState, formData: FormData): Promise<SafetyActionState> {
+  const membership = await authorizeSafetyCatalog("listas-control");
+  if (!membership) return { error: "No tienes permiso para eliminar recordatorios." };
+
+  const reminderId = String(formData.get("reminder_id") ?? "").trim();
+  if (!uuidPattern.test(reminderId)) return { error: "El recordatorio seleccionado no es válido." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("safety_expiration_items")
+    .delete()
+    .eq("id", reminderId)
+    .eq("company_id", membership.companyId);
+
+  if (error) return { error: "No se pudo eliminar el recordatorio." };
+  revalidatePath("/modules/listas-control");
+  return { success: "Recordatorio eliminado." };
 }

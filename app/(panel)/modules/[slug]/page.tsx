@@ -30,6 +30,7 @@ import {
   SafetyChecklistWorkspace,
   SafetyPointsWorkspace,
   type SafetyChecklistRecord,
+  type SafetyExpirationItemRecord,
   type SafetyPointRecord,
 } from "./safety-workspace";
 import {
@@ -186,12 +187,17 @@ async function SafetyChecklistsModule({
   dashboardModule: { name: string; description: string | null; icon: string };
 }) {
   const supabase = await createClient();
-  const [checklistsRows, itemsRows] = await Promise.all([
+  const [checklistsRows, itemsRows, remindersRows] = await Promise.all([
     supabase.from("safety_checklists").select("id, title, description, active").eq("company_id", companyId).order("title"),
     supabase.from("safety_checklist_items").select("id, checklist_id, prompt, position").eq("company_id", companyId).order("position"),
+    supabase
+      .from("safety_expiration_items")
+      .select("id, item_name, item_type, serial_number, expires_on, remind_before_days, notes, active, checklist_id, safety_checklists(title)")
+      .eq("company_id", companyId)
+      .order("expires_on", { ascending: true }),
   ]);
 
-  const queryError = [checklistsRows, itemsRows].find((result) => result.error)?.error;
+  const queryError = [checklistsRows, itemsRows, remindersRows].find((result) => result.error)?.error;
   if (queryError) {
     console.error("Safety checklist module lookup failed", { code: queryError.code, message: queryError.message });
   }
@@ -211,13 +217,26 @@ async function SafetyChecklistsModule({
     questions: questionsByChecklist.get(checklist.id) ?? [],
   }));
 
+  const reminders: SafetyExpirationItemRecord[] = (remindersRows.data ?? []).map((reminder) => ({
+    id: reminder.id,
+    item_name: reminder.item_name,
+    item_type: reminder.item_type,
+    serial_number: reminder.serial_number,
+    expires_on: reminder.expires_on,
+    remind_before_days: reminder.remind_before_days,
+    notes: reminder.notes,
+    active: reminder.active,
+    checklist_id: reminder.checklist_id,
+    checklist_title: pickRelationTitle(reminder.safety_checklists),
+  }));
+
   return (
     <div className="page-stack">
       <header className="page-header module-page-header">
         <div><p className="eyebrow">Seguridad ocupacional</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
         <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
       </header>
-      <SafetyChecklistWorkspace canManage={canManage} checklists={checklists} />
+      <SafetyChecklistWorkspace canManage={canManage} checklists={checklists} reminders={reminders} />
     </div>
   );
 }

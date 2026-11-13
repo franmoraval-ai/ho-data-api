@@ -37,6 +37,16 @@ function getPublicCommentStatusMessage(status?: string) {
   return { text: "No se pudo enviar el comentario. Intenta de nuevo.", error: true };
 }
 
+function getPdfReportHref(code: string, companyId?: string) {
+  const base = `/api/public/safety-points/report/pdf?code=${encodeURIComponent(code)}`;
+  return companyId ? `${base}&company_id=${encodeURIComponent(companyId)}` : base;
+}
+
+function getExcelReportHref(code: string, companyId?: string) {
+  const base = `/api/public/safety-points/report/excel?code=${encodeURIComponent(code)}`;
+  return companyId ? `${base}&company_id=${encodeURIComponent(companyId)}` : base;
+}
+
 export default async function SafetyPointPage({
   params,
   searchParams,
@@ -209,6 +219,8 @@ export default async function SafetyPointPage({
   };
 
   const comments = (commentsResult.data ?? []) as SafetyPointCommentRecord[];
+  const pdfHref = getPdfReportHref(point.code, membership.companyId);
+  const excelHref = getExcelReportHref(point.code, membership.companyId);
 
   const inspections: SafetyInspectionRecord[] = (inspectionsResult.data ?? []).map((item) => {
     const summary = answerSummary.get(item.id) ?? { total: 0, fail: 0 };
@@ -231,6 +243,10 @@ export default async function SafetyPointPage({
           <p className="eyebrow">Seguridad ocupacional</p>
           <h1>{point.name}</h1>
           <p>{point.location ?? "Punto de inspección"} · Código {point.code}</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+            <Link className="secondary-button" href={pdfHref} target="_blank">Descargar PDF</Link>
+            <Link className="secondary-button" href={excelHref} target="_blank">Descargar Excel</Link>
+          </div>
         </div>
       </header>
       <SafetyInspectionsWorkspace
@@ -274,7 +290,7 @@ async function renderPublicSafetyPointPage(normalizedCode: string, status?: stri
 
   const { data: points, error: pointError } = await admin
     .from("safety_points")
-    .select("id, name, code, location, checklist_id, safety_checklists(title)")
+    .select("id, company_id, name, code, location, checklist_id, safety_checklists(title)")
     .eq("code", normalizedCode)
     .eq("active", true)
     .limit(2);
@@ -316,6 +332,8 @@ async function renderPublicSafetyPointPage(normalizedCode: string, status?: stri
   }
 
   const point = points[0];
+  const pdfHref = getPdfReportHref(point.code, point.company_id);
+  const excelHref = getExcelReportHref(point.code, point.company_id);
   const checklistTitle = getChecklistTitle(point.safety_checklists);
   const [itemsResult, commentsResult] = await Promise.all([
     point.checklist_id
@@ -343,6 +361,10 @@ async function renderPublicSafetyPointPage(normalizedCode: string, status?: stri
           <p className="eyebrow">Seguridad ocupacional</p>
           <h1>{point.name}</h1>
           <p>{point.location ?? "Punto de inspección"} · Código {point.code}</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+            <Link className="secondary-button" href={pdfHref} target="_blank">Descargar PDF</Link>
+            <Link className="secondary-button" href={excelHref} target="_blank">Descargar Excel</Link>
+          </div>
         </div>
       </header>
 

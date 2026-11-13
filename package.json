@@ -22,8 +22,10 @@
     "lucide-react": "^1.48.0",
     "mailparser": "^3.9.36",
     "next": "^16.3.6",
+    "pdf-lib": "^1.17.1",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
