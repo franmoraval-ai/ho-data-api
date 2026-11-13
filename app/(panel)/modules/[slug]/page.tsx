@@ -26,6 +26,23 @@ import {
 } from "./recruitment-workspace";
 import { ServiceCatalogWorkspace, type CatalogCategory, type CatalogLocation, type CatalogService } from "./service-catalog-workspace";
 import { BikeWorkspace } from "./bike-workspace";
+import {
+  SafetyChecklistWorkspace,
+  SafetyPointsWorkspace,
+  type SafetyChecklistRecord,
+  type SafetyPointRecord,
+} from "./safety-workspace";
+import {
+  SafetyInspectionsWorkspace,
+  type SafetyInspectionPoint,
+  type SafetyInspectionRecord,
+} from "./safety-inspections-workspace";
+import {
+  SafetyTrainingsWorkspace,
+  type SafetyAttendanceRecord,
+  type SafetyEmployeeRecord,
+  type SafetyTrainingRecord,
+} from "./safety-trainings-workspace";
 
 export default async function ConfiguredModulePage({
   params,
@@ -73,6 +90,22 @@ export default async function ConfiguredModulePage({
 
   if (dashboardModule.slug === "reservaciones") {
     return <BookingModule canManage={canManageBookings(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "listas-control") {
+    return <SafetyChecklistsModule canManage={canManageHr(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "puntos-nfc") {
+    return <SafetyPointsModule canManage={canManageHr(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "inspecciones") {
+    return <SafetyInspectionsModule canManage={canManageCases(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
+  }
+
+  if (dashboardModule.slug === "capacitaciones") {
+    return <SafetyTrainingsModule canManage={canManageHr(membership.role)} companyId={membership.companyId} dashboardModule={dashboardModule} />;
   }
 
   return (
@@ -128,6 +161,311 @@ async function ServiceCatalogModule({
     <header className="page-header module-page-header"><div><p className="eyebrow">Oferta comercial</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div><span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span></header>
     <ServiceCatalogWorkspace canManage={canManage} categories={(categories.data ?? []) as CatalogCategory[]} locations={(locations.data ?? []) as CatalogLocation[]} services={(services.data ?? []) as CatalogService[]} />
   </div>;
+}
+
+function pickRelationTitle(value: unknown): string | null {
+  if (!value) return null;
+  if (Array.isArray(value)) {
+    const first = value[0] as { title?: string } | undefined;
+    return first?.title ?? null;
+  }
+  if (typeof value === "object" && value !== null && "title" in value) {
+    const relation = value as { title?: string };
+    return relation.title ?? null;
+  }
+  return null;
+}
+
+async function SafetyChecklistsModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const [checklistsRows, itemsRows] = await Promise.all([
+    supabase.from("safety_checklists").select("id, title, description, active").eq("company_id", companyId).order("title"),
+    supabase.from("safety_checklist_items").select("id, checklist_id, prompt, position").eq("company_id", companyId).order("position"),
+  ]);
+
+  const queryError = [checklistsRows, itemsRows].find((result) => result.error)?.error;
+  if (queryError) {
+    console.error("Safety checklist module lookup failed", { code: queryError.code, message: queryError.message });
+  }
+
+  const questionsByChecklist = new Map<string, string[]>();
+  for (const item of itemsRows.data ?? []) {
+    const list = questionsByChecklist.get(item.checklist_id) ?? [];
+    list.push(item.prompt);
+    questionsByChecklist.set(item.checklist_id, list);
+  }
+
+  const checklists: SafetyChecklistRecord[] = (checklistsRows.data ?? []).map((checklist) => ({
+    id: checklist.id,
+    title: checklist.title,
+    description: checklist.description,
+    active: checklist.active,
+    questions: questionsByChecklist.get(checklist.id) ?? [],
+  }));
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <SafetyChecklistWorkspace canManage={canManage} checklists={checklists} />
+    </div>
+  );
+}
+
+async function SafetyPointsModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const [pointsRows, checklistsRows] = await Promise.all([
+    supabase
+      .from("safety_points")
+      .select("id, name, code, location, active, checklist_id, safety_checklists(title)")
+      .eq("company_id", companyId)
+      .order("name"),
+    supabase.from("safety_checklists").select("id, title, active").eq("company_id", companyId).order("title"),
+  ]);
+
+  const queryError = [pointsRows, checklistsRows].find((result) => result.error)?.error;
+  if (queryError) {
+    console.error("Safety points module lookup failed", { code: queryError.code, message: queryError.message });
+  }
+
+  const points: SafetyPointRecord[] = (pointsRows.data ?? []).map((point) => ({
+    id: point.id,
+    name: point.name,
+    code: point.code,
+    location: point.location,
+    active: point.active,
+    checklist_id: point.checklist_id,
+    checklist_title: pickRelationTitle(point.safety_checklists),
+  }));
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <SafetyPointsWorkspace
+        canManage={canManage}
+        checklists={(checklistsRows.data ?? []).map((checklist) => ({
+          id: checklist.id,
+          title: checklist.title,
+          active: checklist.active,
+        }))}
+        points={points}
+      />
+    </div>
+  );
+}
+
+async function SafetyInspectionsModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const pointsRows = await supabase
+    .from("safety_points")
+    .select("id, name, code, location, checklist_id, active, safety_checklists(title)")
+    .eq("company_id", companyId)
+    .eq("active", true)
+    .order("name");
+
+  const checklistIds = [...new Set((pointsRows.data ?? []).flatMap((point) => (point.checklist_id ? [point.checklist_id] : [])))];
+  const [itemsRows, inspectionsRows] = await Promise.all([
+    checklistIds.length
+      ? supabase.from("safety_checklist_items").select("id, checklist_id, prompt, position").eq("company_id", companyId).in("checklist_id", checklistIds).order("position")
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("safety_inspections")
+      .select("id, point_id, result, notes, inspected_at")
+      .eq("company_id", companyId)
+      .order("inspected_at", { ascending: false })
+      .limit(150),
+  ]);
+
+  const inspectionIds = (inspectionsRows.data ?? []).map((inspection) => inspection.id);
+  const answersRows = inspectionIds.length
+    ? await supabase
+      .from("safety_inspection_answers")
+      .select("inspection_id, response")
+      .eq("company_id", companyId)
+      .in("inspection_id", inspectionIds)
+    : { data: [], error: null };
+
+  const queryError = [pointsRows, itemsRows, inspectionsRows, answersRows].find((result) => result.error)?.error;
+  if (queryError) {
+    console.error("Safety inspections module lookup failed", { code: queryError.code, message: queryError.message });
+  }
+
+  const questionsByChecklist = new Map<string, Array<{ id: string; prompt: string; position: number }>>();
+  for (const item of itemsRows.data ?? []) {
+    const list = questionsByChecklist.get(item.checklist_id) ?? [];
+    list.push({ id: item.id, prompt: item.prompt, position: item.position });
+    questionsByChecklist.set(item.checklist_id, list);
+  }
+
+  const points: SafetyInspectionPoint[] = (pointsRows.data ?? []).map((point) => ({
+    id: point.id,
+    name: point.name,
+    code: point.code,
+    location: point.location,
+    checklist_title: pickRelationTitle(point.safety_checklists),
+    questions: point.checklist_id ? questionsByChecklist.get(point.checklist_id) ?? [] : [],
+  }));
+
+  const pointById = new Map(points.map((point) => [point.id, point]));
+  const answersSummary = new Map<string, { total: number; fail: number }>();
+  for (const answer of answersRows.data ?? []) {
+    const summary = answersSummary.get(answer.inspection_id) ?? { total: 0, fail: 0 };
+    summary.total += 1;
+    if (answer.response === "fail") summary.fail += 1;
+    answersSummary.set(answer.inspection_id, summary);
+  }
+
+  const inspections: SafetyInspectionRecord[] = (inspectionsRows.data ?? []).flatMap((inspection) => {
+    const point = pointById.get(inspection.point_id);
+    if (!point) return [];
+    const summary = answersSummary.get(inspection.id) ?? { total: 0, fail: 0 };
+    return [{
+      id: inspection.id,
+      point_name: point.name,
+      point_code: point.code,
+      result: inspection.result,
+      notes: inspection.notes,
+      inspected_at: inspection.inspected_at,
+      answers_count: summary.total,
+      fail_count: summary.fail,
+    }];
+  });
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <SafetyInspectionsWorkspace canSubmit={canManage} inspections={inspections} points={points} />
+    </div>
+  );
+}
+
+async function SafetyTrainingsModule({
+  canManage,
+  companyId,
+  dashboardModule,
+}: {
+  canManage: boolean;
+  companyId: string;
+  dashboardModule: { name: string; description: string | null; icon: string };
+}) {
+  const supabase = await createClient();
+  const [employeesRows, trainingsRows, attendanceRows] = await Promise.all([
+    supabase
+      .from("safety_employees")
+      .select("id, full_name, position, email, status")
+      .eq("company_id", companyId)
+      .order("full_name"),
+    supabase
+      .from("safety_trainings")
+      .select("id, title, session_date, instructor, notes, status")
+      .eq("company_id", companyId)
+      .order("session_date", { ascending: false })
+      .limit(200),
+    supabase
+      .from("safety_training_attendance")
+      .select("id, training_id, employee_id, status, recorded_at")
+      .eq("company_id", companyId)
+      .order("recorded_at", { ascending: false })
+      .limit(400),
+  ]);
+
+  const queryError = [employeesRows, trainingsRows, attendanceRows].find((result) => result.error)?.error;
+  if (queryError) {
+    console.error("Safety trainings module lookup failed", { code: queryError.code, message: queryError.message });
+  }
+
+  const employeeNames = new Map((employeesRows.data ?? []).map((item) => [item.id, item.full_name]));
+  const trainingTitles = new Map((trainingsRows.data ?? []).map((item) => [item.id, item.title]));
+
+  const employeeAttendanceCounts = new Map<string, number>();
+  const trainingAttendanceCounts = new Map<string, { present: number; absent: number; justified: number }>();
+  for (const row of attendanceRows.data ?? []) {
+    employeeAttendanceCounts.set(row.employee_id, (employeeAttendanceCounts.get(row.employee_id) ?? 0) + 1);
+    const summary = trainingAttendanceCounts.get(row.training_id) ?? { present: 0, absent: 0, justified: 0 };
+    if (row.status === "present") summary.present += 1;
+    if (row.status === "absent") summary.absent += 1;
+    if (row.status === "justified") summary.justified += 1;
+    trainingAttendanceCounts.set(row.training_id, summary);
+  }
+
+  const employees: SafetyEmployeeRecord[] = (employeesRows.data ?? []).map((employee) => ({
+    id: employee.id,
+    full_name: employee.full_name,
+    position: employee.position,
+    email: employee.email,
+    status: employee.status,
+    attendance_count: employeeAttendanceCounts.get(employee.id) ?? 0,
+  }));
+
+  const trainings: SafetyTrainingRecord[] = (trainingsRows.data ?? []).map((training) => {
+    const summary = trainingAttendanceCounts.get(training.id) ?? { present: 0, absent: 0, justified: 0 };
+    return {
+      id: training.id,
+      title: training.title,
+      session_date: training.session_date,
+      instructor: training.instructor,
+      notes: training.notes,
+      status: training.status,
+      present_count: summary.present,
+      absent_count: summary.absent,
+      justified_count: summary.justified,
+    };
+  });
+
+  const attendance: SafetyAttendanceRecord[] = (attendanceRows.data ?? []).flatMap((row) => {
+    const employeeName = employeeNames.get(row.employee_id);
+    const trainingTitle = trainingTitles.get(row.training_id);
+    if (!employeeName || !trainingTitle) return [];
+    return [{
+      id: row.id,
+      employee_name: employeeName,
+      training_title: trainingTitle,
+      status: row.status,
+      recorded_at: row.recorded_at,
+    }];
+  });
+
+  return (
+    <div className="page-stack">
+      <header className="page-header module-page-header">
+        <div><p className="eyebrow">Safety Lite</p><h1>{dashboardModule.name}</h1><p>{dashboardModule.description}</p></div>
+        <span className="module-page-icon"><ModuleIcon name={dashboardModule.icon} size={24} /></span>
+      </header>
+      <SafetyTrainingsWorkspace attendance={attendance} canManage={canManage} employees={employees} trainings={trainings} />
+    </div>
+  );
 }
 
 async function RecruitmentModule({
