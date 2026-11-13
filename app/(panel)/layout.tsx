@@ -5,6 +5,18 @@ import { getCurrentMembershipContext } from "@/lib/auth";
 import { getCompanyDashboardModules } from "@/lib/dashboard-modules";
 import { createClient } from "@/lib/supabase/server";
 
+type CompanyProductRow = {
+  products:
+    | { slug: string }
+    | Array<{ slug: string }>
+    | null;
+};
+
+function pickProductSlug(value: CompanyProductRow["products"]): string | null {
+  const relation = Array.isArray(value) ? value[0] : value;
+  return relation?.slug ?? null;
+}
+
 export default async function PanelLayout({
   children,
 }: Readonly<{
@@ -21,8 +33,28 @@ export default async function PanelLayout({
   const modules = membership.isInternal
     ? []
     : await getCompanyDashboardModules(membership.companyId);
+  const moduleSlugs = new Set(modules.map((module) => module.slug));
 
   const supabase = await createClient();
+  const productRows = membership.isInternal
+    ? { data: [] as CompanyProductRow[] }
+    : await supabase
+        .from("company_products")
+        .select("products(slug)")
+        .eq("company_id", membership.companyId)
+        .eq("status", "active");
+  const activeProductSlugs = new Set(
+    ((productRows.data ?? []) as CompanyProductRow[])
+      .map((row) => pickProductSlug(row.products))
+      .filter((slug): slug is string => Boolean(slug))
+  );
+
+  const showBotOperations = membership.isInternal
+    || moduleSlugs.has("entregas-whatsapp")
+    || activeProductSlugs.has("whatsapp-comercial");
+  const showWhatsAppAssistant = showBotOperations;
+  const showSinpeChecker = membership.isInternal || activeProductSlugs.has("integraciones");
+
   const { data: configuredWhatsAppNumber } = await supabase
     .from("whatsapp_numbers")
     .select("id")
@@ -66,6 +98,9 @@ export default async function PanelLayout({
         modules={modules}
         newConversationCount={newConversationCount}
         role={membership.role}
+        showBotOperations={showBotOperations}
+        showSinpeChecker={showSinpeChecker}
+        showWhatsAppAssistant={showWhatsAppAssistant}
       />
       <main className="app-content">{children}</main>
     </div>

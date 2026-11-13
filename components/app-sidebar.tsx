@@ -69,6 +69,9 @@ type AppSidebarProps = {
   modules: DashboardModule[];
   newConversationCount: number;
   role: Role;
+  showBotOperations: boolean;
+  showSinpeChecker: boolean;
+  showWhatsAppAssistant: boolean;
 };
 
 export function AppSidebar({
@@ -80,6 +83,9 @@ export function AppSidebar({
   modules,
   newConversationCount,
   role,
+  showBotOperations,
+  showSinpeChecker,
+  showWhatsAppAssistant,
 }: AppSidebarProps) {
   const pathname = usePathname();
   const canSwitchCompany = companyOptions.length > 1;
@@ -97,13 +103,19 @@ export function AppSidebar({
           icon: null,
           iconName: module.icon,
         })),
-        ...(["owner", "admin"].includes(role)
+        ...(showBotOperations && ["owner", "admin"].includes(role)
           ? [
               { href: "/webhooks", label: "Operación de bots", icon: RefreshCw, iconName: null },
+            ]
+          : []),
+        ...(showWhatsAppAssistant && ["owner", "admin"].includes(role)
+          ? [
               { href: "/settings/assistant", label: "Bot de WhatsApp", icon: Bot, iconName: null },
             ]
           : []),
-        { href: "/sinpe", label: "SINPE Checker", icon: Landmark, iconName: null },
+        ...(showSinpeChecker
+          ? [{ href: "/sinpe", label: "SINPE Checker", icon: Landmark, iconName: null }]
+          : []),
         { href: "/settings", label: "Ajustes", icon: Settings, iconName: null },
       ];
 
