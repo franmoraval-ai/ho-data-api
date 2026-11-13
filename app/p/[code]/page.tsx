@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { getCurrentMembership } from "@/lib/auth";
+import { getCurrentMembershipContext } from "@/lib/auth";
 import { canManageCases } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -15,8 +15,10 @@ export default async function SafetyPointPage({
 }: {
   params: Promise<{ code: string }>;
 }) {
-  const membership = await getCurrentMembership();
-  if (!membership) redirect("/login");
+  const membershipContext = await getCurrentMembershipContext();
+  if (!membershipContext) redirect("/login");
+
+  const membership = membershipContext.current;
   if (membership.isInternal) redirect("/dashboard");
 
   const { code } = await params;
@@ -32,6 +34,61 @@ export default async function SafetyPointPage({
     .maybeSingle();
 
   if (!point) {
+    const candidateCompanyIds = membershipContext.memberships
+      .filter((item) => !item.isInternal && item.companyId !== membership.companyId)
+      .map((item) => item.companyId);
+
+    if (candidateCompanyIds.length) {
+      const { data: candidatePoints } = await supabase
+        .from("safety_points")
+        .select("company_id")
+        .eq("code", normalizedCode)
+        .eq("active", true)
+        .in("company_id", candidateCompanyIds);
+
+      const matchingCompanyIds = [...new Set((candidatePoints ?? []).map((item) => item.company_id))];
+
+      if (matchingCompanyIds.length === 1) {
+        const switchUrl = `/p/${encodeURIComponent(normalizedCode)}/switch?company_id=${encodeURIComponent(matchingCompanyIds[0])}`;
+        redirect(switchUrl);
+      }
+
+      if (matchingCompanyIds.length > 1) {
+        const companyById = new Map(
+          membershipContext.memberships.map((item) => [item.companyId, item])
+        );
+        const candidates = matchingCompanyIds
+          .map((companyId) => companyById.get(companyId))
+          .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+        return (
+          <div className="page-stack compact-page-stack">
+            <header className="page-header module-page-header">
+              <div>
+                <p className="eyebrow">Seguridad ocupacional</p>
+                <h1>Selecciona empresa</h1>
+                <p>El codigo {normalizedCode || "solicitado"} existe en varias empresas asociadas a tu usuario.</p>
+              </div>
+            </header>
+            <section className="content-panel">
+              <p className="form-message">Elige la empresa correcta para abrir la inspeccion de este punto NFC.</p>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {candidates.map((candidate) => (
+                  <Link
+                    className="save-button"
+                    href={`/p/${encodeURIComponent(normalizedCode)}/switch?company_id=${encodeURIComponent(candidate.companyId)}`}
+                    key={candidate.companyId}
+                  >
+                    Abrir como {candidate.companyName}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </div>
+        );
+      }
+    }
+
     return (
       <div className="page-stack compact-page-stack">
         <header className="page-header module-page-header">
