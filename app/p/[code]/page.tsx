@@ -332,8 +332,6 @@ async function renderPublicSafetyPointPage(normalizedCode: string, status?: stri
   }
 
   const point = points[0];
-  const pdfHref = getPdfReportHref(point.code, point.company_id);
-  const excelHref = getExcelReportHref(point.code, point.company_id);
   const checklistTitle = getChecklistTitle(point.safety_checklists);
   const [itemsResult, commentsResult] = await Promise.all([
     point.checklist_id
@@ -361,10 +359,7 @@ async function renderPublicSafetyPointPage(normalizedCode: string, status?: stri
           <p className="eyebrow">Seguridad ocupacional</p>
           <h1>{point.name}</h1>
           <p>{point.location ?? "Punto de inspección"} · Código {point.code}</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            <Link className="secondary-button" href={pdfHref} target="_blank">Descargar PDF</Link>
-            <Link className="secondary-button" href={excelHref} target="_blank">Descargar Excel</Link>
-          </div>
+          <p style={{ marginTop: 10 }}>Los reportes PDF y Excel requieren sesión activa en la empresa dueña del punto.</p>
         </div>
       </header>
 

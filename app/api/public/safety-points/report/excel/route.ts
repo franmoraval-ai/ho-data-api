@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx";
 
+import { getCurrentMembershipContext } from "@/lib/auth";
+import { canManageClientPortfolio } from "@/lib/permissions";
 import { fetchSafetyPointReportData } from "@/lib/safety/report-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -7,6 +9,26 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const companyId = (url.searchParams.get("company_id") ?? "").trim();
+  if (!companyId) {
+    return new Response("company_id is required", { status: 400 });
+  }
+
+  const membershipContext = await getCurrentMembershipContext();
+  if (!membershipContext) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const canReadCompany = membershipContext.current.isInternal
+    ? canManageClientPortfolio(membershipContext.current.role, true)
+    : membershipContext.memberships.some(
+        (membership) => membership.companyId === companyId && !membership.isInternal
+      );
+
+  if (!canReadCompany) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
   const admin = createAdminClient();
 
   let report;
@@ -14,7 +36,7 @@ export async function GET(request: Request) {
     report = await fetchSafetyPointReportData(
       admin,
       url.searchParams.get("code"),
-      url.searchParams.get("company_id")
+      companyId
     );
   } catch (error) {
     console.error("Safety point Excel report failed", error);
