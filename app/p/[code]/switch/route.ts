@@ -14,11 +14,19 @@ export async function GET(
 
   const { code } = await context.params;
   const companyId = request.nextUrl.searchParams.get("company_id")?.trim() ?? "";
+  const target = request.nextUrl.searchParams.get("to")?.trim();
   const canUseCompany = membershipContext.memberships.some(
     (membership) => membership.companyId === companyId && !membership.isInternal
   );
 
-  const fallbackUrl = new URL(`/p/${encodeURIComponent(code)}`, request.url);
+  const redirectPath =
+    target === "dashboard"
+      ? "/dashboard"
+      : target === "points"
+        ? "/modules/puntos-nfc"
+        : `/p/${encodeURIComponent(code)}`;
+
+  const fallbackUrl = new URL(redirectPath, request.url);
   if (!canUseCompany) {
     return NextResponse.redirect(fallbackUrl);
   }
