@@ -4,6 +4,7 @@ import { ClipboardList, RadioTower, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
+import { applicationOrigin } from "@/lib/hostname-routing";
 import {
   createSafetyChecklist,
   createSafetyPoint,
@@ -35,6 +36,10 @@ export type SafetyPointRecord = {
 };
 
 type ChecklistOption = { id: string; title: string; active: boolean };
+
+function getPointUrl(code: string) {
+  return `${applicationOrigin}/p/${code}`;
+}
 
 export function SafetyChecklistWorkspace({
   canManage,
@@ -208,6 +213,7 @@ function PointRow({
 }) {
   const [updateState, updateAction, updatePending] = useActionState(updateSafetyPoint, initialState);
   const [deleteState, deleteAction, deletePending] = useActionState(deleteSafetyPoint, initialState);
+  const pointUrl = getPointUrl(point.code);
 
   return (
     <div className="hr-record hr-record-block">
@@ -251,7 +257,7 @@ function PointRow({
 
       <div className="hr-record-caption">
         <span>Lista actual: {point.checklist_title ?? "Sin asignar"}</span>
-        <span> · URL: <Link className="hr-person-link" href={`/p/${point.code}`} target="_blank">/p/{point.code}</Link></span>
+        <span> · URL NFC: <Link className="hr-person-link" href={pointUrl} target="_blank">{pointUrl}</Link></span>
       </div>
 
       {canManage ? (
