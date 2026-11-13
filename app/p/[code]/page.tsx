@@ -19,7 +19,7 @@ export default async function SafetyPointPage({
   if (membership.isInternal) redirect("/dashboard");
 
   const { code } = await params;
-  const normalizedCode = String(code ?? "").toLowerCase();
+  const normalizedCode = String(code ?? "").trim().toLowerCase();
 
   const supabase = await createClient();
   const { data: point } = await supabase
