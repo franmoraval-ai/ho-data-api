@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { ACTIVE_COMPANY_COOKIE, getCurrentMembershipContext } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
 export async function GET(
   request: NextRequest,
@@ -13,21 +14,27 @@ export async function GET(
   }
 
   const { code } = await context.params;
+  const normalizedCode = String(code ?? "").trim().toLowerCase();
   const companyId = request.nextUrl.searchParams.get("company_id")?.trim() ?? "";
-  const target = request.nextUrl.searchParams.get("to")?.trim();
   const canUseCompany = membershipContext.memberships.some(
     (membership) => membership.companyId === companyId && !membership.isInternal
   );
 
-  const redirectPath =
-    target === "dashboard"
-      ? "/dashboard"
-      : target === "points"
-        ? "/modules/puntos-nfc"
-        : `/p/${encodeURIComponent(code)}`;
-
-  const fallbackUrl = new URL(redirectPath, request.url);
+  const fallbackUrl = new URL(`/p/${encodeURIComponent(normalizedCode)}`, request.url);
   if (!canUseCompany) {
+    return NextResponse.redirect(fallbackUrl);
+  }
+
+  const supabase = await createClient();
+  const { data: point } = await supabase
+    .from("safety_points")
+    .select("id")
+    .eq("company_id", companyId)
+    .eq("code", normalizedCode)
+    .eq("active", true)
+    .maybeSingle();
+
+  if (!point) {
     return NextResponse.redirect(fallbackUrl);
   }
 

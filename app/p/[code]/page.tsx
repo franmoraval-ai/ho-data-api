@@ -10,14 +10,6 @@ import {
   type SafetyInspectionRecord,
 } from "@/app/(panel)/modules/[slug]/safety-inspections-workspace";
 
-type CompanyModuleLookupRow = {
-  company_id: string;
-  dashboard_modules:
-    | { slug: string }
-    | Array<{ slug: string }>
-    | null;
-};
-
 export default async function SafetyPointPage({
   params,
 }: {
@@ -50,24 +42,6 @@ export default async function SafetyPointPage({
     const candidateCompanyIds = nonInternalMemberships
       .filter((item) => item.companyId !== membership.companyId)
       .map((item) => item.companyId);
-
-    let nfcCompanyIds: string[] = [];
-    if (nonInternalMemberships.length) {
-      const { data: moduleRows } = await supabase
-        .from("company_dashboard_modules")
-        .select("company_id, dashboard_modules(slug)")
-        .in("company_id", nonInternalMemberships.map((item) => item.companyId))
-        .eq("enabled", true);
-
-      nfcCompanyIds = [...new Set(
-        ((moduleRows ?? []) as CompanyModuleLookupRow[]).flatMap((row) => {
-          const relation = Array.isArray(row.dashboard_modules)
-            ? row.dashboard_modules[0]
-            : row.dashboard_modules;
-          return relation?.slug === "puntos-nfc" ? [row.company_id] : [];
-        })
-      )];
-    }
 
     if (candidateCompanyIds.length) {
       const { data: candidatePoints } = await supabase
@@ -117,18 +91,6 @@ export default async function SafetyPointPage({
       }
     }
 
-    const preferredPanelCompanyId =
-      nfcCompanyIds.length === 1 ? nfcCompanyIds[0] : null;
-    const panelHref = preferredPanelCompanyId
-      ? `/p/${encodeURIComponent(normalizedCode)}/switch?company_id=${encodeURIComponent(preferredPanelCompanyId)}&to=dashboard`
-      : "/dashboard";
-    const pointsHref = preferredPanelCompanyId
-      ? `/p/${encodeURIComponent(normalizedCode)}/switch?company_id=${encodeURIComponent(preferredPanelCompanyId)}&to=points`
-      : "/modules/puntos-nfc";
-    const nfcCandidates = nfcCompanyIds
-      .map((companyId) => companyById.get(companyId))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item));
-
     return (
       <div className="page-stack compact-page-stack">
         <header className="page-header module-page-header">
@@ -150,25 +112,9 @@ export default async function SafetyPointPage({
           </div>
           <p>Si el punto existe y esta activo, el enlace abrira la inspeccion automaticamente.</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <Link className="save-button" href={panelHref}>Ir al panel</Link>
-            <Link className="secondary-button" href={pointsHref}>Ver puntos NFC</Link>
+            <Link className="save-button" href="/dashboard">Ir al panel</Link>
+            <Link className="secondary-button" href="/modules/puntos-nfc">Ver puntos NFC</Link>
           </div>
-          {nfcCandidates.length > 1 ? (
-            <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
-              <p className="form-message">Empresas con NFC detectadas para tu usuario:</p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {nfcCandidates.map((candidate) => (
-                  <Link
-                    className="secondary-button"
-                    href={`/p/${encodeURIComponent(normalizedCode)}/switch?company_id=${encodeURIComponent(candidate.companyId)}&to=points`}
-                    key={candidate.companyId}
-                  >
-                    {candidate.companyName}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : null}
         </section>
       </div>
     );
