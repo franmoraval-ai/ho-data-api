@@ -3,21 +3,26 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("public site presents the requested positioning and application entry point", async () => {
-  const [layout, page] = await Promise.all([
+  const [layout, page, config, footer] = await Promise.all([
     readFile("app/site/layout.tsx", "utf8"),
     readFile("app/site/page.tsx", "utf8"),
+    readFile("lib/site/config.ts", "utf8"),
+    readFile("components/site/site-footer.tsx", "utf8"),
   ]);
 
-  assert.match(layout, /HO Data \| Automatización, Datos e Inteligencia Artificial/);
+  assert.match(layout, /HO Data \| Tecnología, datos, seguridad electrónica e IA en Costa Rica/);
   assert.match(layout, /openGraph/);
   assert.match(page, /Datos que impulsan decisiones\./);
+  assert.match(page, /Conectamos tecnología, infraestructura e inteligencia artificial/);
   assert.match(page, /WhatsApp empresarial automatizado/);
   assert.match(page, /HO Data no es Meta, WhatsApp ni un representante oficial/);
-  assert.match(page, /const platformPath = "\/login"/);
-  assert.match(page, /mailto:ventas@hodatalab\.com/);
-  assert.match(page, /mailto:soporte@hodatalab\.com/);
-  assert.match(page, /mailto:info@hodatalab\.com/);
-  assert.doesNotMatch(page, /mailto:francisco@hoseguridad\.com/);
+  assert.match(config, /platformPath = "\/login"/);
+  assert.match(page, /platformPath/);
+  assert.match(config, /ventas@hodatalab\.com/);
+  assert.match(config, /soporte@hodatalab\.com/);
+  assert.match(config, /info@hodatalab\.com/);
+  assert.match(footer, /contactEmails\.support/);
+  assert.doesNotMatch(`${page}${config}${footer}`, /francisco@hoseguridad\.com/);
   assert.doesNotMatch(page, /testimonio|certificad[oa]|clientes satisfechos/i);
 });
 

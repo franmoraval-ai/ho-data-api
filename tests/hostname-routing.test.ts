@@ -40,6 +40,20 @@ test("only public website pages are internally rewritten", () => {
   assert.equal(getCanonicalPublicPath("/site/unknown"), null);
 });
 
+test("commercial pages and LAB articles are exposed without the internal prefix", () => {
+  for (const path of ["/soluciones", "/cctv", "/seguridad-electronica", "/redes", "/seguridad-inteligente", "/mantenimiento", "/lab"]) {
+    assert.equal(getPublicRewrite(path), `/site${path}`);
+    assert.equal(getCanonicalPublicPath(`/site${path}`), path);
+  }
+  assert.equal(getPublicRewrite("/lab/como-saber-si-sus-camaras"), "/site/lab/como-saber-si-sus-camaras");
+  assert.equal(getCanonicalPublicPath("/site/lab/como-saber-si-sus-camaras"), "/lab/como-saber-si-sus-camaras");
+  assert.equal(getPublicRewrite("/lab/../login"), null);
+  assert.equal(getPublicRewrite("/lab/Invalid_Slug"), null);
+  assert.equal(getPublicRewrite("/lab/a/b"), null);
+  assert.equal(isApplicationPath("/cctv"), false);
+  assert.equal(isApplicationPath("/lab"), false);
+});
+
 test("platform paths can move from the public host without changing their paths", () => {
   assert.equal(isApplicationPath("/login"), true);
   assert.equal(isApplicationPath("/modules/expedientes"), true);
