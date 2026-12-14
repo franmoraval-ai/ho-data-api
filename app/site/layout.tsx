@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 
 import "./site.css";
+import "./site-extended.css";
 
-const description = "HO Data ayuda a empresas a automatizar procesos, centralizar información y convertir sus datos en decisiones mediante analítica e inteligencia artificial.";
+const title = "HO Data | Tecnología, datos, seguridad electrónica e IA en Costa Rica";
+const description = "HO Data integra automatización, analítica de datos, inteligencia artificial, seguridad electrónica e infraestructura de redes para empresas en Costa Rica.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://hodatalab.com"),
-  title: { absolute: "HO Data | Automatización, Datos e Inteligencia Artificial" },
+  title: { absolute: title },
   description,
   alternates: { canonical: "/" },
   openGraph: {
@@ -14,9 +16,10 @@ export const metadata: Metadata = {
     locale: "es_CR",
     url: "https://hodatalab.com",
     siteName: "HO Data",
-    title: "HO Data | Automatización, Datos e Inteligencia Artificial",
+    title,
     description,
   },
+  twitter: { card: "summary", title, description },
 };
 
 export default function PublicSiteLayout({ children }: Readonly<{ children: React.ReactNode }>) {

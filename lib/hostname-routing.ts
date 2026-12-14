@@ -11,7 +11,16 @@ const publicRewrites: Record<string, string> = {
   "/": "/site",
   "/privacidad": "/site/privacidad",
   "/terminos": "/site/terminos",
+  "/soluciones": "/site/soluciones",
+  "/cctv": "/site/cctv",
+  "/seguridad-electronica": "/site/seguridad-electronica",
+  "/redes": "/site/redes",
+  "/seguridad-inteligente": "/site/seguridad-inteligente",
+  "/mantenimiento": "/site/mantenimiento",
+  "/lab": "/site/lab",
 };
+
+const labArticlePath = /^\/lab\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const applicationPaths = [
   "/analytics",
@@ -49,10 +58,14 @@ export function getApplicationOrigin(hostname: string | null, requestOrigin: str
 }
 
 export function getPublicRewrite(pathname: string) {
+  if (labArticlePath.test(pathname)) return `/site${pathname}`;
   return publicRewrites[pathname] ?? null;
 }
 
 export function getCanonicalPublicPath(pathname: string) {
+  if (pathname.startsWith("/site/") && labArticlePath.test(pathname.slice(5))) {
+    return pathname.slice(5);
+  }
   const entry = Object.entries(publicRewrites).find(([, internalPath]) =>
     pathname === internalPath
   );

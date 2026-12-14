@@ -4,6 +4,7 @@ import {
   Bot,
   Boxes,
   BriefcaseBusiness,
+  Cctv,
   Check,
   Database,
   FileInput,
@@ -12,38 +13,21 @@ import {
   LockKeyhole,
   MessageCircleMore,
   Network,
-  Settings2,
   ShieldCheck,
   Sparkles,
   UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 
-import { BrandLogo } from "@/components/brand-logo";
-
-const platformPath = "/login";
-const whatsappUrl = "https://wa.me/50686060379?text=Hola%2C%20me%20gustar%C3%ADa%20conocer%20m%C3%A1s%20sobre%20HO%20Data";
-
-const solutions = [
-  {
-    icon: Settings2,
-    number: "01",
-    title: "Automatización",
-    copy: "Reducimos tareas repetitivas y conectamos procesos para que su equipo pueda enfocarse en lo que realmente requiere atención.",
-  },
-  {
-    icon: BarChart3,
-    number: "02",
-    title: "Analítica de datos",
-    copy: "Organizamos información dispersa y la transformamos en indicadores y dashboards útiles para la toma de decisiones.",
-  },
-  {
-    icon: Sparkles,
-    number: "03",
-    title: "Inteligencia artificial",
-    copy: "Incorporamos herramientas de IA en procesos empresariales donde puedan generar valor real, manteniendo control y trazabilidad.",
-  },
-];
+import { JsonLd } from "@/components/site/json-ld";
+import { MediaSlot } from "@/components/site/media-slot";
+import { PillarIconView } from "@/components/site/pillar-icon";
+import { SiteShell } from "@/components/site/site-shell";
+import { TrackedLink } from "@/components/site/tracked-link";
+import { DiagnosticLink, WhatsAppLink } from "@/components/site/whatsapp-cta";
+import { contactEmails, platformPath } from "@/lib/site/config";
+import { pillars } from "@/lib/site/pillars";
+import { organizationJsonLd } from "@/lib/site/seo";
 
 const whatsappBenefits = [
   "Centralización de conversaciones",
@@ -53,6 +37,13 @@ const whatsappBenefits = [
   "Métricas de comunicación",
   "Integración con procesos empresariales",
   "Trazabilidad",
+];
+
+const securityCategories = [
+  { icon: Cctv, title: "Videovigilancia y CCTV", copy: "Instalación, configuración y mantenimiento de cámaras, DVR y NVR.", href: "/cctv" },
+  { icon: ShieldCheck, title: "Control de acceso y seguridad electrónica", copy: "Control de acceso, alarmas y sensores para proteger instalaciones y activos.", href: "/seguridad-electronica" },
+  { icon: Network, title: "Infraestructura de redes", copy: "Cableado estructurado, redes PoE, WiFi empresarial y racks organizados.", href: "/redes" },
+  { icon: Sparkles, title: "Seguridad inteligente e integraciones", copy: "Eventos, alertas y reportes conectados con automatización, sujetos a evaluación técnica.", href: "/seguridad-inteligente" },
 ];
 
 const audiences = [
@@ -66,28 +57,20 @@ const audiences = [
 
 export default function PublicHomePage() {
   return (
-    <main className="public-site">
-      <nav className="site-nav" aria-label="Navegación principal">
-        <Link href="#inicio" aria-label="HO Data, inicio"><BrandLogo /></Link>
-        <div className="site-nav-links">
-          <Link href="#soluciones">Soluciones</Link>
-          <Link href="#whatsapp">WhatsApp empresarial</Link>
-          <Link href="#seguridad">Datos y seguridad</Link>
-        </div>
-        <a className="site-nav-access" href={platformPath}>Ingresar<ArrowRight aria-hidden="true" size={15} /></a>
-      </nav>
+    <SiteShell>
+      <JsonLd data={organizationJsonLd()} />
 
       <section className="site-hero" id="inicio">
         <div className="site-hero-copy">
-          <p className="site-kicker">Automatización · analítica · inteligencia artificial</p>
+          <p className="site-kicker">Software · hardware · conectividad · inteligencia artificial</p>
           <h1>Datos que impulsan decisiones.</h1>
-          <p>Automatice procesos, centralice conversaciones y convierta la información de su empresa en decisiones accionables.</p>
+          <p>Conectamos tecnología, infraestructura e inteligencia artificial para transformar la manera en que su empresa opera, se protege y toma decisiones.</p>
           <div className="site-actions">
             <Link className="site-button primary" href="#soluciones">Conocer soluciones<ArrowRight aria-hidden="true" size={17} /></Link>
-            <a className="site-button secondary" href={platformPath}>Ingresar a la plataforma</a>
+            <TrackedLink plain className="site-button secondary" href={platformPath} event="platform_login_click" params={{ location: "hero" }}>Ingresar a la plataforma</TrackedLink>
           </div>
         </div>
-        <div className="site-system-visual" aria-label="Flujo de información empresarial hacia indicadores y acciones">
+        <div className="site-system-visual" role="img" aria-label="Flujo de información empresarial hacia indicadores y acciones">
           <span className="system-grid" aria-hidden="true" />
           <div className="system-source source-one"><MessageCircleMore aria-hidden="true" size={18} /><span>Conversaciones</span><b>Canal activo</b></div>
           <div className="system-source source-two"><Database aria-hidden="true" size={18} /><span>Datos</span><b>Fuentes conectadas</b></div>
@@ -105,15 +88,19 @@ export default function PublicHomePage() {
       <section className="site-section solutions-section" id="soluciones">
         <div className="site-section-heading">
           <p className="site-kicker">Qué hacemos</p>
-          <h2>Convertimos operación en claridad.</h2>
-          <p>Diseñamos tecnología alrededor de los procesos reales de cada empresa.</p>
+          <h2>Tecnología integral alrededor de su operación.</h2>
+          <p>Cinco áreas que se complementan: desde los datos y la automatización hasta la infraestructura y los sistemas de seguridad que sostienen el negocio.</p>
         </div>
-        <div className="solutions-grid">
-          {solutions.map(({ icon: Icon, number, title, copy }) => (
-            <article className="solution-item" key={title}>
-              <div><span>{number}</span><Icon aria-hidden="true" size={23} /></div>
-              <h3>{title}</h3>
-              <p>{copy}</p>
+        <div className="pillars-grid">
+          {pillars.map((pillar) => (
+            <article className="pillar-card" key={pillar.id}>
+              <div className="pillar-card-top"><span>{pillar.number}</span><PillarIconView name={pillar.icon} /></div>
+              <h3>{pillar.title}</h3>
+              <p>{pillar.copy}</p>
+              <ul>{pillar.highlights.map((item) => <li key={item}>{item}</li>)}</ul>
+              <TrackedLink className="pillar-card-cta" href={pillar.href} event="service_click" params={{ service: pillar.id, location: "home" }}>
+                {pillar.cta}<ArrowRight aria-hidden="true" size={15} />
+              </TrackedLink>
             </article>
           ))}
         </div>
@@ -129,6 +116,30 @@ export default function PublicHomePage() {
         <div className="whatsapp-benefits">
           {whatsappBenefits.map((benefit) => <span key={benefit}><Check aria-hidden="true" size={15} />{benefit}</span>)}
         </div>
+      </section>
+
+      <section className="electronic-security-section" id="seguridad-electronica" aria-labelledby="seguridad-electronica-titulo">
+        <div className="electronic-security-copy">
+          <p className="site-kicker">Seguridad electrónica e infraestructura</p>
+          <h2 id="seguridad-electronica-titulo">Seguridad que protege. Tecnología que conecta.</h2>
+          <p>Diseñamos soluciones de seguridad electrónica e infraestructura tecnológica que permiten proteger activos, mejorar la conectividad y mantener la continuidad operativa de su empresa.</p>
+          <div className="site-actions">
+            <DiagnosticLink location="home-seguridad" className="site-button primary">Solicitar diagnóstico técnico</DiagnosticLink>
+          </div>
+          <MediaSlot tag="CCTV · redes · control de acceso" icon={<Cctv size={44} strokeWidth={1.25} />} />
+        </div>
+        <ul className="security-category-grid">
+          {securityCategories.map(({ icon: Icon, title, copy, href }) => (
+            <li key={title}>
+              <TrackedLink href={href} event="service_click" params={{ service: href.slice(1), location: "home-seguridad" }}>
+                <Icon aria-hidden="true" size={22} />
+                <h3>{title}</h3>
+                <p>{copy}</p>
+                <span>Ver detalle<ArrowRight aria-hidden="true" size={14} /></span>
+              </TrackedLink>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="site-section process-section" id="proceso">
@@ -150,9 +161,10 @@ export default function PublicHomePage() {
       <section className="security-section" id="seguridad">
         <div className="security-mark"><LockKeyhole aria-hidden="true" size={30} /><span>Acceso por organización</span></div>
         <div>
-          <p className="site-kicker">Datos y seguridad</p>
+          <p className="site-kicker">Datos y privacidad</p>
           <h2>Separación y control desde el diseño.</h2>
           <p>Cada empresa trabaja con su propia información y configuración. Diseñamos la plataforma para mantener separados los datos de cada organización y aplicar controles de acceso según las necesidades del cliente.</p>
+          <p>Esta sección se refiere a la información dentro de la plataforma. La protección de instalaciones físicas se describe en <Link href="#seguridad-electronica">seguridad electrónica</Link>.</p>
         </div>
       </section>
 
@@ -172,26 +184,11 @@ export default function PublicHomePage() {
         <h2>Convierta procesos manuales en información útil.</h2>
         <p>Descubra cómo HO Data puede ayudar a organizar, automatizar y analizar los procesos de su empresa.</p>
         <div className="site-actions">
-          <a className="site-button primary" href={whatsappUrl} target="_blank" rel="noreferrer"><MessageCircleMore aria-hidden="true" size={17} />Escribir por WhatsApp</a>
-          <a className="site-button secondary light" href="mailto:ventas@hodatalab.com">Contactar por correo</a>
-          <a className="site-button secondary light" href={platformPath}>Ingresar a la plataforma</a>
+          <WhatsAppLink topic="general" location="home-contacto">Escribir por WhatsApp</WhatsAppLink>
+          <a className="site-button secondary light" href={`mailto:${contactEmails.sales}`}>Contactar por correo</a>
+          <TrackedLink plain className="site-button secondary light" href={platformPath} event="platform_login_click" params={{ location: "home-contacto" }}>Ingresar a la plataforma</TrackedLink>
         </div>
       </section>
-
-      <footer className="site-footer">
-        <div><BrandLogo inverted /><p>Datos que impulsan decisiones.</p></div>
-        <div>
-          <Link href="#soluciones">Soluciones</Link>
-          <Link href="#whatsapp">WhatsApp empresarial</Link>
-          <Link href="/privacidad">Privacidad</Link>
-          <Link href="/terminos">Términos</Link>
-          <a href={whatsappUrl} target="_blank" rel="noreferrer">WhatsApp</a>
-          <a href="mailto:info@hodatalab.com">Información</a>
-          <a href="mailto:soporte@hodatalab.com">Soporte</a>
-          <a href={platformPath}>Ingresar a la plataforma</a>
-        </div>
-        <span>© {new Date().getFullYear()} HO Data</span>
-      </footer>
-    </main>
+    </SiteShell>
   );
 }
