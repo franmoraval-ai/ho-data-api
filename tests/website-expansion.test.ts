@@ -152,6 +152,32 @@ test("smart security separates available, custom and exploratory capabilities", 
   assert.match(page.notice ?? "", /no está conectada a cámaras, grabadores ni sistemas de seguridad reales/);
 });
 
+test("electronic security page explains access control, alarms and the evaluation process in depth", () => {
+  const page = servicePages.find((item) => item.slug === "seguridad-electronica");
+  assert.ok(page?.sections);
+  assert.deepEqual(page.sections.map((section) => section.id), [
+    "seguridad-por-capas",
+    "control-de-acceso",
+    "alarmas-y-sensores",
+    "evaluacion-del-sitio",
+    "informacion-para-cotizar",
+  ]);
+
+  for (const section of page.sections) {
+    assert.ok(section.groups?.length || section.checklist?.length, `${section.id} requiere contenido`);
+    for (const group of section.groups ?? []) assert.ok(group.text.length >= 40, `${section.id}/${group.title} es demasiado breve`);
+  }
+
+  const text = JSON.stringify(page);
+  for (const term of ["Contactos magnéticos", "Sensores de movimiento", "electroimanes", "baterías de respaldo", "falsas alarmas", "biometría", "salidas de emergencia"]) {
+    assert.ok(text.toLowerCase().includes(term.toLowerCase()), `falta ${term}`);
+  }
+  assert.ok(page.faqs.length >= 8);
+  assert.ok(page.services.every((service) => service.text.length >= 60));
+  assert.ok(text.length > 9000);
+  assert.doesNotMatch(text, priceOrClaim);
+});
+
 test("maintenance page lists the requested services and publishes no prices", () => {
   const page = servicePages.find((item) => item.slug === "mantenimiento");
   assert.ok(page);

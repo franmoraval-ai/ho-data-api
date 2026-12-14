@@ -287,6 +287,45 @@
   max-width: 760px;
 }
 
+.content-intro {
+  margin: 18px 0 0;
+  color: #3f4a46;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  border-top: 1px solid var(--site-line);
+  border-left: 1px solid var(--site-line);
+}
+
+.detail-card {
+  border-right: 1px solid var(--site-line);
+  border-bottom: 1px solid var(--site-line);
+  padding: 24px 26px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.detail-card h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.detail-card p {
+  margin: 0;
+  color: #3f4a46;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.content-section .benefit-list + .platform-notice,
+.content-section .detail-grid + .platform-notice {
+  margin-top: 28px;
+}
+
 .prose-block p {
   margin: 0 0 16px;
   color: #3f4a46;

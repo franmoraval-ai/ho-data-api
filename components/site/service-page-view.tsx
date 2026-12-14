@@ -89,6 +89,25 @@ export function ServicePageView({ page }: { page: ServicePage }) {
         </ul>
       </section>
 
+      {page.sections?.map((section) => (
+        <section className="content-section" id={section.id} key={section.id} aria-labelledby={`${section.id}-titulo`}>
+          <div className="content-heading">
+            <p className="site-kicker">{section.kicker}</p>
+            <h2 id={`${section.id}-titulo`}>{section.title}</h2>
+            {section.intro && <p className="content-intro">{section.intro}</p>}
+          </div>
+          {section.groups && (
+            <div className="detail-grid">
+              {section.groups.map((group) => (
+                <article className="detail-card" key={group.title}><h3>{group.title}</h3><p>{group.text}</p></article>
+              ))}
+            </div>
+          )}
+          {section.checklist && <ul className="benefit-list">{section.checklist.map((item) => <li key={item}>{item}</li>)}</ul>}
+          {section.note && <p className="platform-notice">{section.note}</p>}
+        </section>
+      ))}
+
       <section className="content-section">
         <div className="content-heading"><p className="site-kicker">Beneficios empresariales</p><h2>Qué obtiene su empresa</h2></div>
         <ul className="benefit-list">{page.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>

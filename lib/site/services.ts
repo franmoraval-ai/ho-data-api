@@ -16,6 +16,16 @@ export type AvailabilityGroup = {
   items: string[];
 };
 
+export type DetailSection = {
+  id: string;
+  kicker: string;
+  title: string;
+  intro?: string;
+  groups?: { title: string; text: string }[];
+  checklist?: string[];
+  note?: string;
+};
+
 export type ServicePage = {
   slug: ServiceSlug;
   path: string;
@@ -33,6 +43,7 @@ export type ServicePage = {
   benefits: string[];
   method: { title: string; text: string }[];
   faqs: { question: string; answer: string }[];
+  sections?: DetailSection[];
   availability?: AvailabilityGroup[];
   notice?: string;
   related: ServiceSlug[];
@@ -124,6 +135,8 @@ export const servicePages: ServicePage[] = [
     description: [
       "La seguridad electrónica protege instalaciones, personas y activos físicos mediante sistemas como videovigilancia, control de acceso, alarmas y sensores. Es distinta de la seguridad y privacidad de los datos de la plataforma HO Data, que se describe en la sección de datos y privacidad de la página de inicio.",
       "Combinamos la instalación y el mantenimiento de estos sistemas con la infraestructura de red que los sostiene.",
+      "Un sitio rara vez necesita un solo sistema. Una puerta controlada, un sensor que avisa de una apertura y una cámara que registra lo ocurrido se complementan: cada uno cubre lo que los otros no pueden. Por eso empezamos entendiendo qué se quiere proteger y de qué riesgos, y recién después proponemos equipos.",
+      "Atendemos instalaciones nuevas, ampliaciones y sistemas existentes que requieren diagnóstico, ajuste o mantenimiento.",
     ],
     topic: "seguridad-electronica",
     media: "Sistemas de seguridad electrónica integrados",
@@ -132,27 +145,112 @@ export const servicePages: ServicePage[] = [
       { title: "Control de acceso poco claro", text: "No existe registro confiable de quién ingresa a cada área ni en qué momento." },
       { title: "Alarmas sin revisión", text: "Sensores desconfigurados o fuera de servicio que nadie detecta hasta que ocurre un incidente." },
       { title: "Instalaciones sin diagnóstico", text: "Equipos acumulados sin evaluar si siguen cubriendo los riesgos actuales de la empresa." },
+      { title: "Llaves y códigos sin control", text: "Llaves duplicadas o códigos compartidos que no permiten saber quién ingresó ni retirar un acceso con rapidez." },
+      { title: "Falsas alarmas frecuentes", text: "Sensores mal ubicados o sin ajuste generan avisos innecesarios, y con el tiempo el equipo deja de prestarles atención." },
+      { title: "Comportamiento incierto ante cortes de energía", text: "No está definido si las puertas quedan abiertas o cerradas cuando falla la electricidad, ni si el sistema cuenta con respaldo." },
     ],
     services: [
-      { title: "Videovigilancia y CCTV", text: "Instalación, configuración y mantenimiento de cámaras, DVR y NVR." },
-      { title: "Control de acceso", text: "Soluciones para regular y registrar el ingreso a áreas definidas." },
-      { title: "Alarmas y sensores", text: "Instalación y revisión de detección de intrusión y otros sensores." },
-      { title: "Diagnóstico de sistemas existentes", text: "Revisión del estado y la cobertura de lo ya instalado." },
-      { title: "Mantenimiento preventivo y correctivo", text: "Revisiones periódicas y atención de fallas." },
-      { title: "Videovigilancia inteligente", text: "Funciones adicionales sujetas a evaluación técnica de compatibilidad." },
+      { title: "Videovigilancia y CCTV", text: "Cámaras IP o analógicas, grabador, almacenamiento y configuración para registrar y consultar lo que ocurre en el sitio. El detalle está en la página de CCTV." },
+      { title: "Control de acceso", text: "Lectores, cerraduras eléctricas y controladoras para definir quién entra a cada área y en qué horario, con registro de cada ingreso." },
+      { title: "Alarmas y sensores", text: "Panel, teclado, sensores de movimiento, contactos magnéticos, sirenas y botones de pánico organizados por zonas, con pruebas de funcionamiento." },
+      { title: "Diagnóstico de sistemas existentes", text: "Revisión de cobertura, estado de los equipos, cableado, energía y configuración, con un informe de hallazgos priorizados." },
+      { title: "Mantenimiento preventivo y correctivo", text: "Revisiones periódicas de sensores, baterías, lectores, cerraduras y cámaras, y atención de fallas. Los planes se describen en la página de mantenimiento." },
+      { title: "Videovigilancia inteligente", text: "Funciones de analítica de video sujetas a la compatibilidad de los equipos y a una evaluación técnica previa; no se ofrecen como producto operativo." },
     ],
     benefits: [
       "Visión integral de los riesgos físicos del sitio",
-      "Menos puntos ciegos entre sistemas",
-      "Equipos con mantenimiento y documentación",
+      "Menos puntos ciegos entre cámaras, alarmas y accesos",
+      "Registro de quién ingresa a cada área y cuándo",
+      "Equipos con mantenimiento, inventario y documentación",
+      "Menos falsas alarmas gracias a un diseño y un ajuste cuidadosos",
+      "Comportamiento definido ante cortes de energía",
       "Base de red preparada para crecer",
     ],
     method: standardMethod("Revisamos el sitio, los riesgos que preocupan a la empresa y los sistemas existentes."),
+    sections: [
+      {
+        id: "seguridad-por-capas",
+        kicker: "Enfoque",
+        title: "Seguridad por capas",
+        intro: "Ningún dispositivo resuelve por sí solo la seguridad de un sitio. Un diseño sólido combina varias capas que se complementan, de modo que si una falla, otra sigue aportando protección.",
+        groups: [
+          { title: "Disuasión", text: "Señalización, iluminación y cámaras visibles que reducen la probabilidad de un incidente." },
+          { title: "Detección", text: "Sensores y alarmas que identifican una intrusión o una condición anormal." },
+          { title: "Control de acceso", text: "Reglas sobre quién puede entrar, a qué áreas y en qué horario." },
+          { title: "Verificación", text: "Video que permite confirmar qué ocurrió y dónde." },
+          { title: "Respuesta", text: "Procedimientos y avisos que llevan la información a la persona que debe actuar." },
+          { title: "Registro", text: "Eventos, accesos y grabaciones disponibles para su revisión posterior." },
+        ],
+      },
+      {
+        id: "control-de-acceso",
+        kicker: "Control de acceso",
+        title: "Qué incluye un sistema de control de acceso",
+        intro: "Un sistema de control de acceso decide quién puede abrir cada puerta y cuándo, y deja registro de cada uso. Se diseña según las áreas que se desean proteger y la cantidad de personas que las utilizan.",
+        groups: [
+          { title: "Identificación", text: "Tarjetas o llaveros de proximidad, teclados con código, lectores biométricos o combinaciones de ellos. Cada método tiene ventajas distintas en comodidad, costo y nivel de control." },
+          { title: "Cierre de la puerta", text: "Cerraduras eléctricas, electroimanes u otros dispositivos. La elección depende del tipo de puerta y de cómo debe comportarse ante un corte de energía." },
+          { title: "Controladora y software", text: "Gestionan usuarios, permisos, horarios y el registro de eventos." },
+          { title: "Salida y emergencia", text: "Botón de salida y mecanismos que permitan evacuar con seguridad. Las salidas de emergencia deben respetar la normativa de seguridad humana aplicable." },
+          { title: "Energía y respaldo", text: "Fuentes y baterías de respaldo para que el sistema se comporte de forma definida durante una falla eléctrica." },
+        ],
+        note: "Conviene definir de antemano si, ante un corte de energía, cada puerta debe quedar abierta (priorizando la evacuación de las personas) o cerrada (priorizando la protección del activo). No hay una respuesta única: depende del tipo de puerta y del riesgo.",
+      },
+      {
+        id: "alarmas-y-sensores",
+        kicker: "Alarmas y sensores",
+        title: "Cómo funciona un sistema de alarma",
+        intro: "Una alarma detecta eventos mediante sensores distribuidos por zonas. Un panel central los interpreta y activa avisos, como una sirena o una notificación.",
+        groups: [
+          { title: "Panel y teclado", text: "Es el centro del sistema: recibe las señales de los sensores, se arma y desarma con un código y define qué hacer ante cada evento." },
+          { title: "Sensores de movimiento", text: "Detectan movimiento en un área interior. Su ubicación y ajuste influyen en las falsas alarmas, por ejemplo por mascotas o corrientes de aire." },
+          { title: "Contactos magnéticos", text: "Detectan la apertura de puertas y ventanas." },
+          { title: "Sirenas y botones de pánico", text: "Avisan en el sitio y permiten solicitar ayuda de forma manual." },
+          { title: "Otros sensores", text: "Según las condiciones del sitio, pueden evaluarse detectores de rotura de vidrio u otros sensores específicos." },
+          { title: "Notificación", text: "Los avisos pueden configurarse hacia las personas responsables. Los métodos disponibles dependen del panel y se confirman en la evaluación." },
+        ],
+        note: "Una alarma bien diseñada reduce las falsas alarmas: zonas definidas con criterio, sensores bien ubicados y pruebas periódicas de funcionamiento y baterías.",
+      },
+      {
+        id: "evaluacion-del-sitio",
+        kicker: "Diagnóstico",
+        title: "Qué revisamos en la evaluación del sitio",
+        checklist: [
+          "Accesos y perímetro: puertas, ventanas, portones y puntos de entrada",
+          "Zonas críticas: bodegas, cajas, cuartos de equipos y áreas restringidas",
+          "Cobertura actual de cámaras, alarmas y control de acceso",
+          "Estado de los equipos existentes y su compatibilidad",
+          "Iluminación en accesos y zonas con cámaras",
+          "Cableado, energía y respaldo disponibles",
+          "Red de datos que sostiene los dispositivos",
+          "Personas, horarios y reglas de acceso de la operación",
+        ],
+      },
+      {
+        id: "informacion-para-cotizar",
+        kicker: "Para comenzar",
+        title: "Qué información ayuda a preparar una cotización",
+        checklist: [
+          "Tipo de sitio y ubicación aproximada: local, oficina, bodega, condominio u otro",
+          "Cantidad de puertas o áreas que desea controlar o proteger",
+          "Sistemas ya instalados (cámaras, alarma, control de acceso) y su estado",
+          "Cantidad aproximada de personas que usan los accesos y sus horarios",
+          "Si busca instalación nueva, ampliación, reparación o revisión",
+          "Necesidades de integración con otros sistemas",
+          "Fotografías del sitio, si las tiene a mano",
+        ],
+        note: "Con esta información coordinamos un diagnóstico técnico. La cotización es personalizada y se prepara después de esa evaluación.",
+      },
+    ],
     faqs: [
       { question: "¿Qué incluye la seguridad electrónica?", answer: "Normalmente videovigilancia, control de acceso, alarmas y sensores. El alcance se define según el sitio y las necesidades de cada empresa." },
       { question: "¿Es lo mismo que la seguridad de la información?", answer: "No. La seguridad electrónica protege instalaciones y activos físicos. La seguridad de la información protege datos y sistemas digitales." },
       { question: "¿Pueden integrarse sistemas de distintas marcas?", answer: "En algunos casos sí, según la compatibilidad de los equipos. Lo verificamos durante el diagnóstico antes de comprometer un alcance." },
       { question: "¿Ofrecen monitoreo permanente?", answer: "Esta página describe instalación, configuración, diagnóstico y mantenimiento. Cualquier modalidad de monitoreo se evalúa y se confirma por separado." },
+      { question: "¿Qué diferencia hay entre control de acceso con tarjeta, código o biometría?", answer: "La tarjeta o el llavero es práctico y permite dar de baja a un usuario sin cambiar cerraduras. El código es sencillo, pero puede compartirse. La biometría identifica a la persona, aunque su costo y su operación son distintos y debe tratarse con especial cuidado por ser información personal. Muchas instalaciones combinan métodos según el área." },
+      { question: "¿Qué pasa con las puertas si se va la luz?", answer: "Depende de cómo se diseñe cada puerta: algunas quedan abiertas sin energía y otras cerradas, y se complementan con baterías de respaldo. Las salidas de emergencia deben permitir evacuar y cumplir la normativa de seguridad humana aplicable. Lo definimos con usted durante el diagnóstico." },
+      { question: "¿Las alarmas generan falsas alarmas?", answer: "Pueden ocurrir si los sensores están mal ubicados, mal ajustados o sin mantenimiento. Un buen diseño de zonas, el ajuste de sensibilidad y las pruebas periódicas reducen ese riesgo." },
+      { question: "¿Qué mantenimiento requieren estos sistemas?", answer: "Revisión periódica de sensores, baterías, lectores, cerraduras, cámaras y almacenamiento de grabaciones, además de la actualización de usuarios y códigos. La frecuencia se define según el sitio." },
       { question: "¿Cómo solicito una cotización?", answer: "Escríbanos por WhatsApp para coordinar un diagnóstico técnico. La cotización se prepara de forma personalizada." },
     ],
     related: ["cctv", "redes", "seguridad-inteligente", "mantenimiento"],
